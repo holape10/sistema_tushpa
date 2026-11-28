@@ -119,8 +119,14 @@ class ReporteController extends Controller
         return response()->download($ruta, "$archivo.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }
 
+    /** Más filas que esto no caben en un PDF: se acaba la memoria del servidor (para eso está el Excel) */
+    public const MAX_FILAS_PDF = 2000;
+
     private function pdf(array $r, string $archivo, string $desde, string $hasta, string $sucursal)
     {
+        if (count($r['filas']) > self::MAX_FILAS_PDF) {
+            return back()->with('error', 'Son '.number_format(count($r['filas'])).' filas: demasiadas para un PDF. Descárgalo en Excel o elige menos días.');
+        }
         $html = view('empresas.reportes.pdf', $r + ['desde' => $desde, 'hasta' => $hasta, 'sucursal' => $sucursal,
             'empresa' => DB::table('empresa')->where('IdEmpresa', Auth::user()->IdEmpresa)->first()])->render();
         $opciones = new Options;

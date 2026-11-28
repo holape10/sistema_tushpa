@@ -7,6 +7,7 @@ use App\Jobs\ImportarSistemaAntiguo;
 use App\Support\Antiguo\CargadorSql;
 use App\Support\Antiguo\Importador;
 use App\Support\Procesos;
+use App\Support\Seguridad\Dispositivos;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -150,6 +151,18 @@ class ImportarAntiguoController extends Controller
             'imagenes' => 'nullable|file|mimes:zip|max:1048576',
         ], ['secciones.required' => 'Elige al menos una sección para importar.'], ['imagenes' => 'ZIP de imágenes']);
         $bd = $this->baseValida($datos['bd']);
+        // Credenciales SUNAT: solo desde un equipo de confianza (se revisa aquí: en segundo plano no hay equipo)
+        if (in_array('credenciales', $datos['secciones'], true)) {
+            try {
+                Dispositivos::exigirConfianza('cambiar las credenciales de SUNAT');
+            } catch (\RuntimeException $e) {
+                return back()->withErrors(['secciones' => $e->getMessage().' O desmarca «Credenciales SUNAT» para importar lo demás.']);
+            }
+        }
+        // Una importación a la vez: dos al mismo tiempo chocan (bloqueos en las ventas) y duplican el trabajo
+        if (DB::table('procesos')->where('tipo', 'importar')->whereIn('estado', ['EN COLA', 'EN PROCESO'])->where('created_at', '>', now()->subHours(3))->exists()) {
+            return back()->withErrors(['secciones' => 'Ya hay una importación en curso: espera a que termine (puedes verla en Procesos).']);
+        }
 
         set_time_limit(0);   // por si se hace en el momento (sin trabajador de colas)
         // El ZIP subido se borra al terminar la petición: se copia para la tarea en segundo plano

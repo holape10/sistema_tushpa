@@ -911,8 +911,11 @@ class Importador
 
             return;
         }
-        // Las mismas reglas que al cambiarlas a mano: solo desde un equipo de confianza
-        Dispositivos::exigirConfianza('cambiar las credenciales de SUNAT');
+        // Las mismas reglas que al cambiarlas a mano: solo desde un equipo de confianza. En segundo plano (cola) no hay
+        // equipo: eso se revisó al lanzar la importación (ImportarAntiguoController::ejecutar)
+        if (! app()->runningInConsole()) {
+            Dispositivos::exigirConfianza('cambiar las credenciales de SUNAT');
+        }
 
         $campos = ['wsusuario' => 'Usuario secundario SOL', 'claveSunat' => 'Clave SOL', 'client_id' => 'ID de la API SUNAT',
             'client_secret' => 'Clave de la API SUNAT', 'passcert' => 'Contraseña del certificado'];

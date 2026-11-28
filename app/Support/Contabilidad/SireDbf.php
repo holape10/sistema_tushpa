@@ -332,7 +332,6 @@ class SireDbf
     public static function guardar(string $ruc, string $libro, string $periodo, string $clave, string $rucTercero, array $datos): void
     {
         $llave = ['IdEmpresa' => $ruc, 'libro' => $libro, 'periodo' => $periodo, 'clave' => $clave];
-        $actual = DB::table('sire_ajustes')->where($llave)->first();
         $fila = ['ruc' => $rucTercero, 'updated_at' => now()];
         foreach (array_merge(['excluido', 'ctacargo', 'ctaabono', 'ccosto'], self::conCancelacion() ? ['ctacance'] : [], self::conMedioPago() ? ['mpago', 'fepago'] : []) as $campo) {
             if (array_key_exists($campo, $datos)) {
@@ -342,9 +341,8 @@ class SireDbf
         if (array_key_exists('montos', $datos)) {
             $fila['montos'] = $datos['montos'] ? json_encode(array_map(fn ($v) => round((float) $v, 2), $datos['montos'])) : null;
         }
-        $actual
-            ? DB::table('sire_ajustes')->where('id', $actual->id)->update($fila)
-            : DB::table('sire_ajustes')->insert($llave + $fila + ['created_at' => now()]);
+        // En una sola operación: dos guardados seguidos (al salir de un campo y de otro) chocaban creando la misma fila
+        DB::table('sire_ajustes')->upsert([$llave + $fila + ['created_at' => now()]], array_keys($llave), array_keys($fila));
     }
 
     /** ¿Ya existen las columnas del medio y la fecha de pago? */

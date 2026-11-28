@@ -7,6 +7,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,9 +25,12 @@ class MonitorErrores
     /** Minutos entre avisos del mismo error que se repite */
     public const MINUTOS_ENTRE_AVISOS = 60;
 
-    /** Lo que no es una falla del sistema: datos mal escritos, sin permiso, sesión vencida, página que no existe */
+    /**
+     * Lo que no es una falla del sistema: datos mal escritos, sin permiso, sesión vencida, página que no existe, o un
+     * servicio de afuera (SUNAT, consulta de DNI) que no respondió a tiempo (queda en el log, sin aviso)
+     */
     private const IGNORADOS = [ValidationException::class, AuthenticationException::class, AuthorizationException::class,
-        TokenMismatchException::class, ModelNotFoundException::class];
+        TokenMismatchException::class, ModelNotFoundException::class, ConnectionException::class];
 
     private static bool $anotando = false;
 

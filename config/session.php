@@ -114,7 +114,8 @@ return [
     |
     */
 
-    'lottery' => [2, 100],
+    // 1 de cada 1000 (no 2 de 100): la limpieza borra en la tabla sessions y chocaba con otras visitas (Deadlock)
+    'lottery' => [1, 1000],
 
     /*
     |--------------------------------------------------------------------------

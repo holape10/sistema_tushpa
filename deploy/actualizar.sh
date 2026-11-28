@@ -72,8 +72,42 @@ else
     fi
 fi
 
+# En caliente con migraciones: PRIMERO se agregan las tablas y columnas nuevas (con una copia aparte del código nuevo) y
+# recién después se cambia el código. Así el código nuevo nunca busca una columna que todavía no existe en alguna empresa
+# (clientes:migrar recorre las empresas una por una y puede demorar). Lo que se agrega no molesta al código anterior.
+MIGRADO=0
+if [ "${NECESITA_PARAR}" != "1" ] && [ "${HAY_MIGRACIONES}" = "1" ]; then
+    echo "==> Base de datos primero (el sistema sigue atendiendo con la versión anterior)"
+    NUEVO="$(mktemp -d /tmp/tushpa-nuevo.XXXXXX)"
+    trap 'rm -rf "${NUEVO}"' EXIT
+    git archive "origin/${RAMA}" | tar -x -C "${NUEVO}"
+    cp -a vendor "${NUEVO}/vendor"
+    cp .env "${NUEVO}/.env"
+    rm -rf "${NUEVO}/storage" && ln -s "${DIR}/storage" "${NUEVO}/storage"
+    mkdir -p "${NUEVO}/bootstrap/cache"
+    (
+        cd "${NUEVO}"
+        composer dump-autoload --no-dev --no-interaction --quiet
+        php artisan migrate --force
+        if grep -qE '^TENANCY_DOMINIO=.+' .env; then
+            php artisan migrate --database=central --path=database/migrations/central --force
+            php artisan clientes:migrar || true
+        fi
+    )
+    rm -rf "${NUEVO}"
+    trap - EXIT
+    MIGRADO=1
+    tiempo
+fi
+
 echo "==> Código"
 git reset --hard "origin/${RAMA}"
+if [ "${NECESITA_PARAR}" != "1" ]; then
+    # Las clases y rutas nuevas al instante: las pantallas nuevas ya las usan (antes, unos minutos de "Route [...] not
+    # defined" hasta el paso de cachés)
+    composer dump-autoload --optimize --no-dev --no-interaction
+    php artisan route:cache
+fi
 tiempo
 
 # Mensajes del sistema (validaciones, login) en español
@@ -90,9 +124,10 @@ if [ "${NECESITA_PARAR}" = "1" ]; then
         php artisan clientes:migrar || true
     fi
 else
-    # Clases nuevas del código: el autoload se rehace sin tocar los paquetes (rápido)
-    composer dump-autoload --optimize --no-dev --no-interaction
-    if [ "${HAY_MIGRACIONES}" = "1" ]; then
+    # (el autoload de las clases nuevas ya se rehízo al bajar el código)
+    if [ "${MIGRADO}" = "1" ]; then
+        echo "    las migraciones ya se aplicaron antes de cambiar el código"
+    elif [ "${HAY_MIGRACIONES}" = "1" ]; then
         # Migraciones que solo agregan (tablas, columnas, menús): se aplican sin parar el sistema
         php artisan migrate --force
         if grep -qE '^TENANCY_DOMINIO=.+' .env; then
@@ -114,7 +149,16 @@ else
     npm ci --no-audit --no-fund
     echo "${HUELLA_NPM}" > node_modules/.tushpa-lock
 fi
-npm run build
+# Sin vaciar la carpeta antes: los estilos actuales siguen ahí mientras se arman los nuevos (vaciarla daba "Vite manifest
+# not found" a quien abría una página en esos segundos). Los que ya no se usan se borran a los 2 días.
+npx vite build --emptyOutDir false
+php -r '$m = json_decode((string) @file_get_contents("public/build/manifest.json"), true);
+    if (! is_array($m)) { exit; }
+    $usados = [];
+    array_walk_recursive($m, function ($v) use (&$usados) { if (is_string($v) && str_starts_with($v, "assets/")) { $usados[$v] = true; } });
+    foreach (glob("public/build/assets/*") ?: [] as $f) {
+        if (! isset($usados["assets/".basename($f)]) && filemtime($f) < time() - 172800) { @unlink($f); }
+    }'
 tiempo
 
 echo "==> Cachés"

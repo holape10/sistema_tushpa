@@ -493,7 +493,12 @@ class ProductoController extends Controller
             if ($tipo !== $anterior) {
                 $aviso = $this->cambiarTipo($producto, $anterior, $tipo);
             }
-            $producto->update($request->only(['pronom', 'umecod', 'costo', 'cat_id', 'subcat_id', 'stock_min', 'proest'])
+            // Costo y stock mínimo vacíos = 0 (como al crear); vacíos llegaban como null y la base los rechazaba
+            $campos = $request->only(['pronom', 'umecod', 'costo', 'cat_id', 'subcat_id', 'stock_min', 'proest']);
+            foreach (array_intersect_key(['costo' => 0, 'stock_min' => 0], $campos) as $campo => $cero) {
+                $campos[$campo] = $campos[$campo] ?: $cero;
+            }
+            $producto->update($campos
                 + ['propun' => in_array($tipo, [4, 8], true) ? ($request->propun ?: 0) : $request->propun,
                     'precio2' => self::precioExtra($request->precio2, $tipo), 'precio3' => self::precioExtra($request->precio3, $tipo),
                     'codigo_barra' => trim((string) $request->codigo_barra) ?: null,

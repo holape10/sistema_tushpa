@@ -92,8 +92,9 @@ class ComprasDetalle
         $cambiadas = 0;
         foreach ($filas as $f) {
             $clave = self::clave($f->descripcion);
-            DB::table('compras_cuentas_reglas')->updateOrInsert(['IdEmpresa' => $idEmpresa, 'ruc_emisor' => $f->ruc_emisor, 'clave' => $clave],
-                ['cuenta' => $cuenta, 'updated_at' => now(), 'created_at' => now()]);
+            // En una sola operación: dos pedidos seguidos (doble clic) chocaban creando la misma regla
+            DB::table('compras_cuentas_reglas')->upsert([['IdEmpresa' => $idEmpresa, 'ruc_emisor' => $f->ruc_emisor, 'clave' => $clave,
+                'cuenta' => $cuenta, 'updated_at' => now(), 'created_at' => now()]], ['IdEmpresa', 'ruc_emisor', 'clave'], ['cuenta', 'updated_at']);
             $cambiadas += DB::table('compras_xml_lineas')->where('id', $f->id)->update(['cuenta' => $cuenta]);
             // Las iguales sin cuenta aprenden al momento
             $iguales = DB::table('compras_xml_lineas as l')->join('compras_xml as c', 'c.id', '=', 'l.compra_xml_id')

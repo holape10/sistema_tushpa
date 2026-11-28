@@ -94,6 +94,10 @@ class ComprasDetalleTest extends FlujoTestCase
         $this->postJson(route('sire.detalle.cuenta'), ['lineas' => [$lineas[0]], 'cuenta' => '6365'])->assertOk();
         $this->postJson(route('sire.detalle.cuenta'), ['lineas' => [$lineas[1]], 'cuenta' => '3361'])->assertOk();
         $this->postJson(route('sire.detalle.cuenta'), ['lineas' => [$lineas[1]], 'cuenta' => '33.61'])->assertStatus(422);
+        // Cambiar la cuenta de nuevo (o un doble clic) actualiza la misma regla: no choca con la que ya existe
+        $this->postJson(route('sire.detalle.cuenta'), ['lineas' => [$lineas[1]], 'cuenta' => '3362'])->assertOk();
+        $this->postJson(route('sire.detalle.cuenta'), ['lineas' => [$lineas[1]], 'cuenta' => '3361'])->assertOk();
+        $this->assertSame(['3361'], DB::table('compras_cuentas_reglas')->where('IdEmpresa', $ruc)->where('clave', 'like', '%ROUTER%')->pluck('cuenta')->all());
 
         // El mes siguiente llega otra factura igual: las cuentas se ponen solas
         $this->subir(['F001-134475.xml' => CompraXmlTest::factura($ruc, 'F001-00134475', 'INTERNET DEDICADO AGOSTO 2026')]);

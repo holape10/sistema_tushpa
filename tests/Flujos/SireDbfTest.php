@@ -104,6 +104,9 @@ class SireDbfTest extends FlujoTestCase
         $r = $guardar('20603067534|01|FX02|3444', ['excluido' => true]);
         $this->assertGreaterThan(0, $r->json('totales.no_llevan.total'), 'Lo que no se lleva se ve aparte (la diferencia con SUNAT).');
         $this->postJson(route('sire.dbf.guardar'), ['libro' => 'compras', 'periodo' => '202605', 'clave' => '1|01|X|1', 'excluido' => true])->assertNotFound();
+        // Una fecha de pago con el año mal escrito (26202) no se guarda
+        $this->postJson(route('sire.dbf.guardar'), ['libro' => 'compras', 'periodo' => '202605', 'clave' => '20603067534|01|FX02|3444', 'fepago' => '26202-10-31'])
+            ->assertStatus(422)->assertJsonValidationErrors('fepago');
 
         [$bytes, $filas] = $this->dbf('compras');
         $plantilla = file_get_contents(resource_path('dbf/almaingr.dbf'));

@@ -5,7 +5,9 @@ namespace Tests\Flujos;
 use App\Models\Turno;
 use App\Models\User;
 use App\Support\VentaDirecta;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 /** Permisos especiales: el administrador le apaga a cada persona lo delicado; lo no apagado sigue permitido */
 class AccionesTest extends FlujoTestCase
@@ -199,5 +201,16 @@ class AccionesTest extends FlujoTestCase
         $this->post(route('transportes.vender', 1), [], ['Sec-Fetch-Mode' => 'cors', 'Accept' => 'application/json'])->assertForbidden()->assertJsonPath('ok', false);
         // Al abrir la página en el navegador sigue siendo la página de error
         $this->get(route('transportes.index'), ['Sec-Fetch-Mode' => 'navigate'])->assertForbidden()->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    public function test_si_sunat_no_responde_se_avisa_claro_y_no_sale_el_error_tecnico(): void
+    {
+        Route::middleware('web')->get('/prueba-sunat-caida', fn () => throw new ConnectionException('cURL error 28: Connection timed out after 10004 milliseconds'));
+
+        $mensaje = 'SUNAT (o el servicio externo) no respondió a tiempo. Intenta de nuevo en unos minutos.';
+        $this->getJson('/prueba-sunat-caida')->assertStatus(503)->assertJson(['mensaje' => $mensaje]);
+        $this->from(route('inicio'))->get('/prueba-sunat-caida', ['Sec-Fetch-Mode' => 'navigate'])->assertRedirect(route('inicio'))->assertSessionHas('error', $mensaje);
+        $this->assertSame(0, DB::connection('central')->table('errores_sistema')->where('mensaje', 'like', '%cURL error 28: Connection timed out after 10004%')->count(),
+            'Una caída de SUNAT no es una falla del sistema: no se avisa');
     }
 }

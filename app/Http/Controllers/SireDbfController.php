@@ -72,7 +72,7 @@ class SireDbfController extends Controller
         $d = $request->validate([
             'libro' => ['required', Rule::in(array_keys(SireDbf::LIBROS))], 'periodo' => 'required|digits:6', 'clave' => 'required|string|max:40',
             'excluido' => 'sometimes|boolean', 'ctacargo' => $cuenta, 'ctaabono' => $cuenta, 'ctacance' => $cuenta,
-            'mpago' => ['nullable', Rule::in(array_keys(SireDbf::MEDIOS_PAGO))], 'fepago' => 'nullable|date', 'ccosto' => 'nullable|string|max:6|regex:/^[0-9A-Za-z]*$/',
+            'mpago' => ['nullable', Rule::in(array_keys(SireDbf::MEDIOS_PAGO))], 'fepago' => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2099-12-31', 'ccosto' => 'nullable|string|max:6|regex:/^[0-9A-Za-z]*$/',
             'montos' => 'sometimes|nullable|array', 'montos.*' => 'nullable|numeric|between:-99999999,99999999',
         ], ['regex' => 'La cuenta va solo con números (sin puntos ni espacios).']);
         $c = $this->comprobante($ruc, $d['libro'], $d['periodo'], $d['clave']);

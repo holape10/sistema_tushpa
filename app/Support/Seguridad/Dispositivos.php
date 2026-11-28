@@ -69,8 +69,9 @@ class Dispositivos
 
         // La sesión queda unida a este equipo (para poder cerrarla desde Seguridad)
         if ($sesion->get('equipo_sesion') !== $sesion->getId()) {
-            DB::table('dispositivo_sesiones')->updateOrInsert(['session_id' => $sesion->getId()],
-                ['dispositivo_id' => $equipo->id, 'IdUsuario' => $user->IdUsuario, 'created_at' => now()]);
+            // En una sola operación: las consultas automáticas de la pantalla llegan a la vez con la misma sesión y chocaban
+            DB::table('dispositivo_sesiones')->upsert([['session_id' => $sesion->getId(), 'dispositivo_id' => $equipo->id,
+                'IdUsuario' => $user->IdUsuario, 'created_at' => now()]], ['session_id'], ['dispositivo_id', 'IdUsuario']);
             $sesion->put('equipo_sesion', $sesion->getId());
         }
         if (now()->timestamp - (int) $sesion->get('equipo_visto', 0) > self::REFRESCO) {

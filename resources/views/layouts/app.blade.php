@@ -353,7 +353,12 @@
             const respuesta = await fetchOriginal(recurso, opciones);
             // Fallas que la pantalla no siempre explica: se avisan grande para que nadie se quede esperando
             if (respuesta.status === 419) tushpaAviso('Tu sesión venció. Recarga la página (F5) e ingresa de nuevo.', 'aviso', 'Sesión vencida');
-            else if (respuesta.status >= 500) tushpaAviso('El servidor tuvo un problema y no se completó la acción. Intenta otra vez; si sigue, avisa a soporte.', 'error');
+            else if (respuesta.status >= 500) {
+                // Si el servidor dice qué pasó (ej. SUNAT no respondió), eso; si no, el aviso general
+                const general = 'El servidor tuvo un problema y no se completó la acción. Intenta otra vez; si sigue, avisa a soporte.';
+                respuesta.clone().json().then(d => tushpaAviso(String(d?.mensaje || '').trim() || general, 'error'))
+                    .catch(() => tushpaAviso(general, 'error'));
+            }
             else if (respuesta.status === 403) {
                 // El motivo real lo dice el servidor ("Solo Administrador o Caja pueden vender."); si no llega, el general
                 const general = 'No tienes permiso para esta acción. Pide acceso al administrador.';

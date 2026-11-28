@@ -17,9 +17,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -70,6 +71,14 @@ return Application::configure(basePath: dirname(__DIR__))
             return $request->expectsJson()
                 ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje], 422)
                 : back()->withInput()->withErrors(['numero' => $mensaje]);
+        });
+        // Un servicio de afuera (SUNAT, consulta de DNI o RUC) no respondió a tiempo: se dice claro, sin el error técnico
+        $exceptions->render(function (ConnectionException $e, Request $request) {
+            $mensaje = 'SUNAT (o el servicio externo) no respondió a tiempo. Intenta de nuevo en unos minutos.';
+
+            return $request->expectsJson() || $request->header('Sec-Fetch-Mode', 'navigate') !== 'navigate'
+                ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje, 'ok' => false], 503)
+                : back()->withInput()->with('error', $mensaje);
         });
         // "Sin permiso" pedido desde una pantalla (fetch, no al abrir la página): se responde el motivo real en JSON para
         // que el aviso diga qué falta ("Solo Administrador o Caja pueden vender") y no un mensaje genérico

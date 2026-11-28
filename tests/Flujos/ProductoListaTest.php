@@ -38,4 +38,19 @@ class ProductoListaTest extends FlujoTestCase
         $cajero->modulos()->attach(DB::table('modulos')->where('mod_url', '/productos')->value('mod_id'));
         $this->actingAs($cajero)->get(route('productos.index'))->assertOk()->assertDontSee('ajustar-stock', false)->assertDontSee('Stock real (lo que hay de verdad)');
     }
+
+    public function test_editar_un_producto_con_el_costo_y_el_stock_minimo_vacios_los_deja_en_cero(): void
+    {
+        $polo = $this->producto('POLO BASICO', 25);
+        DB::table('productos')->where('IdProducto', $polo->IdProducto)->update(['costo' => 12, 'stock_min' => 3]);
+
+        $this->put(route('productos.update', $polo->IdProducto), ['pronom' => 'POLO BASICO', 'propun' => 25, 'costo' => '', 'stock_min' => ''])
+            ->assertRedirect(route('productos.index'));
+        $this->assertSame(['0.00', '0.00'], [(string) $polo->fresh()->costo, (string) $polo->fresh()->stock_min]);
+
+        // Si el formulario no manda el costo, se queda el que tenía
+        DB::table('productos')->where('IdProducto', $polo->IdProducto)->update(['costo' => 12]);
+        $this->put(route('productos.update', $polo->IdProducto), ['pronom' => 'POLO BASICO', 'propun' => 26])->assertRedirect(route('productos.index'));
+        $this->assertSame('12.00', (string) $polo->fresh()->costo);
+    }
 }

@@ -8,6 +8,7 @@ use App\Support\Antiguo\Importador;
 use App\Support\Colas;
 use App\Support\MenusUsuarios;
 use App\Support\Procesos;
+use App\Support\Seguridad\Dispositivos;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 
@@ -516,5 +517,27 @@ class ImportarAntiguoTest extends FlujoTestCase
         // Otra vez: no se duplican
         $this->importar();
         $this->assertSame(2, DB::table('configuracion_impresoras')->where('id_empresa_negocio', $this->sucursal)->count());
+    }
+
+    public function test_las_credenciales_se_revisan_al_lanzar_desde_un_equipo_de_confianza_y_va_una_importacion_a_la_vez(): void
+    {
+        Dispositivos::$enPruebas = true;
+        try {
+            $datos = ['bd' => $this->base, 'mapa' => [20 => $this->sucursal], 'dia0' => 'domingo'];
+            $this->withCookie(Dispositivos::COOKIE, str_repeat('A', 40))->get(route('inicio'));   // el equipo de siempre (de confianza)
+            $nuevo = $this->withCookie(Dispositivos::COOKIE, str_repeat('B', 40))->withSession([Dispositivos::INGRESO => true]);
+
+            // Desde un equipo nuevo: las credenciales no (en segundo plano ya no se podría revisar), lo demás sí
+            $nuevo->post(route('importar.ejecutar'), $datos + ['secciones' => ['clientes', 'credenciales']])->assertSessionHasErrors('secciones');
+            $this->assertSame(0, DB::table('procesos')->where('tipo', 'importar')->count());
+
+            // Mientras una importación sigue en curso, no se lanza otra
+            DB::table('procesos')->insert(['tipo' => 'importar', 'descripcion' => 'Importar', 'estado' => 'EN PROCESO', 'IdUsuario' => $this->usuario->IdUsuario,
+                'created_at' => now(), 'updated_at' => now()]);
+            $this->withCookie(Dispositivos::COOKIE, str_repeat('A', 40))->post(route('importar.ejecutar'), $datos + ['secciones' => ['clientes']])
+                ->assertSessionHasErrors(['secciones' => 'Ya hay una importación en curso: espera a que termine (puedes verla en Procesos).']);
+        } finally {
+            Dispositivos::$enPruebas = false;
+        }
     }
 }
