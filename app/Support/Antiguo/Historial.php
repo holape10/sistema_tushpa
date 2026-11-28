@@ -795,6 +795,9 @@ class Historial
             $id = DB::table($tabla)->insertGetId($this->copiar($tabla, $cta, [
                 $fk => $nuevoDoc, 'clicod' => $clicod, 'id_empresa_negocio' => $suc, 'IdEmpresa' => $this->user->IdEmpresa, 'estado_cob' => $estado,
             ] + ($estado === 'ANULADO' ? ['saldo' => 0] : []), [$pk]));
+            // Una compra registrada dos veces en el sistema antiguo entra una sola vez (y con ella, una sola deuda): la
+            // segunda deuda chocaba con la primera y deshacía TODO el historial (ventas incluidas)
+            $ya[$nuevoDoc] = true;
             $this->resumen['cuentas']++;
 
             if (($this->hay)($detalle)) {

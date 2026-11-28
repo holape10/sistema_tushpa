@@ -424,6 +424,29 @@ class ImportarAntiguoTest extends FlujoTestCase
             'Daba bonificaciones: sigue pudiendo darlas en el Punto de venta.');
     }
 
+    public function test_una_compra_registrada_dos_veces_con_su_deuda_no_tumba_el_historial(): void
+    {
+        // ATENAS: la misma factura de compra dos veces en el sistema antiguo, cada una con su cuenta por pagar
+        $a = DB::connection(Importador::CONEXION);
+        $a->statement('CREATE TABLE compras_cabecera (com_cab_id INT, prov_id INT NULL, tdocod VARCHAR(2), com_doc_ser VARCHAR(4), com_doc_num VARCHAR(8),
+            com_fec DATE, total_com DECIMAL(12,2), id_empresa_negocio INT)');
+        $a->statement('CREATE TABLE cuentas_pagar (cue_pag_id INT, com_cab_id INT, total DECIMAL(12,2), abono DECIMAL(12,2), saldo DECIMAL(12,2), estado_cob VARCHAR(20), fec_ven DATE)');
+        foreach ([3511, 3512] as $i => $id) {
+            $a->table('compras_cabecera')->insert(['com_cab_id' => $id, 'prov_id' => null, 'tdocod' => '01', 'com_doc_ser' => 'F001', 'com_doc_num' => '00000777',
+                'com_fec' => '2026-10-01', 'total_com' => 500, 'id_empresa_negocio' => 20]);
+            $a->table('cuentas_pagar')->insert(['cue_pag_id' => $i + 1, 'com_cab_id' => $id, 'total' => 500, 'abono' => 0, 'saldo' => 500,
+                'estado_cob' => 'pendiente', 'fec_ven' => '2026-11-01']);
+        }
+
+        $r = $this->importar();
+
+        $this->assertArrayNotHasKey('error', $r['secciones']['historial'] ?? [], implode(' | ', $r['avisos']));
+        $compra = DB::table('compras_cabecera')->where('id_empresa_negocio', $this->sucursal)->where('com_doc_ser', 'F001')->pluck('com_cab_id');
+        $this->assertCount(1, $compra, 'La factura repetida entra una sola vez');
+        $this->assertSame(1, DB::table('cuentas_pagar')->where('com_cab_id', $compra[0])->count(), 'Con una sola deuda');
+        $this->assertTrue(DB::table('cpe_cabecera')->where('id_empresa_negocio', $this->sucursal)->where('serdoc', 'B002')->exists(), 'Y las ventas sí entran');
+    }
+
     public function test_las_ventas_sin_turno_ni_medio_de_pago_no_tumban_el_historial(): void
     {
         // Contado, sin medio de pago guardado y sin turno de caja en el sistema antiguo (EPC tenía miles así)
