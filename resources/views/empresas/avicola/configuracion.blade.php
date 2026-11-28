@@ -30,7 +30,6 @@
                 @endforelse
             </ul>
             <p class="mt-4 font-bold text-gray-800">Servicios y bolsas</p>
-            <p class="text-sm text-gray-500 mb-1">Se agregan a la venta por unidad. Son los de la categoría <b>{{ \App\Support\Avicola::CATEGORIA_EXTRAS }}</b>.</p>
             <ul class="divide-y divide-gray-100 text-sm">
                 @forelse ($extras as $e)
                     <li class="py-2 flex justify-between"><span>{{ $e->pronom }}@if ($e->icbper) <span class="ml-1 px-1.5 rounded bg-sky-100 text-sky-700 text-xs font-bold">ICBPER</span>@endif</span>
