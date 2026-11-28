@@ -182,4 +182,22 @@ class AccionesTest extends FlujoTestCase
         $this->assertNull($cajero->fresh()->acciones_bloqueadas);
         $this->assertNull($cajero->fresh()->acciones_permitidas);
     }
+
+    public function test_sin_permiso_la_pantalla_recibe_el_motivo_real_y_al_abrir_la_pagina_no_cambia(): void
+    {
+        // Un vendedor (no cobra) intenta vender desde la pantalla de pasajes
+        $vendedor = $this->usuario->replicate();
+        $vendedor->email = 'vendedor'.uniqid().'@prueba.test';
+        $vendedor->save();
+        DB::table('role_user')->insert(['role_id' => 5, 'user_IdUsuario' => $vendedor->IdUsuario, 'id_empresa_negocio' => $this->sucursal]);
+        $this->actingAs($vendedor);
+
+        // Como lo pide la pantalla (fetch): el motivo real en JSON, aunque no pida JSON
+        $this->post(route('transportes.vender', 1), [], ['Sec-Fetch-Mode' => 'cors'])
+            ->assertForbidden()->assertExactJson(['message' => 'Solo Administrador o Caja venden pasajes.', 'mensaje' => 'Solo Administrador o Caja venden pasajes.', 'ok' => false]);
+        // Pidiendo JSON, igual
+        $this->post(route('transportes.vender', 1), [], ['Sec-Fetch-Mode' => 'cors', 'Accept' => 'application/json'])->assertForbidden()->assertJsonPath('ok', false);
+        // Al abrir la página en el navegador sigue siendo la página de error
+        $this->get(route('transportes.index'), ['Sec-Fetch-Mode' => 'navigate'])->assertForbidden()->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+    }
 }

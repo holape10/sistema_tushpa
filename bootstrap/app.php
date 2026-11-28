@@ -18,6 +18,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -69,5 +70,18 @@ return Application::configure(basePath: dirname(__DIR__))
             return $request->expectsJson()
                 ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje], 422)
                 : back()->withInput()->withErrors(['numero' => $mensaje]);
+        });
+        // "Sin permiso" pedido desde una pantalla (fetch, no al abrir la página): se responde el motivo real en JSON para
+        // que el aviso diga qué falta ("Solo Administrador o Caja pueden vender") y no un mensaje genérico
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+            if ($e->getStatusCode() !== 403 || (! $request->expectsJson() && $request->header('Sec-Fetch-Mode', 'navigate') === 'navigate')) {
+                return null;
+            }
+            $mensaje = trim($e->getMessage());
+            if ($mensaje === '' || in_array($mensaje, ['This action is unauthorized.', 'Forbidden'], true)) {
+                $mensaje = 'No tienes permiso para esta acción. Pide acceso al administrador.';
+            }
+
+            return response()->json(['message' => $mensaje, 'mensaje' => $mensaje, 'ok' => false], 403, $e->getHeaders());
         });
     })->create();

@@ -354,7 +354,12 @@
             // Fallas que la pantalla no siempre explica: se avisan grande para que nadie se quede esperando
             if (respuesta.status === 419) tushpaAviso('Tu sesión venció. Recarga la página (F5) e ingresa de nuevo.', 'aviso', 'Sesión vencida');
             else if (respuesta.status >= 500) tushpaAviso('El servidor tuvo un problema y no se completó la acción. Intenta otra vez; si sigue, avisa a soporte.', 'error');
-            else if (respuesta.status === 403) tushpaAviso('No tienes permiso para esta acción. Pide acceso al administrador.', 'aviso', 'Sin permiso');
+            else if (respuesta.status === 403) {
+                // El motivo real lo dice el servidor ("Solo Administrador o Caja pueden vender."); si no llega, el general
+                const general = 'No tienes permiso para esta acción. Pide acceso al administrador.';
+                respuesta.clone().json().then(d => tushpaAviso(String(d?.mensaje || d?.message || '').trim() || general, 'aviso', 'Sin permiso'))
+                    .catch(() => tushpaAviso(general, 'aviso', 'Sin permiso'));
+            }
             const url = typeof recurso === 'string' ? recurso : (recurso?.url || '');
             if (/\/sunat\/enviar\/\d+/.test(url)) {
                 respuesta.clone().json().then(d => {
