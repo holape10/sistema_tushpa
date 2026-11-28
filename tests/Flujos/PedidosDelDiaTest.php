@@ -112,4 +112,11 @@ class PedidosDelDiaTest extends FlujoTestCase
         $this->get(route('pv.pedido'))->assertOk()->assertSee('Tomar Pedido')->assertSee('GUARDAR PEDIDO')->assertDontSee('IMPRIMIR<span', false);
         $this->get(route('pv.index'))->assertOk()->assertSee('N° DE PEDIDO');
     }
+
+    public function test_tomar_pedido_sale_en_el_menu_al_nivel_de_punto_venta(): void
+    {
+        $grupos = DB::table('modulos')->whereIn('mod_url', ['/punto-venta', '/pedidos'])->pluck('mod_gen', 'mod_url');
+
+        $this->assertSame(['/pedidos' => 'Principal', '/punto-venta' => 'Principal'], $grupos->sortKeys()->all());
+    }
 }

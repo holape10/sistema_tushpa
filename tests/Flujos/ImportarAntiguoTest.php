@@ -7,6 +7,8 @@ use App\Models\Producto;
 use App\Support\Antiguo\Importador;
 use App\Support\Colas;
 use App\Support\MenusUsuarios;
+use App\Support\Procesos;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -463,5 +465,28 @@ class ImportarAntiguoTest extends FlujoTestCase
         $this->assertArrayNotHasKey('error', $r['secciones']['historial'] ?? [], implode(' | ', $r['avisos']));
         $boleta = DB::table('cpe_cabecera')->where('serdoc', 'B002')->where('numdoc', 13)->value('IdCpe_cabecera');
         $this->assertEquals(32.0, (float) DB::table('venta_medio_pago')->where('IdCpe_cabecera', $boleta)->sum('monto'), 'Queda cobrada con el medio predeterminado.');
+    }
+
+    public function test_una_copia_del_sistema_nuevo_subida_aqui_avisa_donde_va_en_vez_de_404(): void
+    {
+        // ATENAS subió su copia-tushpa-….sql (del sistema nuevo): se cargó, pero sus productos no tienen la estructura antigua
+        $copia = 'antiguo_'.$this->usuario->IdEmpresa.'_20261030_130000';
+        $admin = DB::connection('antiguo_admin');
+        $admin->statement("DROP DATABASE IF EXISTS `{$copia}`");
+        $admin->statement("CREATE DATABASE `{$copia}`");
+        $admin->statement("CREATE TABLE `{$copia}`.productos (IdProducto INT, pronom VARCHAR(150))");
+        $archivo = Procesos::carpeta(Tenancy::baseActual()).'/carga-prueba-'.uniqid().'.json';
+        file_put_contents($archivo, json_encode(['bd' => $copia, 'ejecutadas' => 148, 'tablas' => 31, 'errores' => []]));
+        $id = DB::table('procesos')->insertGetId(['tipo' => 'importar_carga', 'descripcion' => 'Cargar', 'estado' => 'LISTO', 'archivo' => $archivo,
+            'IdUsuario' => $this->usuario->IdUsuario, 'created_at' => now(), 'updated_at' => now()]);
+
+        try {
+            $this->get(route('importar.cargado', $id))->assertRedirect(route('importar.index'))
+                ->assertSessionHasErrors(['archivo' => 'Ese archivo no es un respaldo del sistema antiguo. Si es una copia de seguridad de este sistema (copia-tushpa-…), no se importa aquí: se restaura desde el panel de administración, en Respaldos.']);
+            $this->assertEmpty($admin->select('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [$copia]), 'La base temporal que no sirve se borra');
+        } finally {
+            @unlink($archivo);
+            $admin->statement("DROP DATABASE IF EXISTS `{$copia}`");
+        }
     }
 }

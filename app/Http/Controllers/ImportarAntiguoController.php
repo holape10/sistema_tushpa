@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\CargarRespaldoAntiguo;
 use App\Jobs\ImportarSistemaAntiguo;
+use App\Support\Antiguo\CargadorSql;
 use App\Support\Antiguo\Importador;
 use App\Support\Procesos;
 use App\Support\Tenancy\Tenancy;
@@ -101,6 +102,17 @@ class ImportarAntiguoController extends Controller
         $carpeta = realpath(Procesos::carpeta(Tenancy::baseActual()));
         abort_unless($archivo && $carpeta && str_starts_with($archivo, $carpeta.DIRECTORY_SEPARATOR) && is_file($archivo), 404);
         $datos = json_decode((string) file_get_contents($archivo), true) ?: [];
+        // Se cargó, pero no es del sistema antiguo (por ejemplo, una copia de seguridad del sistema nuevo): se dice claro
+        // qué pasó en vez de "404", y la base temporal que no sirve se borra
+        if (! in_array($datos['bd'] ?? null, $this->basesDisponibles(), true)) {
+            $bd = (string) ($datos['bd'] ?? '');
+            if (str_starts_with($bd, $this->prefijo()) && preg_match('/^[A-Za-z0-9_]+$/', $bd)) {
+                CargadorSql::admin()->statement("DROP DATABASE IF EXISTS `{$bd}`");
+            }
+
+            return redirect()->route('importar.index')->withErrors(['archivo' => 'Ese archivo no es un respaldo del sistema antiguo. '
+                .'Si es una copia de seguridad de este sistema (copia-tushpa-…), no se importa aquí: se restaura desde el panel de administración, en Respaldos.']);
+        }
 
         return redirect()->route('importar.revisar', ['bd' => $this->baseValida($datos['bd'] ?? null)])
             ->with('success', "Respaldo cargado: {$datos['ejecutadas']} sentencias de {$datos['tablas']} tablas.")
