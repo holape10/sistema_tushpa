@@ -375,6 +375,7 @@ class ProductoController extends Controller
                 'control_serie' => $tipo === 0 && $request->boolean('control_serie') && Rubros::permite('series'),
                 'garantia_meses' => $tipo === 0 && $request->boolean('control_serie') && Rubros::permite('series') ? (min(120, max(0, (int) $request->garantia_meses)) ?: null) : null,
                 'es_combustible' => $tipo === 0 && $request->boolean('es_combustible') && Rubros::permite('combustible'),
+                'icbper' => $request->boolean('icbper'),
                 'proest' => 'Activo',
                 'IdEmpresa' => Auth::user()->IdEmpresa,
                 'id_empresa_negocio' => Auth::user()->id_empresa_negocio,
@@ -507,7 +508,8 @@ class ProductoController extends Controller
                     'control_serie' => $tipo === 0 && $request->boolean('control_serie') && (Rubros::permite('series') || $producto->control_serie),
                     'garantia_meses' => $tipo === 0 && $request->boolean('control_serie') && (Rubros::permite('series') || $producto->control_serie)
                         ? (min(120, max(0, (int) $request->garantia_meses)) ?: null) : null,
-                    'es_combustible' => $tipo === 0 && $request->boolean('es_combustible') && (Rubros::permite('combustible') || $producto->es_combustible)]
+                    'es_combustible' => $tipo === 0 && $request->boolean('es_combustible') && (Rubros::permite('combustible') || $producto->es_combustible),
+                    'icbper' => $request->boolean('icbper')]
                 + $this->equivalencia($request, $tipo));
 
             if ($tipo === 6) {
@@ -537,7 +539,7 @@ class ProductoController extends Controller
     /** Lo que se compara en la bitácora */
     public const ETIQUETAS_BITACORA = ['pronom' => 'Nombre', 'propun' => 'Precio de venta', 'costo' => 'Costo', 'proest' => 'Estado', 'tipo' => 'Tipo',
         'categoria' => 'Categoría', 'umecod' => 'Unidad', 'stock_min' => 'Stock mínimo', 'procod' => 'Código', 'codigo_barra' => 'Código de barras',
-        'descripcion' => 'Descripción', 'control_lote' => 'Control de lote', 'control_serie' => 'Control de serie', 'es_combustible' => 'Es combustible'];
+        'descripcion' => 'Descripción', 'control_lote' => 'Control de lote', 'control_serie' => 'Control de serie', 'es_combustible' => 'Es combustible', 'icbper' => 'Bolsa plástica (ICBPER)'];
 
     /**
      * El producto con nombres en vez de números (tipo y categoría) para la bitácora.

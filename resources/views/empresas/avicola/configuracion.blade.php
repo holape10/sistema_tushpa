@@ -20,13 +20,23 @@
             <p class="text-sm text-gray-500 mb-3">Son los de la categoría <b>{{ \App\Support\Avicola::CATEGORIA }}</b>. Puedes crear los típicos con un clic y luego agregar o cambiar los tuyos en Productos.</p>
             <form method="POST" action="{{ route('avicola.configuracion.productos') }}" class="mb-4">@csrf
                 <button class="h-10 px-5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold">Crear productos típicos</button>
-                <span class="text-xs text-gray-500 ml-2">{{ collect(\App\Support\Avicola::PRODUCTOS_TIPICOS)->pluck(0)->implode(', ') }}</span>
+                <span class="text-xs text-gray-500 ml-2">{{ collect(\App\Support\Avicola::PRODUCTOS_TIPICOS)->pluck(0)->merge(collect(\App\Support\Avicola::EXTRAS_TIPICOS)->pluck(0))->implode(', ') }}</span>
             </form>
             <ul class="divide-y divide-gray-100 text-sm">
                 @forelse ($productos as $p)
                     <li class="py-2 flex justify-between"><span>{{ $p->pronom }}</span><span class="text-gray-500">S/ {{ number_format((float) $p->propun, 2) }} · stock {{ number_format((float) $p->stock, 2) }} {{ $p->umecod === 'KGM' ? 'kg' : 'und' }}</span></li>
                 @empty
                     <li class="py-3 text-gray-400">Aún no hay productos avícolas.</li>
+                @endforelse
+            </ul>
+            <p class="mt-4 font-bold text-gray-800">Servicios y bolsas</p>
+            <p class="text-sm text-gray-500 mb-1">Se agregan a la venta por unidad. Son los de la categoría <b>{{ \App\Support\Avicola::CATEGORIA_EXTRAS }}</b>.</p>
+            <ul class="divide-y divide-gray-100 text-sm">
+                @forelse ($extras as $e)
+                    <li class="py-2 flex justify-between"><span>{{ $e->pronom }}@if ($e->icbper) <span class="ml-1 px-1.5 rounded bg-sky-100 text-sky-700 text-xs font-bold">ICBPER</span>@endif</span>
+                        <span class="text-gray-500">S/ {{ number_format((float) $e->propun, 2) }}</span></li>
+                @empty
+                    <li class="py-3 text-gray-400">Aún no hay servicios ni bolsas.</li>
                 @endforelse
             </ul>
             <div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">

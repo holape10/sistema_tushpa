@@ -60,42 +60,15 @@
                                         .then(r => r.json()).then(d => { codigo = d.codigo; navigator.clipboard?.writeText(d.codigo); })"><i class="fas fa-copy"></i> Copiar código</button>
                             <p x-show="codigo" x-cloak class="w-full text-right text-xs text-gray-600">Código copiado: <b class="font-mono" x-text="codigo"></b> (vale 3 días, una vez)</p>
                         </form>
-                        {{-- Chrome y Windows avisan con los programas poco descargados: se explica cómo seguir --}}
-                        <details class="w-full sm:max-w-md text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                            <summary class="cursor-pointer font-semibold">⚠️ ¿Chrome o Windows dicen que "no es seguro"?</summary>
-                            <p class="mt-1.5">Es normal: avisan con todo programa que <b>pocas personas descargan</b>. El instalador es del sistema {{ config('marca.nombre') }} y no tiene virus.</p>
-                            <ol class="list-decimal list-inside mt-1 space-y-0.5">
-                                <li><b>Chrome</b> (descarga bloqueada): toca el ícono de descargas ⬇, luego la flecha <b>›</b> del archivo y <b>"Descargar archivo sospechoso"</b>.</li>
-                                <li><b>Windows</b> ("Windows protegió su PC"): toca <b>"Más información"</b> y luego <b>"Ejecutar de todas formas"</b>.</li>
-                            </ol>
-                        </details>
-                        {{-- Instalar con un comando: se baja desde este servidor (no por el navegador), así no salen esos avisos --}}
-                        <div class="w-full sm:max-w-md" x-data="{ comando: '', copiado: false, error: '' }">
-                            <button type="button" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-700"
-                                    title="Para técnicos: instala sin los avisos de Chrome y Windows"
-                                    @click="error = ''; fetch(@js(route('impresion.agente.comando')), { method: 'POST', headers: { 'X-CSRF-TOKEN': @js(csrf_token()), 'Accept': 'application/json' } })
-                                        .then(r => r.ok ? r.json() : Promise.reject()).then(d => { comando = d.comando; navigator.clipboard?.writeText(d.comando).then(() => copiado = true); })
-                                        .catch(() => error = 'No se pudo generar el comando. Intenta de nuevo.')"><i class="fas fa-terminal"></i> Copiar comando de instalación</button>
-                            <p x-show="error" x-cloak class="mt-1 text-xs text-rose-600" x-text="error"></p>
-                            <div x-show="comando" x-cloak class="mt-2 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1.5">
-                                <p class="font-semibold text-emerald-700" x-show="copiado">✔ Comando copiado (vale una vez, por 3 días)</p>
-                                <ol class="list-decimal list-inside space-y-0.5">
-                                    <li>En la PC de las impresoras, clic derecho en el botón Inicio de Windows y elige <b>"Windows PowerShell"</b> (o <b>"Terminal"</b>).</li>
-                                    <li>Pega el comando con <b>clic derecho</b> (o Ctrl+V) y presiona <b>Enter</b>.</li>
-                                    <li>Acepta cuando Windows pregunte si permites cambios. Se instala igual que con el instalador.</li>
-                                </ol>
-                                <textarea readonly rows="3" x-text="comando" @focus="$event.target.select()" class="w-full rounded-lg border-slate-300 font-mono text-[10px] bg-white"></textarea>
-                            </div>
-                        </div>
-                    @endif
-                    <form method="POST" action="{{ route('impresion.agente') }}" class="flex flex-wrap gap-2 justify-end"
-                          >
+                    @else
+                    <form method="POST" action="{{ route('impresion.agente') }}" class="flex flex-wrap gap-2 justify-end">
                         @csrf
-                        <button name="modo" value="completo" class="px-4 py-2 rounded-xl {{ $hayInstalador ? 'bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50' : 'bg-indigo-600 text-white hover:bg-indigo-700' }} text-sm font-semibold"
+                        <button name="modo" value="completo" class="px-4 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-semibold"
                                 title="ZIP con worker.php, config.ini, iniciar.bat, invisible.vbs y LEEME.txt (para técnicos)"><i class="fas fa-file-zipper"></i> Agente (ZIP)</button>
                         <button name="modo" value="clave" class="px-4 py-2 rounded-xl bg-white border border-indigo-300 text-indigo-700 text-sm font-semibold hover:bg-indigo-50"
                                 title="Para una PC que ya tiene el agente: el bloque que se agrega a su config.ini"><i class="fas fa-key"></i> Solo la clave</button>
                     </form>
+                    @endif
                 </div>
             </div>
             <details class="mt-4 text-sm text-gray-600">
@@ -107,8 +80,7 @@
                         <li>Abre el archivo descargado y acepta. Se instala en <code class="bg-gray-100 px-1 rounded">C:\sistema</code>, se conecta solo y queda en el inicio de Windows.</li>
                         <li>Listo: arriba debe decir <strong class="text-green-600">CONECTADO</strong> en unos segundos. Si la PC ya tenía el agente, se actualiza y conserva sus otras empresas.</li>
                     </ol>
-                    <p class="mt-3 font-semibold text-gray-800">A mano (técnicos):</p>
-                @endif
+                @else
                 <ol class="list-decimal list-inside mt-2 space-y-1">
                     <li>Descarga el <strong>ZIP</strong> y descomprímelo en una carpeta, por ejemplo <code class="bg-gray-100 px-1 rounded">C:\sistema</code>.</li>
                     <li>En esa carpeta debe estar <code class="bg-gray-100 px-1 rounded">php.exe</code> (PHP 7 u 8) y, para comprobantes A4, <code class="bg-gray-100 px-1 rounded">sumatrapdf.exe</code>
@@ -117,6 +89,7 @@
                     <li><strong>¿La PC ya tiene el agente</strong> (de otra empresa o del sistema antiguo)? Usa <strong>Solo la clave</strong> y pega ese bloque al final de su <code class="bg-gray-100 px-1 rounded">config.ini</code>. Una sola PC puede imprimir para varias empresas.</li>
                     <li>Impresoras USB: compártelas en Windows (<em>Propiedades &gt; Compartir</em>) con un nombre corto (ej. <strong>CAJA</strong>). De red: su IP (ej. <strong>192.168.1.50</strong>). A4: el nombre exacto de la impresora en Windows.</li>
                 </ol>
+                @endif
                 <p class="mt-2">El agente revisa cada 2 segundos y deja todo anotado en <code class="bg-gray-100 px-1 rounded">agente.log</code>. Si la impresora de caja es <strong>A4</strong>, los comprobantes salen en PDF A4; si es ticketera, en ticket.</p>
             </details>
         </div>

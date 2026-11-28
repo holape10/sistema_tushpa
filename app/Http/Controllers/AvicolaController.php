@@ -7,6 +7,7 @@ use App\Models\Turno;
 use App\Support\Avicola;
 use App\Support\AvicolaGranja;
 use App\Support\AvicolaReportes;
+use App\Support\Comprobante;
 use App\Support\Excel;
 use App\Support\Impresion\Impresion;
 use App\Support\Proformas;
@@ -76,13 +77,14 @@ class AvicolaController extends Controller
         $user = Auth::user();
 
         return view('empresas.avicola.venta', [
-            'cfg' => Avicola::config($suc), 'productos' => Avicola::productos($suc),
+            'cfg' => Avicola::config($suc), 'productos' => Avicola::productos($suc), 'extras' => Avicola::extras($suc),
+            'tasaIcbper' => Comprobante::tasaIcbper($user),
             'medios' => MedioPago::where('id_empresa_negocio', $suc)->orderByDesc('predeterminado')->get(['id_med_pag', 'nom_med_pag']),
             'turno' => Turno::abiertoDe($user), 'puedePrecio' => $user->esAdmin() || $user->puede('cambiar_precio'),
             'hoy' => DB::table('avi_ventas as v')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'v.IdCpe_cabecera')
                 ->join('productos as p', 'p.IdProducto', '=', 'v.IdProducto')
                 ->where('v.id_empresa_negocio', $suc)->whereDate('v.fecha', today())->orderByDesc('v.id')
-                ->get(['v.*', 'p.pronom', 'c.serdoc', 'c.numdoc', 'c.ccabaj']),
+                ->get(['v.*', 'p.pronom', 'c.serdoc', 'c.numdoc', 'c.ccabaj', 'c.ccaitv']),
         ]);
     }
 
@@ -99,6 +101,7 @@ class AvicolaController extends Controller
             'id_med_pag' => 'nullable|array|max:5', 'id_med_pag.*' => 'integer', 'mon_med_pag' => 'nullable|array|max:5', 'mon_med_pag.*' => 'numeric|min:0',
             'op_med_pag' => 'nullable|array|max:5', 'op_med_pag.*' => 'nullable|string|max:30',
             'paga' => 'nullable|numeric|min:0', 'jabas_devueltas' => 'nullable|integer|min:0|max:9999', 'ruta' => 'nullable|string|max:60',
+            'extras' => 'nullable|array|max:20', 'extras.*.IdProducto' => 'required|integer', 'extras.*.cantidad' => 'required|integer|min:0|max:9999',
         ]);
 
         return $this->json(function () use ($d) {
@@ -117,6 +120,7 @@ class AvicolaController extends Controller
             'clidir' => 'nullable|string|max:150', 'pesadas' => 'required|array|min:1|max:200', 'pesadas.*.jabas' => 'nullable|integer|min:0|max:999',
             'pesadas.*.aves' => 'nullable|integer|min:0|max:99999', 'pesadas.*.peso' => 'nullable|numeric|min:0|max:99999',
             'peso_muertas' => 'nullable|numeric|min:0|max:99999', 'precio' => 'required|numeric|min:0.01|max:9999',
+            'extras' => 'nullable|array|max:20', 'extras.*.IdProducto' => 'required|integer', 'extras.*.cantidad' => 'required|integer|min:0|max:9999',
         ]);
 
         return $this->json(function () use ($d) {
@@ -406,7 +410,7 @@ class AvicolaController extends Controller
     {
         $suc = $this->admin();
 
-        return view('empresas.avicola.configuracion', ['cfg' => Avicola::config($suc), 'productos' => Avicola::productos($suc)]);
+        return view('empresas.avicola.configuracion', ['cfg' => Avicola::config($suc), 'productos' => Avicola::productos($suc), 'extras' => Avicola::extras($suc)]);
     }
 
     public function guardarConfiguracion(Request $request): RedirectResponse

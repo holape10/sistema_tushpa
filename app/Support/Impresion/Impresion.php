@@ -412,6 +412,9 @@ class Impresion
         if ($cab->ccaigv > 0) {
             $p->dosColumnas('IGV', number_format($cab->ccaigv, 2));
         }
+        if ((float) ($cab->icbper ?? 0) > 0) {
+            $p->dosColumnas('ICBPER', number_format((float) $cab->icbper, 2));
+        }
         $p->negrita()->tamano(1, 2)->dosColumnas('TOTAL S/', number_format($cab->ccaitv, 2))->tamano()->negrita(false);
         foreach ($medios as $m) {
             $p->dosColumnas($m->nom_med_pag ?? 'PAGO', number_format($m->monto, 2));
@@ -704,6 +707,9 @@ class Impresion
         }
         if ($cab->ccaigv > 0) {
             $p->dosColumnas('IGV S/', $soles($cab->ccaigv));
+        }
+        if ((float) ($cab->icbper ?? 0) > 0) {
+            $p->dosColumnas('ICBPER S/', $soles((float) $cab->icbper));
         }
         $total = $soles($cab->ccaitv);
         $p->negrita()->tamano(2, 2)->texto('TOTAL: S/'.str_repeat(' ', max(1, intdiv($ancho, 2) - 9 - mb_strlen($total))).$total)->tamano()->negrita(false);

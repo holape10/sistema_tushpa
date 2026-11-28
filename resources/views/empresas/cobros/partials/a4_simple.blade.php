@@ -153,6 +153,9 @@
         $filas[] = ['OP. EXONERADA', $cab->ccatexo];
         $filas[] = ['OP. INAFECTA', $cab->ccatinaf ?? 0];
         $filas[] = ['IGV', $cab->ccaigv];
+        if ((float) ($cab->icbper ?? 0) > 0) {
+            $filas[] = ['ICBPER', $cab->icbper];
+        }
         $n = count($filas) + 1;
     @endphp
     <div class="marco">

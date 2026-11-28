@@ -230,6 +230,13 @@
                         </div>
                     @endif
 
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-sky-200 bg-sky-50 cursor-pointer">
+                        <input type="checkbox" name="icbper" value="1" @checked(old('icbper', $p->icbper ?? false))
+                               class="mt-0.5 rounded border-gray-300 text-sky-600 focus:ring-sky-500">
+                        <span class="text-sm"><span class="font-semibold text-sky-800">🛍 Bolsa plástica (ICBPER)</span>
+                            <span class="block text-xs text-sky-700">Se cobra el ICBPER aparte de su precio: S/ {{ number_format(\App\Support\Comprobante::tasaIcbper(auth()->user()), 2) }} por bolsa (por ahora en la venta Avícola).</span></span>
+                    </label>
+
                     @if ($verCombustible)
                     <label x-show="tipo == '0'" x-cloak class="flex items-start gap-3 p-3 rounded-xl border border-orange-200 bg-orange-50 cursor-pointer">
                         <input type="checkbox" name="es_combustible" value="1" @checked(old('es_combustible', $p->es_combustible ?? false))

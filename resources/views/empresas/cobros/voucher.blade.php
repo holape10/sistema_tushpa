@@ -122,6 +122,7 @@
         @if ($cab->ccatvg > 0)<tr><td>OP. GRAVADA S/</td><td>{{ number_format($cab->ccatvg, 2) }}</td></tr>@endif
         @if ($cab->ccatexo > 0)<tr><td>OP. EXONE. S/</td><td>{{ number_format($cab->ccatexo, 2) }}</td></tr>@endif
         <tr><td>IGV S/</td><td>{{ number_format($cab->ccaigv, 2) }}</td></tr>
+        @if ((float) ($cab->icbper ?? 0) > 0)<tr><td>ICBPER S/</td><td>{{ number_format((float) $cab->icbper, 2) }}</td></tr>@endif
         <tr class="total"><td>TOTAL S/</td><td>{{ number_format($cab->ccaitv, 2) }}</td></tr>
     </table>
     <div class="son">{{ str_replace(['SON ', ' CON '], ['SON: ', ' Y '], \App\Support\Sunat\NumeroLetras::convertir((float) $cab->ccaitv)) }}</div>

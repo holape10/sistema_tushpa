@@ -185,6 +185,9 @@
         if ($cab->ccatvg > 0) { $filas[] = ['OP. GRAVADA', $cab->ccatvg]; }
         if ($cab->ccatexo > 0) { $filas[] = ['OP. EXONERADA', $cab->ccatexo]; }
         $filas[] = ['IGV', $cab->ccaigv];
+        if ((float) ($cab->icbper ?? 0) > 0) {
+            $filas[] = ['ICBPER', $cab->icbper];
+        }
         $n = count($filas) + 1;
     @endphp
     <table class="tot">

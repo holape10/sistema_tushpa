@@ -39,7 +39,7 @@
             @if ($puedePrecio)
                 <form method="POST" action="{{ route('avicola.precios') }}" class="px-5 pb-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     @csrf
-                    @foreach ($productos as $p)
+                    @foreach ($productos->concat($extras) as $p)
                         <label class="text-xs font-semibold text-gray-500">{{ $p->pronom }} <span class="font-normal">(S/ por {{ $p->umecod === 'KGM' ? 'kilo' : 'unidad' }})</span>
                             <input type="number" step="0.01" min="0" name="precios[{{ $p->IdProducto }}]" value="{{ number_format((float) $p->propun, 2, '.', '') }}"
                                    class="mt-1 block w-full h-10 rounded-xl border-gray-300 text-right font-bold text-gray-800"></label>
@@ -104,6 +104,25 @@
                 <div class="rounded-xl bg-orange-100 p-2"><dt class="text-[11px] text-orange-700">Peso neto</dt><dd class="text-lg font-extrabold text-orange-700" x-text="num(neto) + ' kg'"></dd></div>
             </dl>
             <p class="text-sm text-gray-500" x-show="aves > 0 && neto > 0">Peso promedio por ave: <b x-text="num(neto / Math.max(1, aves - (avesMuertas || 0))) + ' kg'"></b></p>
+
+            <div x-show="extras.length" class="rounded-xl border border-gray-200 p-3">
+                <p class="font-bold text-gray-800 mb-2"><i class="fas fa-bag-shopping text-orange-500"></i> Servicios y bolsas</p>
+                <div class="grid xl:grid-cols-2 gap-2">
+                    <template x-for="e in extras" :key="e.id">
+                        <div class="flex items-center gap-1.5 rounded-lg px-2 py-1.5" :class="e.cant > 0 ? 'bg-orange-50 ring-1 ring-orange-200' : 'bg-gray-50'">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-semibold text-gray-800 leading-tight" x-text="e.nombre"></p>
+                                <p class="text-[11px] text-gray-500" x-text="'S/ ' + num(e.precio, 2) + (e.icbper ? ' + ICBPER ' + num(tasa, 2) : '')"></p>
+                            </div>
+                            <button type="button" x-show="!e.icbper && avesVivas > 0" @click="e.cant = avesVivas"
+                                    class="h-8 px-2 rounded-lg bg-white ring-1 ring-orange-300 text-xs font-bold text-orange-700" x-text="'= ' + avesVivas"></button>
+                            <button type="button" @click="e.cant = Math.max(0, (Number(e.cant) || 0) - 1)" class="h-8 w-8 rounded-lg bg-white ring-1 ring-gray-300 font-bold">−</button>
+                            <input type="number" min="0" x-model.number="e.cant" class="w-14 h-8 rounded-lg border-gray-300 text-center font-bold">
+                            <button type="button" @click="e.cant = (Number(e.cant) || 0) + 1" class="h-8 w-8 rounded-lg bg-white ring-1 ring-gray-300 font-bold">+</button>
+                        </div>
+                    </template>
+                </div>
+            </div>
         </section>
 
         {{-- Cliente y cobro --}}
@@ -165,7 +184,7 @@
 
             <div class="rounded-2xl bg-gray-900 text-white p-4 flex items-end justify-between">
                 <div><p class="text-xs text-white/60">Total a cobrar</p><p class="text-3xl font-extrabold" x-text="'S/ ' + num(total, 2)"></p>
-                    <p class="text-xs text-white/60" x-text="num(neto) + ' kg × S/ ' + num(precio, 2)"></p></div>
+                    <p class="text-xs text-white/60" x-text="num(neto) + ' kg × S/ ' + num(precio, 2) + (totalExtras > 0 ? ' + servicios y bolsas S/ ' + num(totalExtras, 2) : '') + (icbper > 0 ? ' + ICBPER S/ ' + num(icbper, 2) : '')"></p></div>
                 <div class="text-right" x-show="vuelto > 0"><p class="text-xs text-white/60">Vuelto</p><p class="text-xl font-bold text-emerald-300" x-text="'S/ ' + num(vuelto, 2)"></p></div>
             </div>
             <button type="button" @click="registrar(true)" :disabled="procesando || neto <= 0 || precio <= 0"
@@ -186,7 +205,7 @@
         <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap gap-4 items-center">
             <p class="font-bold text-gray-800 flex-1">Ventas de hoy</p>
             <span class="text-sm text-gray-500">{{ $vendidoHoy->count() }} ventas · {{ number_format($vendidoHoy->sum('aves')) }} aves ·
-                <b class="text-gray-800">{{ number_format((float) $vendidoHoy->sum('peso_neto'), 2) }} kg</b> · <b class="text-gray-800">S/ {{ number_format((float) $vendidoHoy->sum('total'), 2) }}</b></span>
+                <b class="text-gray-800">{{ number_format((float) $vendidoHoy->sum('peso_neto'), 2) }} kg</b> · <b class="text-gray-800">S/ {{ number_format((float) $vendidoHoy->sum(fn ($v) => $v->ccaitv ?? $v->total), 2) }}</b></span>
         </div>
         <table class="w-full text-sm">
             <thead class="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
@@ -201,7 +220,7 @@
                         <td class="px-3 py-2">{{ $v->pronom }}</td>
                         <td class="px-3 py-2 text-right">{{ $v->jabas }}</td><td class="px-3 py-2 text-right">{{ $v->aves }}@if ($v->aves_muertas) <span class="text-rose-600 text-xs">(−{{ $v->aves_muertas }})</span>@endif</td>
                         <td class="px-3 py-2 text-right font-semibold">{{ number_format((float) $v->peso_neto, 2) }}</td><td class="px-3 py-2 text-right">{{ number_format((float) $v->precio, 2) }}</td>
-                        <td class="px-3 py-2 text-right font-bold">{{ number_format((float) $v->total, 2) }}</td>
+                        <td class="px-3 py-2 text-right font-bold">{{ number_format((float) ($v->ccaitv ?? $v->total), 2) }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="9" class="px-3 py-8 text-center text-gray-400">Aún no hay ventas hoy.</td></tr>
@@ -216,7 +235,8 @@
         function ventaPeso() {
             const productos = @js($prods);
             return {
-                productos, puedePrecio: @js($puedePrecio), avesJaba: {{ (int) $cfg->aves_jaba }}, taraJaba: {{ (float) $cfg->tara_jaba }},
+                productos, puedePrecio: @js($puedePrecio), tasa: {{ (float) $tasaIcbper }},
+                extras: @js($extras->map(fn ($e) => ['id' => (int) $e->IdProducto, 'nombre' => $e->pronom, 'precio' => (float) $e->propun, 'icbper' => (bool) $e->icbper, 'cant' => 0])->values()), avesJaba: {{ (int) $cfg->aves_jaba }}, taraJaba: {{ (float) $cfg->tara_jaba }},
                 producto: productos[0]?.id ?? null, precio: productos[0]?.precio ?? 0,
                 pesadas: [{ jabas: 0, aves: 0, peso: null }], avesMuertas: 0, pesoMuertas: 0,
                 tdocod: '13', cliente: { tdicod: '1', num: '00000000', nom: 'VENTA AL PORTADOR', dir: '' }, msg: '', msgOk: true,
@@ -237,7 +257,12 @@
                 get bruto() { return this.pesadas.reduce((s, p) => s + (Number(p.peso) || 0), 0); },
                 get tara() { return this.jabas * this.taraJaba; },
                 get neto() { return Math.max(0, Math.round((this.bruto - this.tara - (Number(this.pesoMuertas) || 0)) * 1000) / 1000); },
-                get total() { return Math.round(this.neto * (Number(this.precio) || 0) * 100) / 100; },
+                get avesVivas() { return Math.max(0, this.aves - (Number(this.avesMuertas) || 0)); },
+                get totalPollo() { return Math.round(this.neto * (Number(this.precio) || 0) * 100) / 100; },
+                get totalExtras() { return this.extras.reduce((s, e) => s + Math.round((Number(e.cant) || 0) * e.precio * 100) / 100, 0); },
+                /** ICBPER: por cada bolsa, aparte de su precio */
+                get icbper() { return this.extras.reduce((s, e) => s + (e.icbper ? Math.round((Number(e.cant) || 0) * this.tasa * 100) / 100 : 0), 0); },
+                get total() { return Math.round((this.totalPollo + this.totalExtras + this.icbper) * 100) / 100; },
                 usarPrecio() { this.precio = this.productos.find(p => p.id === this.producto)?.precio ?? 0; },
                 agregar() {
                     const ultima = this.pesadas[this.pesadas.length - 1];
@@ -262,6 +287,7 @@
                         clinum: this.cliente.num, clinom: this.cliente.nom, clidir: this.cliente.dir,
                         pesadas: this.pesadas.map(p => ({ jabas: p.jabas || 0, aves: p.aves || 0, peso: p.peso || 0 })),
                         aves_muertas: this.avesMuertas || 0, peso_muertas: this.pesoMuertas || 0,
+                        extras: this.extras.filter(e => Number(e.cant) > 0).map(e => ({ IdProducto: e.id, cantidad: Number(e.cant) })),
                     };
                 },
                 async enviar(url, body) {

@@ -489,4 +489,32 @@ class ImportarAntiguoTest extends FlujoTestCase
             $admin->statement("DROP DATABASE IF EXISTS `{$copia}`");
         }
     }
+
+    public function test_trae_las_impresoras_con_la_de_cada_categoria_y_cada_cajero_sin_pisar_lo_configurado(): void
+    {
+        $a = DB::connection(Importador::CONEXION);
+        $a->statement('CREATE TABLE configuracion_impresoras (Id INT, descripcion VARCHAR(255), ruta VARCHAR(255), IdEmpresa INT NULL, id_empresa_negocio INT, predeterminado VARCHAR(2))');
+        $a->table('configuracion_impresoras')->insert([
+            ['Id' => 1, 'descripcion' => 'caja', 'ruta' => 'DESKTOP-J23EALJ/TICKET', 'IdEmpresa' => null, 'id_empresa_negocio' => 20, 'predeterminado' => '1'],
+            ['Id' => 2, 'descripcion' => 'COCINA', 'ruta' => '192.168.1.50:9100', 'IdEmpresa' => null, 'id_empresa_negocio' => 20, 'predeterminado' => '0'],
+            ['Id' => 3, 'descripcion' => 'OTRA SUCURSAL', 'ruta' => 'PC2/TICKET', 'IdEmpresa' => null, 'id_empresa_negocio' => 22, 'predeterminado' => '1'],
+        ]);
+        $a->statement('CREATE TABLE categorias (cat_id INT, cat_nom VARCHAR(100), impresora INT NULL)');
+        $a->table('categorias')->insert(['cat_id' => 7, 'cat_nom' => 'PLATOS', 'impresora' => 2]);
+        $a->statement('ALTER TABLE users ADD terminal INT NULL');
+        $a->table('users')->where('IdUsuario', 71)->update(['terminal' => 1]);
+
+        $r = $this->importar();
+
+        $nuevas = DB::table('configuracion_impresoras')->where('id_empresa_negocio', $this->sucursal)->orderBy('Id')->get();
+        $this->assertSame([['CAJA', 'DESKTOP-J23EALJ/TICKET', 'COMPARTIDO', 1], ['COCINA', '192.168.1.50:9100', 'RED', 0]],
+            $nuevas->map(fn ($i) => [$i->descripcion, $i->ruta, $i->tip_conex_imp, (int) $i->predeterminado])->all(), 'Solo las de esta sucursal');
+        $this->assertSame((int) $nuevas[1]->Id, (int) DB::table('categorias')->where('id_empresa_negocio', $this->sucursal)->where('cat_nom', 'PLATOS')->value('impresora'));
+        $this->assertSame((int) $nuevas[0]->Id, (int) DB::table('users')->where('email', 'reyna'.$this->usuario->IdEmpresa)->value('terminal'));
+        $this->assertSame(2, $r['secciones']['impresoras']['creados']);
+
+        // Otra vez: no se duplican
+        $this->importar();
+        $this->assertSame(2, DB::table('configuracion_impresoras')->where('id_empresa_negocio', $this->sucursal)->count());
+    }
 }

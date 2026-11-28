@@ -121,6 +121,10 @@ class Comprobante
 
         // ---- Descuento a la cuenta y cortesías (revisa permisos y reparte el descuento entre las líneas) ----
         [$lineas, $descuento] = Descuentos::aplicar($user, $lineas, $datos);
+        // ---- ICBPER de las bolsas plásticas (la caja que lo maneja lo pide con 'icbper') ----
+        if (! empty($datos['icbper'])) {
+            $lineas = self::conIcbper($user, $lineas);
+        }
         $extra = $descuento + $extra + ($promosAplicadas ? ['promo_descuento' => round(array_sum(array_column($promosAplicadas, 'ahorro')), 2)] : []);
 
         // ---- Serie y correlativo (bloqueado para que dos cajas no repitan número) ----
@@ -294,10 +298,13 @@ class Comprobante
             Series::revertirVenta($cabId);
             DB::table('porciones_movimientos')->where('IdCpe_cabecera', $cabId)->delete();
             DB::table('cpe_detalle')->where('IdCpe_cabecera', $cabId)->delete();
+            if (! empty($datos['icbper']) || (float) ($cab->icbper ?? 0) > 0) {
+                $lineas = self::conIcbper($user, $lineas);
+            }
             $totales = self::totales($lineas, $gravado, $factorIgv);
         } else {
             $totales = ['ccatvg' => (float) $cab->ccatvg, 'ccaigv' => (float) $cab->ccaigv, 'ccatexo' => (float) $cab->ccatexo, 'ccaitv' => (float) $cab->ccaitv,
-                'ccagra' => (float) ($cab->ccagra ?? 0), 'ccaigvgra' => (float) ($cab->ccaigvgra ?? 0)];
+                'ccagra' => (float) ($cab->ccagra ?? 0), 'ccaigvgra' => (float) ($cab->ccaigvgra ?? 0), 'icbper' => (float) ($cab->icbper ?? 0)];
             // Los movimientos de kardex llevan el comprobante: se actualizan al nuevo
             DB::table('movimientos_productos')->where('IdCpe_cabecera', $cabId)
                 ->update(['tdocod' => $tdocod, 'serie' => $serie, 'numero' => (string) $numero, 'cliente' => $cliNom]);
@@ -440,6 +447,38 @@ class Comprobante
         return $cliente;
     }
 
+    /** ICBPER por bolsa de la empresa (Mantenimiento › Empresas); sin poner, el vigente: S/ 0.50 */
+    public static function tasaIcbper(User $user): float
+    {
+        $tasa = (float) DB::table('empresa')->where('IdEmpresa', $user->IdEmpresa)->value('icbper');
+
+        return $tasa > 0 ? round($tasa, 2) : 0.50;
+    }
+
+    /**
+     * A cada línea de una bolsa plástica (producto marcado ICBPER) le pone su ICBPER: bolsas × tasa. Una bolsa de
+     * cortesía no se cobra aquí.
+     *
+     * @param  list<array<string, mixed>>  $lineas
+     * @return list<array<string, mixed>>
+     */
+    public static function conIcbper(User $user, array $lineas): array
+    {
+        $ids = array_values(array_filter(array_map(fn ($l) => (int) ($l['IdProducto'] ?? 0), $lineas)));
+        $bolsas = $ids ? DB::table('productos')->whereIn('IdProducto', $ids)->where('icbper', true)->pluck('IdProducto')->flip() : collect();
+        if ($bolsas->isEmpty()) {
+            return $lineas;
+        }
+        $tasa = self::tasaIcbper($user);
+
+        return array_map(function ($l) use ($bolsas, $tasa) {
+            $bolsa = isset($bolsas[(int) ($l['IdProducto'] ?? 0)]) && empty($l['cortesia']);
+            $l['icbper'] = $bolsa ? round((float) $l['cantidad'] * (float) ($l['factor'] ?? 1 ?: 1) * $tasa, 2) : 0;
+
+            return $l;
+        }, $lineas);
+    }
+
     /**
      * Total de una línea: cantidad x precio, o el importe cobrado si se vendió por importe (S/ 20 de combustible)
      * o con descuento. Una cortesía no se cobra: 0.
@@ -456,17 +495,19 @@ class Comprobante
     /**
      * Totales cobrados y, aparte, el valor de las cortesías (operaciones gratuitas: no suman al total ni al IGV cobrado).
      *
-     * @return array{ccatvg: float, ccaigv: float, ccatexo: float, ccaitv: float, ccagra: float, ccaigvgra: float}
+     * @return array{ccatvg: float, ccaigv: float, ccatexo: float, ccaitv: float, ccagra: float, ccaigvgra: float, icbper: float}
      */
     private static function totales(array $lineas, bool $gravado, float $factorIgv): array
     {
         $total = round(array_sum(array_map(fn ($l) => self::totalLinea($l), $lineas)), 2);
+        // ICBPER: impuesto fijo por bolsa; no es base del IGV, pero sí se cobra
+        $icbper = round(array_sum(array_map(fn ($l) => (float) ($l['icbper'] ?? 0), $lineas)), 2);
         $ccatvg = $gravado ? round($total / $factorIgv, 2) : 0;
         $gratuito = round(array_sum(array_map(fn ($l) => ! empty($l['cortesia']) ? round($l['cantidad'] * $l['precio'], 2) : 0, $lineas)), 2);
         $ccagra = $gravado ? round($gratuito / $factorIgv, 2) : $gratuito;
 
-        return ['ccatvg' => $ccatvg, 'ccaigv' => $gravado ? round($total - $ccatvg, 2) : 0, 'ccatexo' => $gravado ? 0 : $total, 'ccaitv' => $total,
-            'ccagra' => $ccagra, 'ccaigvgra' => $gravado ? round($gratuito - $ccagra, 2) : 0];
+        return ['ccatvg' => $ccatvg, 'ccaigv' => $gravado ? round($total - $ccatvg, 2) : 0, 'ccatexo' => $gravado ? 0 : $total, 'ccaitv' => round($total + $icbper, 2),
+            'ccagra' => $ccagra, 'ccaigvgra' => $gravado ? round($gratuito - $ccagra, 2) : 0, 'icbper' => $icbper];
     }
 
     private static function vencimiento(array $datos, string $fecEmi, bool $esContado): ?string
@@ -494,7 +535,7 @@ class Comprobante
             'clicorcli' => $datos['clicor'] ?? null, 'telefono_cliente' => $datos['telefono'] ?? null,
             'ccatvg' => $totales['ccatvg'], 'ccaigv' => $totales['ccaigv'], 'por_igv' => $gravado ? round(($factorIgv - 1) * 100, 2) : null,
             'ccatexo' => $totales['ccatexo'], 'ccaitv' => $total,
-            'ccagra' => $totales['ccagra'] ?? 0, 'ccaigvgra' => $totales['ccaigvgra'] ?? 0,
+            'ccagra' => $totales['ccagra'] ?? 0, 'ccaigvgra' => $totales['ccaigvgra'] ?? 0, 'icbper' => $totales['icbper'] ?? 0,
             'totalcontado' => $esContado ? $total : 0, 'totalcredito' => $esContado ? 0 : $total,
             'paga' => $paga, 'vuelto' => $esContado ? max(0, round($paga - $total - $propina, 2)) : 0,
             'estadopago' => $esContado ? 'CONTADO' : 'CREDITO', 'cre_dia_id' => $cre->cre_dia_id,
@@ -553,7 +594,7 @@ class Comprobante
                 'cortesia' => $cortesia, 'cortesia_motivo' => $cortesia ? ($it['motivo'] ?? Descuentos::MOTIVO_CORTESIA) : null,
                 'costo' => round(($it['IdProducto'] ? $costoDe($it['IdProducto']) : 0) * $factor
                     + collect($it['opciones'] ?? [])->sum(fn ($porPlato, $id) => $costoDe($id) * $porPlato), 2),
-                'cpe_det_factor' => $factor, 'id_almacen_pro' => $almacen?->id_almacen,
+                'cpe_det_factor' => $factor, 'id_almacen_pro' => $almacen?->id_almacen, 'icbper' => (float) ($it['icbper'] ?? 0),
                 // Cuentas contables del producto al momento de la venta (CONCAR)
                 'debe' => $prod->debe ?? null, 'haber' => $prod->haber ?? null,
             ]);

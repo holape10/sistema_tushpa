@@ -62,6 +62,8 @@ class Importador
         'medios' => 'Medios de pago y formas de pago',
         'mesas' => 'Pisos y mesas',
         'usuarios' => 'Usuarios y empleados (con sus mismas contraseñas y rol)',
+        // Después de categorías y usuarios: cada categoría y cada cajero se quedan con su impresora
+        'impresoras' => 'Impresoras y ticketeras (con la impresora de cada categoría para las comandas y la de cada cajero)',
         // Lo de Mantenimiento › Empresas: así solo falta subir el certificado (.pfx)
         'credenciales' => 'Credenciales SUNAT: usuario secundario y clave SOL, API SUNAT (client_id y client_secret) y la contraseña del certificado',
         // Al final: necesita clientes, productos, proveedores y medios de pago ya importados para enlazarlos
@@ -185,6 +187,7 @@ class Importador
             'Precios por día' => $contar('precios_dia_semana'),
             'Medios de pago' => $contar('medios_pagos'),
             'Mesas' => $contar('mesas'),
+            'Impresoras' => $contar('configuracion_impresoras'),
             'Ventas (comprobantes)' => $contar('cpe_cabecera', fn ($q) => $q->whereIn('tdocod', Historial::VENTAS)),
             'Proformas y notas de pedido' => $contar('cpe_cabecera', fn ($q) => $q->whereIn('tdocod', ['15', '16'])),
             'Vales y otros (no se importan)' => $contar('cpe_cabecera', fn ($q) => $q->whereNotIn('tdocod', array_merge(Historial::VENTAS, ['15', '16']))),
@@ -279,6 +282,7 @@ class Importador
                     'medios' => $this->medios($user, $suc, $rucAntiguo),
                     'mesas' => $this->mesas($user, $suc),
                     'usuarios' => $this->usuarios($user, $suc),
+                    'impresoras' => $this->impresoras($user, $suc),
                     'credenciales' => $this->credenciales($user, $suc),
                     'historial' => $this->historial($user, $suc, $opc),
                 });
@@ -1175,6 +1179,80 @@ class Importador
     }
 
     // ---------- Pisos y mesas ----------
+    /**
+     * Impresoras y ticketeras del sistema antiguo (misma tabla configuracion_impresoras): la compartida de la PC de caja
+     * ("PC/IMPRESORA") o la de red (IP). Además, la impresora de cada categoría (comandas de cocina o bar) y la de cada
+     * cajero (terminal). Lo que ya está configurado en el sistema nuevo no se cambia.
+     */
+    private function impresoras(User $user, int $suc): void
+    {
+        if (! $this->hay('configuracion_impresoras')) {
+            return;
+        }
+        $nuevaSuc = (int) $user->id_empresa_negocio;
+        $normal = fn ($t) => mb_strtoupper(str_replace('\\', '/', trim((string) $t, " \t\\/")));
+        $existentes = DB::table('configuracion_impresoras')->where('id_empresa_negocio', $nuevaSuc)->get();
+        $porRuta = $existentes->keyBy(fn ($i) => $normal($i->ruta))->map(fn ($i) => (int) $i->Id)->all();
+        $hayPredeterminada = $existentes->contains(fn ($i) => (int) $i->predeterminado === 1);
+        $mapa = [];
+
+        foreach ($this->deSucursal($this->src('configuracion_impresoras'), 'configuracion_impresoras', $suc)->orderBy('Id')->get() as $a) {
+            $ruta = mb_substr(trim((string) self::v($a, 'ruta', '')), 0, 100);
+            if ($ruta === '' || preg_match('/["<>|*?]/', $ruta)) {
+                $this->sumar('impresoras', 'omitidos');
+                $this->aviso('La impresora "'.self::v($a, 'descripcion', 'sin nombre').'" no tenía una ruta válida: configúrala en Impresoras.');
+
+                continue;
+            }
+            if (isset($porRuta[$normal($ruta)])) {
+                $mapa[$a->Id] = $porRuta[$normal($ruta)];
+                $this->sumar('impresoras', 'omitidos');
+
+                continue;
+            }
+            // Una IP (192.168.1.50 o 192.168.1.50:9100) es de red; lo demás, compartida desde una PC
+            $red = preg_match('/^\d{1,3}(\.\d{1,3}){3}(:\d{2,5})?$/', $ruta) === 1;
+            $columnas = (int) self::v($a, 'columnas', 42);
+            $predeterminada = ! $hayPredeterminada && in_array((string) self::v($a, 'predeterminado', '0'), ['1', 'SI', 'S'], true);
+            $id = DB::table('configuracion_impresoras')->insertGetId([
+                'descripcion' => mb_substr(mb_strtoupper(trim((string) self::v($a, 'descripcion', ''))) ?: 'IMPRESORA '.$a->Id, 0, 30),
+                'ruta' => $ruta, 'tip_conex_imp' => $red ? 'RED' : 'COMPARTIDO', 'columnas' => in_array($columnas, [32, 42, 48], true) ? $columnas : 42,
+                'diseno' => 'CLASICO', 'abrir_cajon' => (int) (bool) self::v($a, 'abrir_cajon', 0), 'activo' => 1, 'predeterminado' => (int) $predeterminada,
+                'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $nuevaSuc,
+            ]);
+            $hayPredeterminada = $hayPredeterminada || $predeterminada;
+            $mapa[$a->Id] = $porRuta[$normal($ruta)] = $id;
+            $this->sumar('impresoras', 'creados');
+        }
+        if (! $mapa) {
+            return;
+        }
+        if (! $hayPredeterminada) {
+            DB::table('configuracion_impresoras')->where('Id', reset($mapa))->update(['predeterminado' => 1]);
+        }
+
+        // Comandas: la impresora de cada categoría (solo donde el sistema nuevo aún no tiene una)
+        if ($this->col('categorias', 'impresora')) {
+            if (! $this->mapaCat) {
+                $this->cargarMapaCategorias($user, $suc, false);
+            }
+            foreach ($this->src('categorias')->whereNotNull('impresora')->get(['cat_id', 'impresora']) as $c) {
+                if (isset($this->mapaCat[$c->cat_id], $mapa[$c->impresora])) {
+                    DB::table('categorias')->where('cat_id', $this->mapaCat[$c->cat_id])->whereNull('impresora')->update(['impresora' => $mapa[$c->impresora]]);
+                }
+            }
+        }
+        // La impresora de cada cajero (por su usuario, que se importa con el mismo correo)
+        if ($this->hay('users') && $this->col('users', 'terminal')) {
+            foreach ($this->deSucursal($this->src('users'), 'users', $suc)->whereNotNull('terminal')->get(['email', 'terminal']) as $u) {
+                if (isset($mapa[$u->terminal]) && trim((string) $u->email) !== '') {
+                    DB::table('users')->where('email', trim((string) $u->email))->whereNull('terminal')->update(['terminal' => $mapa[$u->terminal]]);
+                }
+            }
+        }
+        $this->aviso('Impresoras: para que impriman, instala el agente de impresión (Impresoras › Descargar instalador) en la PC que tiene cada impresora compartida.');
+    }
+
     private function mesas(User $user, int $suc): void
     {
         if (! $this->hay('pisos') && ! $this->hay('mesas')) {

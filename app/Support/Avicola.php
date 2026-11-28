@@ -16,10 +16,20 @@ use Illuminate\Support\Facades\DB;
  * - Ingreso de pollo comprado (por peso, como una compra) o sacado de un lote de la granja propia.
  * - Beneficio: el pollo vivo se pela y trozea; sale el vivo y entran sus partes con el costo repartido; rendimiento %.
  * - Mermas del rubro: mortalidad, pérdida de peso (deshidratación), beneficio y decomiso.
+ * - Servicios y bolsas en la misma venta (pelada por pollo, bolsas con su ICBPER): productos de la categoría
+ *   AVÍCOLA SERVICIOS, por unidad y a su precio.
  */
 class Avicola
 {
     public const CATEGORIA = 'AVÍCOLA';
+
+    /** Lo que se agrega a la venta por unidad: servicios (pelada) y bolsas */
+    public const CATEGORIA_EXTRAS = 'AVÍCOLA SERVICIOS';
+
+    /** Servicios y bolsas típicos (nombre, precio, ¿bolsa con ICBPER?) */
+    public const EXTRAS_TIPICOS = [
+        ['PELADA DE POLLO', 0, false], ['BOLSA CHICA', 0.10, true], ['BOLSA MEDIANA', 0.20, true], ['BOLSA GRANDE', 0.50, true],
+    ];
 
     public const TIPOS_MERMA = [
         'MORTALIDAD' => ['🐔', 'Aves muertas'],
@@ -53,12 +63,12 @@ class Avicola
         return DB::table('avi_config')->where('id_empresa_negocio', $suc)->first();
     }
 
-    public static function categoria(User $user): int
+    public static function categoria(User $user, string $nombre = self::CATEGORIA): int
     {
         $suc = (int) $user->id_empresa_negocio;
 
-        return (int) (DB::table('categorias')->where('id_empresa_negocio', $suc)->where('cat_nom', self::CATEGORIA)->value('cat_id')
-            ?? DB::table('categorias')->insertGetId(['cat_nom' => self::CATEGORIA, 'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $suc,
+        return (int) (DB::table('categorias')->where('id_empresa_negocio', $suc)->where('cat_nom', $nombre)->value('cat_id')
+            ?? DB::table('categorias')->insertGetId(['cat_nom' => $nombre, 'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $suc,
                 'tip_pro_id' => DB::table('tipo_producto')->where('id_empresa_negocio', $suc)->value('tip_pro_id') ?? 1,
                 'cat_acom' => 0, 'visible' => 1, 'predeterminado' => 0]));
     }
@@ -83,6 +93,19 @@ class Avicola
             ->get(['p.IdProducto', 'p.pronom', 'p.umecod', 'p.propun', 'p.costo', DB::raw('COALESCE(SUM(s.stock), 0) as stock')]);
     }
 
+    /**
+     * Servicios y bolsas que se agregan a la venta por unidad (categoría AVÍCOLA SERVICIOS), con su precio y si son bolsa.
+     *
+     * @return Collection<int, object>
+     */
+    public static function extras(int $suc): Collection
+    {
+        $cat = DB::table('categorias')->where('id_empresa_negocio', $suc)->where('cat_nom', self::CATEGORIA_EXTRAS)->value('cat_id');
+
+        return $cat ? DB::table('productos')->where('id_empresa_negocio', $suc)->where('cat_id', $cat)->where('proest', 'Activo')
+            ->orderBy('icbper')->orderBy('propun')->orderBy('pronom')->get(['IdProducto', 'pronom', 'umecod', 'propun', 'icbper']) : collect();
+    }
+
     /** Crea los productos típicos que aún no existen (en la categoría AVÍCOLA, sin precio: se pone el precio del día) */
     public static function crearTipicos(User $user): int
     {
@@ -98,8 +121,47 @@ class Avicola
                 'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $suc]);
             $creados++;
         }
+        // Servicios (por pollo, sin stock) y bolsas con ICBPER
+        $extras = self::categoria($user, self::CATEGORIA_EXTRAS);
+        foreach (self::EXTRAS_TIPICOS as $i => [$nombre, $precio, $bolsa]) {
+            if (DB::table('productos')->where('id_empresa_negocio', $suc)->where('pronom', $nombre)->exists()) {
+                continue;
+            }
+            Producto::create(['procod' => 'AVS-'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT).'-'.$suc, 'pronom' => $nombre, 'umecod' => $bolsa ? 'NIU' : 'ZZ',
+                'costo' => 0, 'propun' => $precio, 'promocion' => Producto::SERVICIO, 'cat_id' => $extras, 'stock_min' => 0, 'proest' => 'Activo',
+                'icbper' => $bolsa, 'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $suc]);
+            $creados++;
+        }
 
         return $creados;
+    }
+
+    /**
+     * Líneas de los servicios y bolsas de una venta, a su precio (el de la sucursal: no se escribe en la venta).
+     *
+     * @param  list<array{IdProducto?: int|string, cantidad?: int|string}>  $extras
+     * @return list<array{id: int, cantidad: float, precio: float, descripcion: string}>
+     */
+    private static function lineasExtras(User $user, array $extras): array
+    {
+        $disponibles = self::extras((int) $user->id_empresa_negocio)->keyBy('IdProducto');
+        $lineas = [];
+        foreach ($extras as $e) {
+            $cantidad = (int) ($e['cantidad'] ?? 0);
+            if ($cantidad <= 0) {
+                continue;
+            }
+            $p = $disponibles[(int) ($e['IdProducto'] ?? 0)] ?? null;
+            if (! $p) {
+                throw new \RuntimeException('Ese servicio o bolsa no existe en esta sucursal.');
+            }
+            if ((float) $p->propun <= 0) {
+                throw new \RuntimeException("Pon el precio de {$p->pronom}.");
+            }
+            $lineas[] = ['id' => (int) $p->IdProducto, 'cantidad' => $cantidad, 'precio' => round((float) $p->propun, 2), 'descripcion' => $p->pronom];
+        }
+
+        return $lineas;
     }
 
     private static function producto(User $user, int $id): Producto
@@ -137,7 +199,7 @@ class Avicola
                 DB::table('avi_precios')->insert(['fecha' => now()->toDateString(), 'IdProducto' => $p->IdProducto, 'precio' => $precio,
                     'anterior' => $p->propun, 'IdUsuario' => $user->IdUsuario, 'id_empresa_negocio' => $suc, 'created_at' => now()]);
                 DB::table('productos')->where('IdProducto', $p->IdProducto)->update(['propun' => $precio, 'updated_at' => now()]);
-                Bitacora::registrar('producto.editar', "Precio del día de {$p->pronom}: S/ ".number_format($precio, 2).' el kilo',
+                Bitacora::registrar('producto.editar', "Precio del día de {$p->pronom}: S/ ".number_format($precio, 2).($p->umecod === 'KGM' ? ' el kilo' : ' la unidad'),
                     ['propun' => ['etiqueta' => 'Precio de venta', 'antes' => number_format((float) $p->propun, 2, '.', ''), 'despues' => number_format($precio, 2, '.', '')]],
                     ['referencia' => ['producto', $p->IdProducto]]);
                 $cambiados++;
@@ -200,8 +262,9 @@ class Avicola
         if ($credito && in_array(trim((string) $d['clinum']), ['', '00000000'], true)) {
             throw new \RuntimeException('Para vender al crédito elige al cliente (DNI o RUC).');
         }
+        $extras = self::lineasExtras($user, $d['extras'] ?? []);
 
-        return DB::transaction(function () use ($user, $suc, $d, $p, $c, $precio, $total, $credito, $pesoMuertas) {
+        return DB::transaction(function () use ($user, $suc, $d, $p, $c, $precio, $total, $credito, $pesoMuertas, $extras) {
             $datos = [
                 'tdocod' => $d['tdocod'], 'fecEmi' => $d['fecEmi'] ?? now()->toDateString(),
                 'estadopago' => $credito ? Comprobante::creditoDe($user)
@@ -211,15 +274,18 @@ class Avicola
                 'observaciones' => mb_substr('Bruto '.self::kg($c['bruto']).' − tara '.self::kg($c['tara'])
                     .($pesoMuertas > 0 ? ' − muertas '.self::kg($pesoMuertas) : '').' = neto '.self::kg($c['neto']), 0, 100),
                 'items' => [['id' => $p->IdProducto, 'cantidad' => $c['neto'], 'precio' => $precio,
-                    'descripcion' => mb_substr($p->pronom.($c['jabas'] ? " · {$c['jabas']} jabas" : '').($c['aves'] ? " · {$c['aves']} aves" : ''), 0, 150)]],
+                    'descripcion' => mb_substr($p->pronom.($c['jabas'] ? " · {$c['jabas']} jabas" : '').($c['aves'] ? " · {$c['aves']} aves" : ''), 0, 150)], ...$extras],
+                // Las bolsas llevan su ICBPER
+                'icbper' => true,
                 'id_med_pag' => $credito ? [] : ($d['id_med_pag'] ?? []),
-                'mon_med_pag' => $credito ? [] : ($d['mon_med_pag'] ?? [$total]),
+                'mon_med_pag' => $credito ? [] : ($d['mon_med_pag'] ?? []),
                 'op_med_pag' => $credito ? [] : ($d['op_med_pag'] ?? []),
                 'paga' => $credito ? 0 : (float) ($d['paga'] ?? $total),
             ];
             if (! $credito && empty($datos['id_med_pag'])) {
-                $datos['id_med_pag'] = [(int) DB::table('medios_pagos')->where('id_empresa_negocio', $suc)->orderByDesc('predeterminado')->value('id_med_pag')];
-                $datos['mon_med_pag'] = [$total];
+                // Sin medios elegidos: todo con el predeterminado (el total lo pone el comprobante, con bolsas e ICBPER)
+                $datos['id_med_pag'] = [];
+                $datos['mon_med_pag'] = [];
             }
             $cabId = VentaDirecta::registrar($user, $datos, 'AVICOLA');
             $cab = DB::table('cpe_cabecera')->where('IdCpe_cabecera', $cabId)->first(['clicod', 'ccanom']);
@@ -268,12 +334,14 @@ class Avicola
             throw new \RuntimeException("Pon el precio del día de {$p->pronom}.");
         }
 
+        $extras = self::lineasExtras($user, $d['extras'] ?? []);
+
         return Proformas::guardar($user, [
             'origen' => 'AVICOLA', 'tdicod' => $d['tdicod'], 'clinum' => $d['clinum'], 'clinom' => $d['clinom'], 'clidir' => $d['clidir'] ?? null,
             'observaciones' => mb_substr('Bruto '.self::kg($c['bruto']).' − tara '.self::kg($c['tara'])
                 .($pesoMuertas > 0 ? ' − muertas '.self::kg($pesoMuertas) : '').' = neto '.self::kg($c['neto']), 0, 100),
             'items' => [['id' => $p->IdProducto, 'cantidad' => $c['neto'], 'precio' => $precio,
-                'descripcion' => mb_substr($p->pronom.($c['jabas'] ? " · {$c['jabas']} jabas" : '').($c['aves'] ? " · {$c['aves']} aves" : ''), 0, 150)]],
+                'descripcion' => mb_substr($p->pronom.($c['jabas'] ? " · {$c['jabas']} jabas" : '').($c['aves'] ? " · {$c['aves']} aves" : ''), 0, 150)], ...$extras],
         ]);
     }
 

@@ -2,10 +2,14 @@
 
 namespace Tests\Flujos;
 
+use App\Models\Empresa;
+use App\Models\EmpresaNegocio;
 use App\Models\Producto;
 use App\Support\Avicola;
 use App\Support\AvicolaGranja;
 use App\Support\AvicolaReportes;
+use App\Support\Sunat\SunatService;
+use Greenter\Xml\Builder\InvoiceBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -195,5 +199,38 @@ class AvicolaTest extends FlujoTestCase
             $this->get($url)->assertOk();
         }
         $this->get(route('avicola.index'))->assertSee('PUESTO DOÑA ROSA')->assertSee('Precio del día');
+    }
+
+    public function test_la_pelada_por_pollo_y_las_bolsas_con_icbper_van_en_la_misma_boleta(): void
+    {
+        $pelada = $this->parte('PELADA DE POLLO');
+        DB::table('productos')->where('IdProducto', $pelada->IdProducto)->update(['propun' => 1]);
+        $chica = $this->parte('BOLSA CHICA');
+        $grande = $this->parte('BOLSA GRANDE');
+        $this->assertSame([1, 0], [(int) $chica->icbper, (int) $pelada->icbper], 'Las bolsas típicas llevan ICBPER; la pelada no');
+
+        // 55.5 kg × 8.50 = 471.75 + 30 peladas × 1.00 + 2 bolsas × 0.10 + 1 × 0.50 = 502.45 + ICBPER 3 × 0.50 = 503.95
+        $r = $this->postJson(route('avicola.vender'), $this->pesaje(['tdocod' => '03', 'extras' => [
+            ['IdProducto' => $pelada->IdProducto, 'cantidad' => 30], ['IdProducto' => $chica->IdProducto, 'cantidad' => 2], ['IdProducto' => $grande->IdProducto, 'cantidad' => 1],
+        ]]))->assertJson(['ok' => true]);
+
+        $cab = $this->cabecera($r->json('id'));
+        $this->assertSame(['503.95', '1.50'], [(string) $cab->ccaitv, (string) $cab->icbper]);
+        $this->assertEquals(round(502.45 / 1.18, 2), (float) $cab->ccatvg, 'El ICBPER no es base del IGV');
+        $this->assertSame('503.95', (string) DB::table('venta_medio_pago')->where('IdCpe_cabecera', $cab->IdCpe_cabecera)->sum('monto'));
+        $lineas = DB::table('cpe_detalle')->where('IdCpe_cabecera', $cab->IdCpe_cabecera)->orderBy('IdCpe_detalle')->get();
+        $this->assertSame([['0.00', '471.75'], ['0.00', '30.00'], ['1.00', '0.20'], ['0.50', '0.50']], $lineas->map(fn ($l) => [(string) $l->icbper, (string) $l->cdevve])->all());
+
+        // A SUNAT va con su ICBPER (tributo 7152) en cada bolsa y en el total
+        $sunat = new SunatService(Empresa::findOrFail($this->usuario->IdEmpresa), EmpresaNegocio::findOrFail($this->sucursal));
+        $doc = (new \ReflectionMethod($sunat, 'construirComprobante'))->invoke($sunat, $cab);
+        $this->assertEquals([1.5, 503.95], [$doc->getIcbper(), $doc->getMtoImpVenta()]);
+        $this->assertEquals([0.5, 0.5], [$doc->getDetails()[2]->getFactorIcbper(), $doc->getDetails()[3]->getIcbper()]);
+        $this->assertStringContainsString('<cbc:ID>7152</cbc:ID>', (new InvoiceBuilder)->build($doc));
+
+        // Sin precio, el servicio no se vende
+        DB::table('productos')->where('IdProducto', $pelada->IdProducto)->update(['propun' => 0]);
+        $this->postJson(route('avicola.vender'), $this->pesaje(['extras' => [['IdProducto' => $pelada->IdProducto, 'cantidad' => 1]]]))
+            ->assertJson(['ok' => false, 'mensaje' => 'Pon el precio de PELADA DE POLLO.']);
     }
 }

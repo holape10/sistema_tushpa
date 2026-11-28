@@ -222,11 +222,12 @@ class SunatService
         // "Por consumo": SUNAT recibe lo mismo que sale impreso, una sola línea POR CONSUMO (una por afectación de IGV);
         // las cortesías siguen aparte porque van como operación gratuita
         if (! empty($cab->consumo) && ! $esNota) {
-            $detalles = $detalles->filter(fn ($d) => empty($d->cortesia))->groupBy(fn ($d) => (string) $d->tigcod)
+            $aparte = fn ($d) => ! empty($d->cortesia) || (float) ($d->icbper ?? 0) > 0;
+            $detalles = $detalles->reject($aparte)->groupBy(fn ($d) => (string) $d->tigcod)
                 ->map(fn ($g, $afecto) => (object) ['cdecan' => 1, 'cdepve' => round($g->sum('cdepve'), 2), 'cdeigv' => round($g->sum('cdeigv'), 2),
                     'cdevve' => round($g->sum('cdevve'), 2), 'tigcod' => $afecto, 'umecod' => 'NIU', 'cdedes' => 'POR CONSUMO',
                     'procod' => 'CONSUMO', 'IdProducto' => 0, 'cortesia' => false, 'precio_lista' => null])
-                ->values()->concat($detalles->filter(fn ($d) => ! empty($d->cortesia)));
+                ->values()->concat($detalles->filter($aparte));
         }
 
         $fecha = new DateTime(($cab->ccafem).' '.date('H:i:s', strtotime((string) $cab->fecha_hora)), new DateTimeZone('America/Lima'));
@@ -254,7 +255,7 @@ class SunatService
             ->setMtoOperExoneradas((float) $cab->ccatexo)
             ->setMtoOperInafectas((float) $cab->ccatinaf)
             ->setMtoIGV((float) $cab->ccaigv)
-            ->setTotalImpuestos((float) $cab->ccaigv)
+            ->setTotalImpuestos(round((float) $cab->ccaigv + (float) ($cab->icbper ?? 0), 2))
             ->setValorVenta($valorVenta)
             ->setSubTotal((float) $cab->ccaitv)
             ->setMtoImpVenta((float) $cab->ccaitv)
@@ -322,7 +323,8 @@ class SunatService
                 continue;
             }
 
-            $items[] = (new SaleDetail)
+            $icbper = round((float) ($d->icbper ?? 0), 2);
+            $item = (new SaleDetail)
                 ->setCodProducto($d->procod ?: 'P'.$d->IdProducto)
                 ->setUnidad($unidad)
                 ->setCantidad($cant)
@@ -331,12 +333,20 @@ class SunatService
                 ->setPorcentajeIgv($afecto === '10' ? $porcentajeIgv : 0)
                 ->setIgv($igv)
                 ->setTipAfeIgv($afecto)
-                ->setTotalImpuestos($igv)
+                ->setTotalImpuestos(round($igv + $icbper, 2))
                 ->setMtoValorVenta($valor)
                 ->setMtoValorUnitario(round($valor / $cant, 10))
                 ->setMtoPrecioUnitario(round((float) $d->cdevve / $cant, 10));
+            // Bolsa plástica: su ICBPER (bolsas × tasa por bolsa)
+            if ($icbper > 0) {
+                $item->setIcbper($icbper)->setFactorIcbper(round($icbper / ($cant * (float) ($d->cpe_det_factor ?? 1 ?: 1)), 2));
+            }
+            $items[] = $item;
         }
         $doc->setDetails($items);
+        if ((float) ($cab->icbper ?? 0) > 0) {
+            $doc->setIcbper(round((float) $cab->icbper, 2));
+        }
         if ($gratuitas > 0) {
             $doc->setMtoOperGratuitas(round($gratuitas, 2))->setMtoIGVGratuitas(round($igvGratuitas, 2))
                 ->setLegends(array_merge($doc->getLegends(), [(new Legend)->setCode('1002')->setValue('TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE')]));
@@ -564,6 +574,10 @@ class SunatService
                     ->setMtoOperExoneradas((float) $c->ccatexo)
                     ->setMtoOperInafectas((float) $c->ccatinaf)
                     ->setMtoIGV((float) $c->ccaigv);
+                // Bolsas plásticas de la boleta: su ICBPER
+                if ((float) ($c->icbper ?? 0) > 0) {
+                    $d->setMtoIcbper((float) $c->icbper);
+                }
                 // Cortesías de la boleta: total de operaciones gratuitas (sin IGV)
                 if ((float) ($c->ccagra ?? 0) > 0) {
                     $d->setMtoOperGratuitas((float) $c->ccagra);
@@ -710,7 +724,8 @@ class SunatService
                     ->setMtoOperGravadas((float) $cab->ccatvg)
                     ->setMtoOperExoneradas((float) $cab->ccatexo)
                     ->setMtoOperInafectas((float) $cab->ccatinaf)
-                    ->setMtoIGV((float) $cab->ccaigv)]);
+                    ->setMtoIGV((float) $cab->ccaigv)
+                    ->setMtoIcbper((float) ($cab->icbper ?? 0) > 0 ? (float) $cab->icbper : null)]);
         }
 
         Certificado::exigirVigente($this->empresa);

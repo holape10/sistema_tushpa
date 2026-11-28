@@ -2,6 +2,7 @@
 
 namespace Tests\Flujos;
 
+use App\Http\Controllers\ImpresionController;
 use App\Support\Impresion\Impresion;
 use App\Support\Impresion\PlantillaTicket;
 use App\Support\VentaDirecta;
@@ -73,5 +74,23 @@ class DisenoTicketTest extends FlujoTestCase
         $leida = PlantillaTicket::leer([['tipo' => 'virus', 'visible' => true], ['tipo' => 'total', 'tamano' => 'gigante']]);
         $this->assertSame(['total', 'normal'], [$leida[0]['tipo'], $leida[0]['tamano']]);
         $this->assertFalse(collect($leida)->firstWhere('tipo', 'productos')['visible']);
+    }
+
+    public function test_con_instalador_solo_se_ofrece_el_instalador_y_su_codigo(): void
+    {
+        $instalador = ImpresionController::rutaInstalador();
+        $poner = ! is_file($instalador);
+        if ($poner) {
+            @mkdir(dirname($instalador), 0755, true);
+            file_put_contents($instalador, 'x');
+        }
+        try {
+            $this->get(route('impresion.index'))->assertOk()->assertSee('Descargar instalador (recomendado)')->assertSee('Copiar código')
+                ->assertDontSee('Solo la clave')->assertDontSee('Agente (ZIP)')->assertDontSee('Copiar comando de instalación');
+        } finally {
+            if ($poner) {
+                @unlink($instalador);
+            }
+        }
     }
 }
