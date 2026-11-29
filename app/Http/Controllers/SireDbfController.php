@@ -72,15 +72,22 @@ class SireDbfController extends Controller
         $d = $request->validate([
             'libro' => ['required', Rule::in(array_keys(SireDbf::LIBROS))], 'periodo' => 'required|digits:6', 'clave' => 'required|string|max:40',
             'excluido' => 'sometimes|boolean', 'ctacargo' => $cuenta, 'ctaabono' => $cuenta, 'ctacance' => $cuenta,
+            'fpago' => ['nullable', Rule::in(array_keys(SireDbf::FORMAS_PAGO))], 'ncheque' => 'nullable|string|max:15',
             'mpago' => ['nullable', Rule::in(array_keys(SireDbf::MEDIOS_PAGO))], 'fepago' => 'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2099-12-31', 'ccosto' => 'nullable|string|max:6|regex:/^[0-9A-Za-z]*$/',
             'montos' => 'sometimes|nullable|array', 'montos.*' => 'nullable|numeric|between:-99999999,99999999',
         ], ['regex' => 'La cuenta va solo con números (sin puntos ni espacios).']);
         $c = $this->comprobante($ruc, $d['libro'], $d['periodo'], $d['clave']);
 
-        $cambios = array_intersect_key($d, array_flip(['excluido', 'ctacargo', 'ctaabono', 'ctacance', 'mpago', 'fepago', 'ccosto']));
+        $cambios = array_intersect_key($d, array_flip(['excluido', 'ctacargo', 'ctaabono', 'ctacance', 'mpago', 'fepago', 'ccosto', 'fpago', 'ncheque']));
+        if (array_key_exists('ncheque', $cambios)) {
+            $cambios['ncheque'] = mb_strtoupper(trim((string) $cambios['ncheque']));
+        }
         // El medio de pago trae su cuenta: la cuenta de cancelación se pone sola (si el medio la tiene)
         if (! empty($d['mpago']) && ! array_key_exists('ctacance', $d) && ($cuentaMedio = SireDbf::mediosPago($ruc)[$d['mpago']]['cuenta'] ?? null)) {
             $cambios['ctacance'] = $cuentaMedio;
+        } elseif (array_key_exists('mpago', $d) && $d['libro'] === 'compras' && ! array_key_exists('ctacance', $d) && in_array($d['mpago'] ?: '08', SireDbf::EFECTIVO, true)) {
+            // De vuelta a efectivo (sin cuenta propia para el 08): la de caja, no la del banco que tenía
+            $cambios['ctacance'] = null;
         }
         if ($request->has('montos')) {
             $cambios['montos'] = $d['montos'] ? $this->montos($d['libro'], $d['montos']) : null;
@@ -91,6 +98,7 @@ class SireDbfController extends Controller
         return response()->json(['ok' => true, 'diferencia' => $c['diferencia'], 'alerta' => $c['alerta'] ?? null, 'montos' => $c['montos'], 'editado' => $c['editado'],
             'de_soles' => $c['de_soles'] ?? null, 'xml_dif' => $c['xml_dif'] ?? null,
             'ctacance' => $c['ctacance'] ?? null, 'mpago' => $c['mpago'] ?? null, 'fepago' => $c['fepago'] ?? null,
+            'fpago' => $c['fpago'] ?? '01', 'ncheque' => $c['ncheque'] ?? null,
             'totales' => SireDbf::totales($d['libro'], SireDbf::delPeriodo($ruc, $d['libro'], $d['periodo'])['comprobantes'])]);
     }
 

@@ -98,6 +98,9 @@ class SireDbfTest extends FlujoTestCase
         $guardar('20553510661|01|F001|134277', ['mpago' => '03'])->assertJsonPath('ctacance', '10411');
         $guardar('20553510661|01|F001|134277', ['fepago' => '2026-05-25']);
         $this->assertStringContainsString('centro de costo', $r->json('alerta'));
+        // Al contado por transferencia: sin N° de operación no se descarga
+        $guardar('20553510661|01|F001|134277', ['ccosto' => '94'])->assertJsonPath('alerta', 'Falta el N° de operación del pago (Cancelación).');
+        $guardar('20553510661|01|F001|134277', ['ncheque' => ' op-778899 '])->assertJsonPath('ncheque', 'OP-778899');
         // Con su centro de costo (94 gastos de administración) ya se puede; la tercera compra no se lleva
         $r = $guardar('20553510661|01|F001|134277', ['ccosto' => '94']);
         $this->assertNull($r->json('alerta'));
@@ -116,14 +119,23 @@ class SireDbfTest extends FlujoTestCase
         $this->assertSame(['SIRE', 'F001', '000000134277', '20553510661', '01', 'FACTURA', '2026-05-22', 150.0, 27.0, null, null, 177.0, '63691', '42121', '050002', '0002', '052026', 'S/'],
             [$factura['ORIGEN'], $factura['SERIEDOC'], $factura['NUMDOC'], $factura['RUC_DNI'], $factura['CODDOC'], $factura['DESDOC'], $factura['FECHADOC'],
                 $factura['OGYE'], $factura['IGV_1'], $factura['IGV_2'], $factura['IGV_3'], $factura['TOTAL'], $factura['CTACARGO'], $factura['CTAABONO'], $factura['NORDEN'], $factura['NUM1'], $factura['FCON'], $factura['MONEDA']]);
-        $this->assertSame('94', $factura['CODDESTINO'], 'El centro de costo va en CODDESTINO.');
+        $this->assertSame([94.0, ''], [$factura['IMP7'], $factura['CODDESTINO']], 'El centro de costo va en IMP7.');
         $this->assertSame('10411', $factura['CTACANCE'], 'La cuenta de cancelación (la del medio de pago) va en CTACANCE.');
-        $this->assertSame(['03', '2026-05-25'], [$factura['MPAGO'], $factura['FEPAGO']], 'Medio y fecha de pago en MPAGO y FEPAGO.');
-        $this->assertSame(['08', $redondeo['FECHADOC']], [$redondeo['MPAGO'], $redondeo['FEPAGO']], 'Sin medio elegido sale 08 (efectivo) y se paga el día que se emitió.');
-        $this->assertSame('', $redondeo['CTACANCE'], 'Sin cuenta de cancelación, el campo queda vacío.');
-        // Apagado, el .dbf sale como antes aunque haya un centro guardado: su sistema contable no lo acepta en CODDESTINO
+        $this->assertSame(['01', '03', 'OP-778899', '2026-05-25'], [$factura['FPAGO'], $factura['MPAGO'], $factura['NCHEQUE'], $factura['FEPAGO']],
+            'Contado, medio, N° de operación y fecha de pago en FPAGO, MPAGO, NCHEQUE y FEPAGO.');
+        $this->assertSame(['01', '08', $redondeo['FECHADOC']], [$redondeo['FPAGO'], $redondeo['MPAGO'], $redondeo['FEPAGO']], 'Sin medio elegido sale contado, 08 (efectivo) y se paga el día que se emitió.');
+        $this->assertSame('10101', $redondeo['CTACANCE'], 'Al contado en efectivo sin cuenta: la 10101 (caja).');
+        // Al crédito todavía no se paga: sin medio, operación, fecha ni cuenta de cancelación
+        $guardar('20553510661|01|F001|134277', ['fpago' => '02'])->assertJsonPath('alerta', null);
+        $credito = collect($this->dbf('compras')[1])->firstWhere('SERIEDOC', 'F001');
+        $this->assertSame(['02', '', '', null, ''], [$credito['FPAGO'], $credito['MPAGO'], $credito['NCHEQUE'], $credito['FEPAGO'], $credito['CTACANCE']]);
+        $guardar('20553510661|01|F001|134277', ['fpago' => '01']);
+        // De vuelta a efectivo: la cuenta de cancelación vuelve a la de caja (10101), no la del banco
+        $guardar('20553510661|01|F001|134277', ['mpago' => '08'])->assertJsonPath('ctacance', '10101');
+        $guardar('20553510661|01|F001|134277', ['mpago' => '03'])->assertJsonPath('ctacance', '10411');
+        // Apagado, el .dbf sale como antes aunque haya un centro guardado
         config(['services.contabilidad.centro_costo' => false]);
-        $this->assertSame('', $this->dbf('compras')[1][1]['CODDESTINO'], 'CODDESTINO en blanco, como antes.');
+        $this->assertNull($this->dbf('compras')[1][1]['IMP7'], 'IMP7 en blanco, como antes.');
         config(['services.contabilidad.centro_costo' => true]);
         $this->assertSame([40.10, 40.10], [$redondeo['NG'], $redondeo['TOTAL']], 'El céntimo de redondeo del proveedor se corrige solo.');
         $this->get(route('sire.dbf.excel', ['compras', 'periodo' => '202605']))->assertOk()->assertDownload("almaingr_{$ruc}_202605.xlsx");
@@ -154,6 +166,7 @@ class SireDbfTest extends FlujoTestCase
 
         // Los totales de la pantalla van en soles: la de dólares con su tipo de cambio (230.07 × 3.446 = 792.82)
         $pantalla = $this->get(route('sire.detalle', ['periodo' => '202605']))->assertOk()->assertSee('US$ DÓLARES · TC 3.446', false)
+            ->assertSee('💳 Cancelación')->assertSee('F. pago')->assertSee('C. costo')
             ->assertSee('En dólares')->assertSee('Distinto al XML')->assertSee('Buscar número, RUC o nombre')->assertSee('Factura (2)');
         $this->assertEquals(round(118 + 792.82, 2), $pantalla->viewData('totales')['total']);
         $this->assertSame([1, 1], [$pantalla->viewData('totales')['en_dolares'], $pantalla->viewData('totales')['distinto_xml']]);

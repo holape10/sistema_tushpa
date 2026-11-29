@@ -11,12 +11,11 @@
         $m['otros'] = round($m['otros'] + $m['isc'], 2);
         $m['isc'] = 0;
     }
-    // Lo que se descarga es la cuenta de la cabecera: las líneas sin cuenta propia van a la Cta. cargo del comprobante
-    $ctaLinea = $compras ? (string) $c['ctacargo'] : (string) $cfg['cta_compras'];
     $sinCuenta = $compras && ($c['sinCtaCargo'] ?? false) ? 1 : 0;
     $xmlId = $c['xml_id'] ?? ($c['lineas'][0]->compra_xml_id ?? null);
     $centros = $compras ? \App\Support\Contabilidad\CuentasCompras::centros((string) auth()->user()->IdEmpresa) : [];
     $datosFila = ['clave' => $c['clave'], 'excluido' => $c['excluido'], 'ctacargo' => $c['ctacargo'], 'ctaabono' => $c['ctaabono'], 'ctacance' => $c['ctacance'] ?? '', 'mpago' => $c['mpago'] ?? '', 'fepago' => $c['fepago'] ?? '', 'ccosto' => $c['ccosto'] ?? '',
+        'fpago' => $c['fpago'] ?? '01', 'ncheque' => $c['ncheque'] ?? '',
         'montos' => $m, 'diferencia' => $c['diferencia'], 'alerta' => $c['alerta'] ?? null, 'editado' => $c['editado'], 'redondeo' => $c['redondeo'],
         'xml' => (bool) $c['lineas'], 'sinCuenta' => $sinCuenta, 'moneda' => $c['moneda'], 'tipo' => $c['tipo'],
         'xml_dif' => $c['xml_dif'] ?? null,
@@ -60,10 +59,14 @@
                 <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">sin XML</span>
             @endif
         @endif
+        @if ($compras)
+            <button type="button" @click="cancelacion = true" class="text-xs font-bold hover:underline"
+                    :class="faltaOperacion() ? 'text-rose-600' : 'text-emerald-700'">💳 Cancelación</button>
+        @endif
         <span x-show="guardando" class="text-[11px] text-slate-400">Guardando…</span>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[repeat(12,minmax(0,1fr))] gap-2 px-4 pb-3 text-xs">
+    <div class="grid grid-cols-2 sm:grid-cols-4 {{ $compras ? 'lg:grid-cols-[repeat(9,minmax(0,1fr))_minmax(6.5rem,1.2fr)_repeat(3,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(12,minmax(0,1fr))]' }} gap-2 px-4 pb-3 text-xs">
         @if ($compras)
             @foreach (['base_dg' => ['B.I. gravadas', ''], 'igv_dg' => ['IGV 1', 'bg-indigo-50/60'], 'base_dgng' => ['B.I. grav. y no grav.', ''],
                 'igv_dgng' => ['IGV 2', 'bg-indigo-50/60'], 'base_dng' => ['B.I. no gravadas', ''], 'igv_dng' => ['IGV 3', 'bg-indigo-50/60'],
@@ -81,37 +84,71 @@
                            class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
             @endforeach
         @endif
+        @if ($compras)
+            {{-- Forma de pago (almaingr.FPAGO): 01 contado, 02 crédito --}}
+            <label class="font-semibold text-slate-500">F. pago
+                <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm">
+                    @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $nombre }}</option>@endforeach
+                </select></label>
+        @endif
         <label class="font-semibold text-slate-500">Cta. cargo
             <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacargo" @change="if (fila.ctacargo.trim()) fila.sinCuenta = 0; guardar({ ctacargo: fila.ctacargo })"
                    class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
-        <label class="font-semibold text-slate-500">Cta. abono
-            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctaabono" @change="guardar({ ctaabono: fila.ctaabono })"
-                   class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
-        {{-- Con qué se pagó o cobró (caja, banco…): almaingr.CTACANCE / tienfact.NUMERO --}}
-        <label class="font-semibold text-slate-500 whitespace-nowrap">Cta. cancelación
-            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
-                   class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
         @if ($compras)
-            {{-- Medio de pago (almaingr.MPAGO): trae su cuenta de cancelación. Vacío = 08 EFECTIVO, como siempre --}}
-            <label class="font-semibold text-slate-500 whitespace-nowrap col-span-2">Medio de pago
-                <select x-model="fila.mpago" @change="guardar({ mpago: fila.mpago })" class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm">
-                    <option value="">08 EFECTIVO (por defecto)</option>
-                    @foreach (\App\Support\Contabilidad\SireDbf::MEDIOS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
-                </select></label>
-            <label class="font-semibold text-slate-500 whitespace-nowrap col-span-2 sm:col-span-1 lg:col-span-2">Fecha de pago
-                <input type="date" x-model="fila.fepago" @change="guardar({ fepago: fila.fepago })"
-                       class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm"></label>
-        @endif
-        @if ($compras)
-            {{-- Cuentas de gasto 62–68: centro de costo obligatorio --}}
-            <label x-show="requiereCC(fila.ctacargo)" class="font-semibold text-slate-500">C. costo
-                <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :class="fila.ccosto ? '' : 'bg-rose-50 border-rose-300'"
+            {{-- Centro de costo (almaingr.IMP7): obligatorio en cuentas de gasto 62–68 --}}
+            <label class="font-semibold text-slate-500">C. costo
+                <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :class="!fila.ccosto && requiereCC(fila.ctacargo) ? 'bg-rose-50 border-rose-300' : ''"
                         class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm">
-                    <option value="">Elegir…</option>
+                    <option value="">—</option>
                     @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
                 </select></label>
         @endif
+        <label class="font-semibold text-slate-500">Cta. abono
+            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctaabono" @change="guardar({ ctaabono: fila.ctaabono })"
+                   class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
+        @unless ($compras)
+            {{-- Con qué se cobró (caja, banco…): tienfact.NUMERO --}}
+            <label class="font-semibold text-slate-500 whitespace-nowrap">Cta. cancelación
+                <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
+                       class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
+        @endunless
     </div>
+
+    @if ($compras)
+        {{-- Cancelación: forma y medio de pago, N° de operación, fecha y cuenta de cancelación --}}
+        <div x-show="cancelacion" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.escape.window="cancelacion = false">
+            <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 space-y-3 text-sm" @click.outside="cancelacion = false">
+                <div class="flex items-start gap-2">
+                    <p class="flex-1 font-bold text-slate-800">Cancelación · {{ $c['serie'] }}-{{ $c['numero'] }}
+                        <span class="block text-xs font-normal text-slate-500">{{ $c['nombre'] }} · Total {{ $c['moneda'] === 'USD' ? 'US$' : 'S/' }} <span x-text="soles(fila.montos.total)"></span></span></p>
+                    <button type="button" @click="cancelacion = false" class="text-slate-400 hover:text-slate-700 text-lg leading-none">✕</button>
+                </div>
+                <label class="block font-semibold text-slate-500 text-xs">F. pago
+                    <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm">
+                        @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
+                    </select></label>
+                <div x-show="fila.fpago === '01'" class="space-y-3">
+                    <label class="block font-semibold text-slate-500 text-xs">Medio de pago
+                        <select x-model="fila.mpago" @change="guardar({ mpago: fila.mpago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm">
+                            <option value="">08 EFECTIVO</option>
+                            @foreach (\App\Support\Contabilidad\SireDbf::MEDIOS_PAGO as $codigo => $nombre)@if ($codigo !== '08')<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endif @endforeach
+                        </select></label>
+                    <label x-show="!efectivo(fila.mpago)" class="block font-semibold text-slate-500 text-xs">N° de operación
+                        <input type="text" maxlength="15" x-model="fila.ncheque" @change="guardar({ ncheque: fila.ncheque })"
+                               :class="faltaOperacion() ? 'bg-rose-50 border-rose-300' : ''" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm font-mono uppercase"></label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="block font-semibold text-slate-500 text-xs">Fecha de pago
+                            <input type="date" x-model="fila.fepago" @change="guardar({ fepago: fila.fepago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm"></label>
+                        <label class="block font-semibold text-slate-500 text-xs">Cta. cancelación
+                            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
+                                   class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm font-mono"></label>
+                    </div>
+                </div>
+                <p x-show="faltaOperacion()" class="text-xs font-bold text-rose-600">Escribe el N° de operación.</p>
+                <div class="flex justify-end"><button type="button" @click="cancelacion = false" class="h-10 px-5 rounded-xl bg-indigo-600 text-white font-bold">Listo</button></div>
+            </div>
+        </div>
+    @endif
     <div x-show="Math.abs(fila.diferencia) >= 0.01 || fila.alerta || fila.editado || fila.redondeo || Math.abs(fila.xml_dif || 0) >= 0.01" class="flex flex-wrap items-center gap-3 px-4 pb-3 text-xs">
         @if (($c['xml_total'] ?? null) !== null)
             <span x-show="Math.abs(fila.xml_dif || 0) >= 0.01" class="font-bold text-orange-600"
@@ -130,7 +167,7 @@
                 <table class="w-full text-xs">
                     <thead class="bg-slate-50 text-slate-500 uppercase">
                         <tr><th class="text-left px-4 py-1.5">Lo que se compró</th><th class="text-right px-3 py-1.5">Cant.</th><th class="text-right px-3 py-1.5">V. unit.</th>
-                            <th class="text-right px-3 py-1.5">Base</th><th class="text-right px-3 py-1.5">IGV</th>@if ($compras)<th class="text-left px-3 py-1.5 w-36">Cuenta</th>@endif</tr>
+                            <th class="text-right px-3 py-1.5">Base</th><th class="text-right px-3 py-1.5">IGV</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($c['lineas'] as $l)
@@ -140,33 +177,11 @@
                                 <td class="px-3 py-1.5 text-right">{{ $soles($l->precio) }}</td>
                                 <td class="px-3 py-1.5 text-right">{{ $soles($l->base) }}</td>
                                 <td class="px-3 py-1.5 text-right">{{ $soles($l->igv) }}</td>
-                                @if ($compras)
-                                <td class="px-3 py-1" x-data="{ cta: @js((string) ($l->cuenta ?: $ctaLinea)), cc: @js((string) ($l->centro_costo ?? '')) }">
-                                    <input type="text" list="plan_cuentas" maxlength="12" value="{{ $l->cuenta }}" placeholder="{{ $ctaLinea }}" data-vacia="0"
-                                           @input="cta = $event.target.value || @js($ctaLinea)"
-                                           @keydown.enter.prevent="cuentaLinea([{{ $l->id }}], $event.target)" @change="cuentaLinea([{{ $l->id }}], $event.target)"
-                                           class="w-full h-8 rounded-lg border-slate-300 text-xs font-mono {{ $l->cuenta ? '' : 'bg-rose-50' }}">
-                                    {{-- Cuenta de gasto 62–68: su centro de costo (obligatorio para CONCAR) --}}
-                                    <select x-show="requiereCC(cta)" x-model="cc" @change="centroLinea([{{ $l->id }}], cc)" title="Centro de costo"
-                                            :class="cc ? '' : 'bg-rose-50 border-rose-300'" class="mt-1 w-full h-8 rounded-lg border-slate-300 text-xs">
-                                        <option value="">C. costo…</option>
-                                        @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
-                                    </select>
-                                </td>
-                                @endif
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
-            @if ($compras && count($c['lineas']) > 1)
-                <div class="flex flex-wrap items-center gap-2 px-4 py-2 bg-slate-50 text-xs">
-                    <span class="text-slate-600">Todas las líneas a la cuenta</span>
-                    <input type="text" list="plan_cuentas" maxlength="12" placeholder="Ej. 6563" class="w-28 h-8 rounded-lg border-slate-300 text-xs font-mono"
-                           @keydown.enter.prevent="cuentaLinea(@js(collect($c['lineas'])->pluck('id')->all()), $event.target, true)">
-                    <span class="text-slate-400">y presiona Enter</span>
-                </div>
-            @endif
         </div>
     @endif
 </section>

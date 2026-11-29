@@ -41,7 +41,10 @@
 
     function filaDbf(fila) {
         return {
-            fila, detalle: false, guardando: false, soles: solesDbf, requiereCC,
+            fila, detalle: false, cancelacion: false, guardando: false, soles: solesDbf, requiereCC,
+            /** 08 y 09 (y sin elegir = 08) son efectivo: no llevan N° de operación */
+            efectivo(medio) { return !medio || ['08', '09'].includes(medio); },
+            faltaOperacion() { return this.fila.fpago === '01' && !this.efectivo(this.fila.mpago) && !String(this.fila.ncheque || '').trim(); },
             /** Centro de costo de una o varias líneas del XML */
             async centroLinea(lineas, centro) {
                 try {
@@ -75,7 +78,7 @@
                     // Al elegir el medio de pago, su cuenta de cancelación se pone sola
                     if (cambios.mpago !== undefined && d.ctacance) this.fila.ctacance = d.ctacance;
                     // En efectivo la fecha de pago es la de emisión (si no se puso otra)
-                    if (cambios.mpago !== undefined) this.fila.fepago = d.fepago || '';
+                    if (cambios.mpago !== undefined || cambios.fpago !== undefined) this.fila.fepago = d.fepago || '';
                     this.totales = d.totales;
                 } catch (e) {
                     tushpaAviso('Se cortó la conexión: el cambio no se guardó.', false);

@@ -21,9 +21,20 @@ class SireDbf
     public const LIBROS = ['ventas' => Sire::VENTAS, 'compras' => Sire::COMPRAS];
 
     /** Medios de pago del sistema contable (Tabla 1 de SUNAT): van en almaingr.MPAGO */
+    /** Tabla 1 de SUNAT (medio de pago), con 2 dígitos como el campo MPAGO del almaingr.dbf */
     public const MEDIOS_PAGO = ['01' => 'DEPÓSITO EN CUENTA', '02' => 'GIRO', '03' => 'TRANSFERENCIA DE FONDOS', '04' => 'ORDEN DE PAGO',
         '05' => 'TARJETA DE DÉBITO', '06' => 'TARJETA DE CRÉDITO', '07' => 'CHEQUE NO NEGOCIABLE', '08' => 'EFECTIVO',
-        '09' => 'EFECTIVO EN DEMÁS CASOS', '10' => 'COMERCIO EXTERIOR', '99' => 'CRÉDITO'];
+        '09' => 'EFECTIVO EN DEMÁS CASOS', '10' => 'COMERCIO EXTERIOR', '11' => 'DOC. EDPYMES Y COOPERATIVAS', '12' => 'TARJETA DE CRÉDITO NO FINANCIERA',
+        '13' => 'TARJETA DE CRÉDITO DEL EXTERIOR', '99' => 'OTROS MEDIOS DE PAGO'];
+
+    /** Forma de pago (almaingr.FPAGO) */
+    public const FORMAS_PAGO = ['01' => 'CONTADO', '02' => 'CRÉDITO'];
+
+    /** Medios en efectivo: no llevan número de operación */
+    public const EFECTIVO = ['08', '09'];
+
+    /** Cuenta de cancelación de las compras al contado en efectivo, si no se puso otra (caja) */
+    public const CTA_EFECTIVO = '10101';
 
     /** Montos de una compra (por destino del crédito fiscal, como el RCE) */
     public const MONTOS_COMPRA = ['base_dg', 'igv_dg', 'base_dgng', 'igv_dgng', 'base_dng', 'igv_dng', 'no_gravado', 'isc', 'otros', 'total'];
@@ -168,7 +179,7 @@ class SireDbf
         $cfg = Concar::config($ruc);
         // La última cuenta que se usó con cada proveedor o cliente (de cualquier mes)
         $ultimas = DB::table('sire_ajustes')->where('IdEmpresa', $ruc)->where('libro', $libro)
-            ->whereIn('ruc', array_unique(array_column($comprobantes, 'ruc')) ?: ['-'])->where(fn ($q) => $q->whereNotNull('ctacargo')->orWhereNotNull('ctaabono')->when(self::conCancelacion(), fn ($w) => $w->orWhereNotNull('ctacance'))->when(self::conMedioPago(), fn ($w) => $w->orWhereNotNull('mpago')))
+            ->whereIn('ruc', array_unique(array_column($comprobantes, 'ruc')) ?: ['-'])->where(fn ($q) => $q->whereNotNull('ctacargo')->orWhereNotNull('ctaabono')->when(self::conCancelacion(), fn ($w) => $w->orWhereNotNull('ctacance'))->when(self::conMedioPago(), fn ($w) => $w->orWhereNotNull('mpago'))->when(self::conFormaPago(), fn ($w) => $w->orWhereNotNull('fpago')))
             ->orderBy('updated_at')->get()->keyBy('ruc');
         $lineas = $libro === 'compras' ? self::lineasXml($ruc, array_keys($comprobantes)) : [];
         // Total y moneda que dice el XML de cada compra (para ver si lo que se va a llevar es lo mismo)
@@ -177,6 +188,7 @@ class SireDbf
         $ventasXml = $libro === 'ventas' ? VentasDetalle::lineas($ruc, array_map(fn ($c) => "{$c['tipo']}|{$c['serie']}|{$c['numero']}", $comprobantes)) : [];
 
         $lista = [];
+        $cuentaEfectivo = null;
         foreach ($comprobantes as $clave => $c) {
             $a = $ajustes[$clave] ?? null;
             $u = $ultimas[$c['ruc']] ?? null;
@@ -210,10 +222,17 @@ class SireDbf
             }
             // Cuenta de cancelación (con qué se pagó o cobró): la del comprobante o la última de ese proveedor o cliente
             $c['ctacance'] = $a->ctacance ?? $u->ctacance ?? null;
-            // Medio de pago (el del comprobante o el último de ese proveedor) y fecha de pago (la del comprobante)
+            // Forma de pago (contado o crédito), medio de pago (el del comprobante o el último de ese proveedor), su N° de
+            // operación y la fecha de pago (la del comprobante)
+            $c['fpago'] = $a->fpago ?? $u->fpago ?? '01';
             $c['mpago'] = $a->mpago ?? $u->mpago ?? null;
-            // En efectivo (el 08 por defecto o el 09) se paga el mismo día: sin otra fecha, la de emisión
-            $c['fepago'] = $a->fepago ?? (in_array($c['mpago'] ?? '08', ['08', '09'], true) ? $c['fecha'] : null);
+            $c['ncheque'] = $a->ncheque ?? null;
+            // Al contado en efectivo (el 08 por defecto o el 09) se paga el mismo día: sin otra fecha, la de emisión
+            $c['fepago'] = $a->fepago ?? ($c['fpago'] === '01' && in_array($c['mpago'] ?? '08', self::EFECTIVO, true) ? $c['fecha'] : null);
+            // Compra al contado en efectivo sin cuenta de cancelación: la del efectivo (la que se le puso al 08, o la 10101)
+            if ($libro === 'compras' && $c['fpago'] === '01' && in_array($c['mpago'] ?? '08', self::EFECTIVO, true) && ! $c['ctacance']) {
+                $c['ctacance'] = $cuentaEfectivo ??= (self::mediosPago($ruc)['08']['cuenta'] ?? null) ?: self::CTA_EFECTIVO;
+            }
             $c['cuentaPropia'] = (bool) ($a?->ctacargo || $a?->ctaabono);
             // Total y moneda de su XML: el de la compra o el de la venta que subió el contador
             $x = $cabecerasXml[$clave] ?? (isset($v['total']) ? (object) ['total' => $v['total'], 'moneda' => $v['moneda']] : null);
@@ -228,7 +247,7 @@ class SireDbf
             $c['redondeo'] = $c['editado'] || $c['de_soles'] !== null ? 0.0 : self::redondear($libro, $c['montos']);
             $c['diferencia'] = self::diferencia($libro, $c['montos']);
             $c['xml_dif'] = self::diferenciaXml($c);
-            $c['alerta'] = self::revisarIgv($c['montos'], $libro) ?? self::revisarMoneda($c);
+            $c['alerta'] = self::revisarIgv($c['montos'], $libro) ?? self::revisarMoneda($c) ?? ($libro === 'compras' ? self::revisarCancelacion($c) : null);
             // Cuentas de gasto 62–68: sin centro de costo no se descarga
             if (! $c['alerta'] && $libro === 'compras' && CuentasCompras::requiereCentro($c['ctacargo']) && ! ($c['ccosto'] ?? null)) {
                 $c['alerta'] = "La Cta. cargo {$c['ctacargo']} es de gasto: elige su centro de costo.";
@@ -335,7 +354,8 @@ class SireDbf
     {
         $llave = ['IdEmpresa' => $ruc, 'libro' => $libro, 'periodo' => $periodo, 'clave' => $clave];
         $fila = ['ruc' => $rucTercero, 'updated_at' => now()];
-        foreach (array_merge(['excluido', 'ctacargo', 'ctaabono', 'ccosto'], self::conCancelacion() ? ['ctacance'] : [], self::conMedioPago() ? ['mpago', 'fepago'] : []) as $campo) {
+        foreach (array_merge(['excluido', 'ctacargo', 'ctaabono', 'ccosto'], self::conCancelacion() ? ['ctacance'] : [], self::conMedioPago() ? ['mpago', 'fepago'] : [],
+            self::conFormaPago() ? ['fpago', 'ncheque'] : []) as $campo) {
             if (array_key_exists($campo, $datos)) {
                 $fila[$campo] = $campo === 'excluido' ? (bool) $datos[$campo] : (trim((string) $datos[$campo]) ?: null);
             }
@@ -345,6 +365,14 @@ class SireDbf
         }
         // En una sola operación: dos guardados seguidos (al salir de un campo y de otro) chocaban creando la misma fila
         DB::table('sire_ajustes')->upsert([$llave + $fila + ['created_at' => now()]], array_keys($llave), array_keys($fila));
+    }
+
+    /** ¿Ya existen las columnas de la forma de pago y el N° de operación? */
+    private static function conFormaPago(): bool
+    {
+        static $hay = null;
+
+        return $hay ??= Schema::hasColumn('sire_ajustes', 'fpago');
     }
 
     /** ¿Ya existen las columnas del medio y la fecha de pago? */
@@ -463,6 +491,16 @@ class SireDbf
         return round(abs((float) $c['montos']['total']) - abs((float) $c['xml_total']), 2);
     }
 
+    /** Al contado con un medio que no es efectivo (transferencia, depósito, tarjeta…): sin N° de operación no se descarga */
+    public static function revisarCancelacion(array $c): ?string
+    {
+        if (($c['fpago'] ?? '01') === '01' && ! in_array($c['mpago'] ?? '08', self::EFECTIVO, true) && trim((string) ($c['ncheque'] ?? '')) === '') {
+            return 'Falta el N° de operación del pago (Cancelación).';
+        }
+
+        return null;
+    }
+
     /** En dólares los montos van en dólares y el .dbf lleva su tipo de cambio: sin TC el sistema contable no puede convertirlos */
     public static function revisarMoneda(array $c): ?string
     {
@@ -553,6 +591,7 @@ class SireDbf
                 $m = array_map(fn ($v) => abs((float) $v), $m);
             }
             $correlativo = str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+            $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
                 'ORIGEN' => 'SIRE', 'NUMDOC' => str_pad($c['numero'], 12, '0', STR_PAD_LEFT), 'SERIEDOC' => $c['serie'], 'RUC_DNI' => $c['ruc'], 'TIPO_2' => self::tipoDocumento($c),
                 'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
@@ -560,8 +599,12 @@ class SireDbf
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
                 'IMPOPAGO' => $m['total'], 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/',
                 'MES' => (int) $mes, 'ANO' => $anio, 'NOMAREA' => $c['nombre'], 'PROVE' => $c['nombre'], 'FCON' => $mes.$anio,
-                'REGCOMPRA' => 1, 'NUM1' => $correlativo, 'MPAGO' => $c['mpago'] ?? '08', 'FEPAGO' => $c['fepago'] ?? null, 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'], 'CTACANCE' => $c['ctacance'] ?? null,
-                'CODDESTINO' => $c['ccosto'] ?? null,
+                'REGCOMPRA' => 1, 'NUM1' => $correlativo, 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'],
+                // Cancelación: al crédito no se paga todavía (sin medio, operación, fecha ni cuenta de cancelación)
+                'FPAGO' => $c['fpago'] ?? '01', 'MPAGO' => $contado ? (($c['mpago'] ?? null) ?: '08') : null, 'NCHEQUE' => $contado ? (($c['ncheque'] ?? null) ?: null) : null,
+                'FEPAGO' => $contado ? ($c['fepago'] ?? null) : null, 'CTACANCE' => $contado ? ($c['ctacance'] ?? null) : null,
+                // Centro de costo (94, 95, 97…) en IMP7
+                'IMP7' => is_numeric($c['ccosto'] ?? null) ? (float) $c['ccosto'] : null,
                 'OGYE' => $m['base_dg'] ?: null, 'IGV_1' => $m['igv_dg'] ?: null, 'OGYEYONG' => $m['base_dgng'] ?: null, 'IGV_2' => $m['igv_dgng'] ?: null,
                 'ONG' => $m['base_dng'] ?: null, 'IGV_3' => $m['igv_dng'] ?: null, 'NG' => $m['no_gravado'] ?: null,
                 'ISC' => $m['isc'] ?: null, 'OTROS' => $m['otros'] ?: null,
