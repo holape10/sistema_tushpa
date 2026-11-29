@@ -27,10 +27,14 @@ class SireDbf
         '09' => 'EFECTIVO EN DEMÁS CASOS', '10' => 'COMERCIO EXTERIOR', '11' => 'DOC. EDPYMES Y COOPERATIVAS', '12' => 'TARJETA DE CRÉDITO NO FINANCIERA',
         '13' => 'TARJETA DE CRÉDITO DEL EXTERIOR', '99' => 'OTROS MEDIOS DE PAGO'];
 
-    /** Títulos de las columnas de compras y ventas con detalle: los nombres de la propuesta del SIRE */
+    /**
+     * Títulos de las columnas de compras y ventas con detalle. Compras, como el Registro de Compras: cada destino del
+     * crédito fiscal (con su B.I. e I.G.V debajo) y luego las demás columnas.
+     */
     public const TITULOS = [
-        'compras' => ['BI Gravado DG', 'IGV / IPM DG', 'BI Gravado DGNG', 'IGV / IPM DGNG', 'BI Gravado DNG', 'IGV / IPM DNG', 'Valor Adq. NG',
-            'ISC / Otros Trib.', 'Total CP', 'F. Pago', 'Cta. Cargo', 'C. Costo', 'Cta. Abono'],
+        'compras_destinos' => ['ADQ.GRAV.DEST. A OP. GRAV. Y/O EXPORTACION', 'ADQ.GRAV.DEST. A OP. GRAV. Y/O EXP. Y A OPER. NO GRAVADAS',
+            'ADQ.GRAV. DEST. A OPER. NO GRAVADAS'],
+        'compras' => ['VALOR ADQ. NO GRAVADAS', 'ISC / OTROS TRIBUTOS', 'IMPORTE TOTAL', 'F. PAGO', 'CTA. CARGO', 'C. COSTO', 'CTA. ABONO'],
         'ventas' => ['BI Gravada', 'IGV / IPM', 'Mto. Exonerado', 'Mto. Inafecto', 'Valor Fact. Exportación', 'ISC', 'ICBPER', 'Otros Tributos', 'Total CP',
             'Cta. Cargo', 'Cta. Abono', 'Cta. Cancelación'],
     ];

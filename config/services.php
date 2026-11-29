@@ -52,9 +52,9 @@ return [
     ],
 
     // XML de las facturas de compra (con la Clave SOL principal del cliente): https://json.pe (token de su panel)
-    // Centro de costo obligatorio en las compras con cuentas de gasto 62–68 (apagado hasta definir el campo con el cliente)
+    // Centro de costo obligatorio en las compras con cuentas de gasto 62–68 (va en almaingr.IMP7). Se apaga con CENTRO_COSTO_COMPRAS=false
     'contabilidad' => [
-        'centro_costo' => (bool) env('CENTRO_COSTO_COMPRAS', false),
+        'centro_costo' => (bool) env('CENTRO_COSTO_COMPRAS', true),
     ],
 
     'jsonpe' => [

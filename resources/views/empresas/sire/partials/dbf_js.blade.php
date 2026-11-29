@@ -29,7 +29,7 @@
             caja.className = 'fixed z-[60] max-h-72 overflow-y-auto rounded-xl bg-white shadow-xl ring-1 ring-slate-200 text-sm hidden';
             caja.addEventListener('mousedown', e => e.preventDefault());   // que el campo no pierda el foco al elegir
             document.body.appendChild(caja);
-            let campo = null, opciones = [], activo = -1;
+            let campo = null, opciones = [], activo = -1, eligiendo = false;
 
             const cerrar = () => { caja.classList.add('hidden'); campo = null; activo = -1; };
             const ubicar = () => {
@@ -46,8 +46,11 @@
                 const input = campo;
                 cerrar();
                 input.value = p.n;
+                // Avisa a la pantalla (guarda) sin volver a abrir la lista
+                eligiendo = true;
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
+                eligiendo = false;
             };
             const mostrar = input => {
                 const q = input.value.trim().toUpperCase();
@@ -73,7 +76,7 @@
                 ubicar();
             };
 
-            document.addEventListener('input', e => { if (e.target.dataset?.cuentas) mostrar(e.target); });
+            document.addEventListener('input', e => { if (e.target.dataset?.cuentas && !eligiendo) mostrar(e.target); });
             document.addEventListener('focusin', e => { if (e.target.dataset?.cuentas && e.target.value.trim()) mostrar(e.target); });
             document.addEventListener('focusout', e => { if (e.target === campo) setTimeout(() => { if (document.activeElement !== campo) cerrar(); }, 100); });
             document.addEventListener('keydown', e => {
