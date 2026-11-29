@@ -126,6 +126,7 @@ Route::middleware(['auth:superadmin', PanelActivo::class])->group(function () {
     Route::post('/clientes/{cliente}/comprobantes/resumenes/{res}/ticket', [ComprobanteController::class, 'ticket'])->whereNumber(['cliente', 'res'])->middleware('throttle:30,1')->name('clientes.comprobantes.ticket');
     Route::post('/clientes/{cliente}/comprobantes/resumen-dia', [ComprobanteController::class, 'resumenDia'])->whereNumber('cliente')->name('clientes.comprobantes.resumen_dia');
     Route::get('/clientes/{cliente}/comprobantes/{id}/pdf', [ComprobanteController::class, 'pdf'])->whereNumber(['cliente', 'id'])->name('clientes.comprobantes.pdf');
+    Route::post('/clientes/{cliente}/guias/{id}', [ComprobanteController::class, 'guia'])->whereNumber(['cliente', 'id'])->name('clientes.guias.accion');
     Route::post('/clientes/{cliente}/comprobantes/{id}', [ComprobanteController::class, 'accion'])->whereNumber(['cliente', 'id'])->name('clientes.comprobantes.accion');
     Route::post('/cartas/{id}/estado', [VisitaController::class, 'cartaEstado'])->whereNumber('id')->name('cartas.estado');
     Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');

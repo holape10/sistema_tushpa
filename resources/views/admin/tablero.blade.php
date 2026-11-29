@@ -274,7 +274,7 @@
                         <td class="px-3 py-3 text-right" data-label="Vendido">{{ $soles($e['monto']) }}</td>
                         <td class="px-5 py-3 text-right" data-label="SUNAT">
                             @if ($e['pendientes'])
-                                <a href="{{ route('admin.clientes.comprobantes', $e['cliente']) }}" class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold hover:bg-rose-200"
+                                <a href="{{ route('admin.clientes.comprobantes', [$e['cliente'], 'filtro' => collect($e['revisar'])->keys()->every(fn ($k) => str_starts_with($k, 'GUÍA')) ? 'guias' : 'pendientes']) }}" class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold hover:bg-rose-200"
                                    title="{{ collect($e['revisar'])->map(fn ($c, $estado) => $estado.': '.$c)->implode(' · ') }}">{{ $n($e['pendientes']) }} por revisar</a>
                                 <span class="block text-[10px] text-slate-400 mt-0.5">{{ collect($e['revisar'])->map(fn ($c, $estado) => $estado.' '.$c)->implode(' · ') }}</span>
                             @else

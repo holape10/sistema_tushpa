@@ -15,6 +15,7 @@ use App\Support\EliminarPrueba;
 use App\Support\Impresion\ComprobantePdf;
 use App\Support\Sunat\CambioFecha;
 use App\Support\Sunat\EnviadoEnBeta;
+use App\Support\Sunat\GuiaRemision;
 use App\Support\Sunat\SunatService;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\VisibilidadPanel;
@@ -24,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 /**
@@ -34,7 +36,7 @@ use Illuminate\View\View;
  */
 class ComprobanteController extends Controller
 {
-    public const FILTROS = ['pendientes' => 'Pendientes de SUNAT', 'rechazados' => 'Rechazados', 'todos' => 'Todos', 'resumenes' => '🧾 Resúmenes enviados', 'pruebas' => '🗑 Borrar pruebas'];
+    public const FILTROS = ['pendientes' => 'Pendientes de SUNAT', 'rechazados' => 'Rechazados', 'todos' => 'Todos', 'resumenes' => '🧾 Resúmenes enviados', 'guias' => '🚚 Guías', 'pruebas' => '🗑 Borrar pruebas'];
 
     private const ACCIONES = ['consultar', 'enviar', 'fecha', 'aceptado', 'descartar', 'anular', 'eliminar', 'beta'];
 
@@ -50,6 +52,9 @@ class ComprobanteController extends Controller
         $filtro = array_key_exists($request->get('filtro'), self::FILTROS) ? $request->get('filtro') : 'pendientes';
         if ($filtro === 'resumenes') {
             return $this->resumenes($request, $cliente);
+        }
+        if ($filtro === 'guias') {
+            return $this->guias($request, $cliente);
         }
         $q = trim((string) $request->get('q'));
         $anio = (int) $request->get('anio');
@@ -78,6 +83,7 @@ class ComprobanteController extends Controller
             $conteo = [
                 'pendientes' => $base()->where($pendiente)->count(),
                 'rechazados' => $rechazado($base())->count(),
+                'guias' => Schema::hasTable('gre_cabecera') ? self::guiasPorRevisar()->count() : 0,
             ];
             $anios = $base()->selectRaw('DISTINCT YEAR(ccafem) AS a')->orderByDesc('a')->pluck('a');
             // Días con boletas (y sus notas) sin resumen: se envían de un clic, como en el sistema de la empresa
@@ -163,6 +169,106 @@ class ComprobanteController extends Controller
             ->paginate(50, ['*'], 'pagina', (int) $request->get('pagina', 1))->withQueryString());
 
         return view('admin.clientes.resumenes', ['cliente' => $cliente, 'resumenes' => $resumenes, 'filtro' => 'resumenes']);
+    }
+
+    /** Guías que faltan resolver: todo lo que no está aceptado ni anulado (también las enviadas sin respuesta) */
+    private static function guiasPorRevisar()
+    {
+        return DB::table('gre_cabecera')->where(fn ($x) => $x->whereNull('est_sunat')
+            ->orWhereRaw("UPPER(TRIM(est_sunat)) NOT REGEXP '^(ACEPTAD|OBSERVAD|ANULAD)'"));
+    }
+
+    /** Guías de remisión de la empresa: enviar, consultar, anular o borrar (las que no llegaron a SUNAT) */
+    private function guias(Request $request, Cliente $cliente): View
+    {
+        $todas = $request->get('estado') === 'todas';
+        $q = trim((string) $request->get('q'));
+        [$guias, $porRevisar] = Tenancy::en($cliente->base_datos, function () use ($todas, $q, $request) {
+            if (! Schema::hasTable('gre_cabecera')) {
+                return [collect(), 0];
+            }
+            $lista = ($todas ? DB::table('gre_cabecera') : self::guiasPorRevisar())
+                ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw("CONCAT(serie, '-', numero) LIKE ?", ["%{$q}%"])
+                    ->orWhere('dest_nom', 'like', "%{$q}%")->orWhere('dest_num', $q)->orWhere('doc_numero', 'like', "%{$q}%")))
+                ->when($todas, fn ($w) => $w->orderByDesc('gre_id'), fn ($w) => $w->orderBy('fecha_emision')->orderBy('gre_id'))
+                ->paginate(100, ['gre_id', 'serie', 'numero', 'fecha_emision', 'motivo', 'dest_nom', 'dest_num', 'doc_numero', 'est_sunat', 'mensaje'],
+                    'pagina', (int) $request->get('pagina', 1))->withQueryString();
+
+            return [$lista, self::guiasPorRevisar()->count()];
+        });
+
+        return view('admin.clientes.guias', ['cliente' => $cliente, 'guias' => $guias, 'porRevisar' => $porRevisar, 'todas' => $todas, 'q' => $q,
+            'filtro' => 'guias', 'motivos' => GuiaRemision::MOTIVOS]);
+    }
+
+    /**
+     * Una acción sobre una guía; responde cómo quedó para pintar su fila.
+     *
+     * @return JsonResponse {ok, estado, mensaje, anulado?, eliminado?}
+     */
+    public function guia(Request $request, Cliente $cliente, int $id): JsonResponse
+    {
+        $this->autorizar($cliente);
+        $d = $request->validate(['accion' => 'required|in:enviar,consultar,anular,eliminar', 'motivo' => 'nullable|string|max:70']);
+        $quien = Auth::guard('superadmin')->user()->nombre;
+
+        return response()->json(Tenancy::en($cliente->base_datos,
+            fn () => self::accionGuia($d['accion'], $id, trim((string) ($d['motivo'] ?? '')), $quien)));
+    }
+
+    /**
+     * Enviar o consultar van a SUNAT. Anular la deja fuera de pendientes (si SUNAT ya la aceptó, la baja se hace en SUNAT).
+     * Borrar solo las que nunca llegaron a SUNAT (pendiente, error o rechazada), igual que en el sistema de la empresa.
+     *
+     * @return array{ok: bool, estado?: string, mensaje: string, anulado?: bool, eliminado?: bool}
+     */
+    private static function accionGuia(string $accion, int $id, string $motivo, string $quien): array
+    {
+        $g = DB::table('gre_cabecera')->where('gre_id', $id)->first();
+        if (! $g) {
+            return ['ok' => false, 'mensaje' => 'Guía no encontrada.'];
+        }
+        $numero = $g->serie.'-'.$g->numero;
+        $bitacora = fn (string $texto) => Bitacora::registrar('venta.soporte', "Soporte {$texto} la guía {$numero}", null, [
+            'usuario' => null, 'nombre' => mb_substr('Soporte: '.$quien, 0, 120), 'sucursal' => (int) $g->id_empresa_negocio, 'empresa' => $g->IdEmpresa,
+            'alerta' => true, 'datos' => ['motivo' => $motivo, 'destinatario' => $g->dest_nom],
+        ]);
+
+        if ($accion === 'eliminar') {
+            if (! in_array($g->est_sunat, ['PENDIENTE', 'RECHAZADO', 'ERROR'], true)) {
+                return ['ok' => false, 'estado' => $g->est_sunat, 'mensaje' => 'Ya fue enviada a SUNAT: no se borra, se anula.'];
+            }
+            DB::transaction(function () use ($id) {
+                DB::table('gre_detalle')->where('gre_id', $id)->delete();
+                DB::table('gre_cabecera')->where('gre_id', $id)->delete();
+            });
+            $bitacora('borró');
+
+            return ['ok' => true, 'eliminado' => true, 'mensaje' => "Guía {$numero} borrada."];
+        }
+        if ($accion === 'anular') {
+            if ($g->est_sunat === 'ANULADO') {
+                return ['ok' => false, 'estado' => 'ANULADO', 'anulado' => true, 'mensaje' => 'Ya está anulada.'];
+            }
+            $mensaje = mb_substr('Anulada desde el panel el '.now()->format('d/m/Y H:i').($motivo !== '' ? ": {$motivo}" : ''), 0, 500);
+            DB::table('gre_cabecera')->where('gre_id', $id)->update(['est_sunat' => 'ANULADO', 'mensaje' => $mensaje]);
+            $bitacora('anuló');
+
+            return ['ok' => true, 'estado' => 'ANULADO', 'anulado' => true, 'mensaje' => $mensaje];
+        }
+
+        try {
+            $servicio = new GuiaRemision(Empresa::findOrFail($g->IdEmpresa), EmpresaNegocio::findOrFail($g->id_empresa_negocio));
+            $r = $accion === 'enviar' ? $servicio->enviar($id) : $servicio->consultar($id);
+        } catch (\RuntimeException $e) {
+            $r = ['ok' => false, 'mensaje' => $e->getMessage()];
+        } catch (\Throwable $e) {
+            report($e);
+            $r = ['ok' => false, 'mensaje' => 'Error al enviar: '.$e->getMessage()];
+        }
+
+        return ['ok' => (bool) $r['ok'], 'estado' => DB::table('gre_cabecera')->where('gre_id', $id)->value('est_sunat') ?: 'PENDIENTE',
+            'mensaje' => mb_substr((string) $r['mensaje'], 0, 300)];
     }
 
     /** Consulta ya el ticket de un resumen (sin esperar a la consulta automática) */
