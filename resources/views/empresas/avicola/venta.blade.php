@@ -137,11 +137,25 @@
                 <p class="text-xs font-semibold text-gray-500 uppercase">Cliente</p>
                 <div class="flex gap-2">
                     <select x-model="cliente.tdicod" class="h-10 w-24 rounded-xl border-gray-300 text-sm"><option value="1">DNI</option><option value="6">RUC</option><option value="0">Otro</option></select>
-                    <input x-model="cliente.num" @keydown.enter.prevent="buscar()" @blur="if (/^\d{8}$|^\d{11}$/.test(cliente.num) && cliente.num !== '00000000') buscar()" placeholder="DNI o RUC"
+                    <input x-model="cliente.num" @click="$event.target.select()" @keydown.enter.prevent="buscar()" @blur="if (/^\d{8}$|^\d{11}$/.test(cliente.num) && cliente.num !== '00000000') buscar()" placeholder="DNI o RUC"
                            class="flex-1 h-10 rounded-xl border-gray-300">
                     <button type="button" @click="buscar()" class="h-10 w-10 rounded-xl bg-indigo-600 text-white"><i class="fas fa-magnifying-glass"></i></button>
                 </div>
-                <input x-model="cliente.nom" placeholder="Nombre o razón social" class="w-full h-10 rounded-xl border-gray-300 uppercase">
+                <div class="relative" @click.outside="sugerencias = []">
+                    <input x-model="cliente.nom" @click="$event.target.select()" @input.debounce.250ms="sugerirClientes()"
+                           @keydown.arrow-down.prevent="sugActiva = Math.min(sugActiva + 1, sugerencias.length - 1)"
+                           @keydown.arrow-up.prevent="sugActiva = Math.max(sugActiva - 1, 0)"
+                           @keydown.enter.prevent="sugerencias[sugActiva] && usarCliente(sugerencias[sugActiva])"
+                           placeholder="Nombre o razón social (escribe para buscar)" autocomplete="off" class="w-full h-10 rounded-xl border-gray-300 uppercase">
+                    <ul x-show="sugerencias.length" x-cloak class="absolute z-20 left-0 right-0 mt-1 bg-white rounded-xl shadow-xl ring-1 ring-black/5 max-h-56 overflow-y-auto">
+                        <template x-for="(c, i) in sugerencias" :key="c.num">
+                            <li @mousedown.prevent="usarCliente(c)" :class="i === sugActiva ? 'bg-indigo-50' : ''" class="px-3 py-2 cursor-pointer border-b border-gray-50 last:border-0">
+                                <p class="text-sm font-semibold" x-text="c.nom"></p>
+                                <p class="text-xs text-gray-400" x-text="(c.tdicod === '6' ? 'RUC ' : 'DOC ') + c.num"></p>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
                 <input x-model="cliente.dir" placeholder="Dirección (opcional)" class="w-full h-10 rounded-xl border-gray-300">
                 <p class="text-xs" :class="msgOk ? 'text-emerald-700' : 'text-rose-600'" x-text="msg"></p>
             </div>
@@ -239,7 +253,7 @@
                 extras: @js($extras->map(fn ($e) => ['id' => (int) $e->IdProducto, 'nombre' => $e->pronom, 'precio' => (float) $e->propun, 'icbper' => (bool) $e->icbper, 'cant' => 0])->values()), avesJaba: {{ (int) $cfg->aves_jaba }}, taraJaba: {{ (float) $cfg->tara_jaba }},
                 producto: productos[0]?.id ?? null, precio: productos[0]?.precio ?? 0,
                 pesadas: [{ jabas: 0, aves: 0, peso: null }], avesMuertas: 0, pesoMuertas: 0,
-                tdocod: '13', cliente: { tdicod: '1', num: '00000000', nom: 'VENTA AL PORTADOR', dir: '' }, msg: '', msgOk: true,
+                tdocod: '13', cliente: { tdicod: '1', num: '00000000', nom: 'VENTA AL PORTADOR', dir: '' }, msg: '', msgOk: true, sugerencias: [], sugActiva: 0,
                 credito: false, fecVen: @js(now()->addDays(7)->toDateString()), paga: null,
                 medios: @js($medios->map(fn ($m) => ['id' => (int) $m->id_med_pag, 'nombre' => $m->nom_med_pag])->values()),
                 pagos: [{ id: {{ (int) ($medios->first()->id_med_pag ?? 0) }}, monto: '', op: '' }],
@@ -280,6 +294,23 @@
                         if (this.cliente.tdicod === '6') this.tdocod = '01';
                         this.msg = '✔ Cliente encontrado.'; this.msgOk = true;
                     } catch (e) { this.msg = 'No se pudo consultar: escribe los datos.'; this.msgOk = false; }
+                },
+                /** Clientes guardados que coinciden con el nombre escrito (como en el Punto Venta) */
+                async sugerirClientes() {
+                    const q = String(this.cliente.nom || '').trim();
+                    if (q.length < 2 || q === 'VENTA AL PORTADOR') { this.sugerencias = []; return; }
+                    try {
+                        const r = await fetch(@js(route('cobros.clientes')) + '?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+                        this.sugerencias = await r.json();
+                        this.sugActiva = 0;
+                    } catch (e) { this.sugerencias = []; }
+                },
+                usarCliente(c) {
+                    this.cliente = { tdicod: c.tdicod || (String(c.num).length === 11 ? '6' : '1'), num: c.num, nom: c.nom || '', dir: c.dir && c.dir !== '--' ? c.dir : '' };
+                    this.sugerencias = [];
+                    if (this.cliente.tdicod === '6') this.tdocod = '01';
+                    else if (this.tdocod === '01') this.tdocod = '03';
+                    this.msg = '✔ Cliente seleccionado.'; this.msgOk = true;
                 },
                 datos() {
                     return {
