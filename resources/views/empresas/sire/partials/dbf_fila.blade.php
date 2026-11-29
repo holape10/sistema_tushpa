@@ -59,10 +59,6 @@
                 <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">sin XML</span>
             @endif
         @endif
-        @if ($compras)
-            <button type="button" @click="cancelacion = true" class="text-xs font-bold hover:underline"
-                    :class="faltaOperacion() ? 'text-rose-600' : 'text-emerald-700'">💳 Cancelación</button>
-        @endif
         <span x-show="guardando" class="text-[11px] text-slate-400">Guardando…</span>
     </div>
 
@@ -72,16 +68,16 @@
                 'igv_dgng' => ['IGV / IPM DGNG', 'bg-indigo-50/60'], 'base_dng' => ['BI Gravado DNG', ''], 'igv_dng' => ['IGV / IPM DNG', 'bg-indigo-50/60'],
                 'no_gravado' => ['Valor Adq. NG', ''], 'otros' => ['ISC / Otros Trib.', ''], 'total' => ['Total CP', '']] as $k => [$texto, $fondo])
                 <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
-                    <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
-                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
+                    <input type="number" step="0.01" :value="dos(fila.montos.{{ $k }})" @change="fila.montos.{{ $k }} = Number($event.target.value) || 0; $event.target.value = dos(fila.montos.{{ $k }}); cambiarMontos()"
+                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm text-slate-900 {{ $fondo }} {{ $k === 'total' ? 'font-extrabold' : 'font-semibold' }} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"></label>
             @endforeach
         @else
             {{-- Ventas: lo que va en tienfact (GRAVADA, IGV, EXONERADA, INAFECTA, EXPORTA, ISC, IBOLSAS, OTROS, TOTAL) --}}
             @foreach (['gravada' => ['BI Gravada', ''], 'igv' => ['IGV / IPM', 'bg-indigo-50/60'], 'exonerada' => ['Mto. Exonerado', ''], 'inafecta' => ['Mto. Inafecto', ''],
                 'exporta' => ['Valor Fact. Exportación', ''], 'isc' => ['ISC', ''], 'icbper' => ['ICBPER', ''], 'otros' => ['Otros Tributos', ''], 'total' => ['Total CP', '']] as $k => [$texto, $fondo])
                 <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
-                    <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
-                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
+                    <input type="number" step="0.01" :value="dos(fila.montos.{{ $k }})" @change="fila.montos.{{ $k }} = Number($event.target.value) || 0; $event.target.value = dos(fila.montos.{{ $k }}); cambiarMontos()"
+                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm text-slate-900 {{ $fondo }} {{ $k === 'total' ? 'font-extrabold' : 'font-semibold' }} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"></label>
             @endforeach
         @endif
         @if ($compras)
@@ -116,37 +112,26 @@
     </div>
 
     @if ($compras)
-        {{-- Cancelación: forma y medio de pago, N° de operación, fecha y cuenta de cancelación --}}
-        <div x-show="cancelacion" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" @keydown.escape.window="cancelacion = false">
-            <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 space-y-3 text-sm" @click.outside="cancelacion = false">
-                <div class="flex items-start gap-2">
-                    <p class="flex-1 font-bold text-slate-800">Cancelación · {{ $c['serie'] }}-{{ $c['numero'] }}
-                        <span class="block text-xs font-normal text-slate-500">{{ $c['nombre'] }} · Total {{ $c['moneda'] === 'USD' ? 'US$' : 'S/' }} <span x-text="soles(fila.montos.total)"></span></span></p>
-                    <button type="button" @click="cancelacion = false" class="text-slate-400 hover:text-slate-700 text-lg leading-none">✕</button>
-                </div>
-                <label class="block font-semibold text-slate-500 text-xs">F. pago
-                    <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm">
-                        @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
-                    </select></label>
-                <div x-show="fila.fpago === '01'" class="space-y-3">
-                    <label class="block font-semibold text-slate-500 text-xs">Medio de pago
-                        <select x-model="fila.mpago" @change="guardar({ mpago: fila.mpago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm">
+        {{-- Cancelación (debajo de la provisión, en otro color): al contado, medio de pago, N° de operación, fecha y cuenta --}}
+        <div class="mx-4 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-1.5 text-xs"
+             :class="fila.fpago === '01' ? (faltaOperacion() ? 'bg-rose-50 ring-1 ring-rose-200' : 'bg-emerald-50 ring-1 ring-emerald-100') : 'bg-slate-50 ring-1 ring-slate-200'">
+            <span class="font-bold" :class="fila.fpago === '01' ? 'text-emerald-800' : 'text-slate-500'">💳 Cancelación</span>
+            <span x-show="fila.fpago !== '01'" class="text-slate-500">Crédito</span>
+            <div x-show="fila.fpago === '01'" class="contents">
+                    <label class="flex items-center gap-1.5 font-semibold text-slate-600">Medio
+                        <select x-model="fila.mpago" @change="guardar({ mpago: fila.mpago })" class="h-8 w-56 rounded-lg border-slate-300 bg-white py-0 text-xs">
                             <option value="">08 EFECTIVO</option>
                             @foreach (\App\Support\Contabilidad\SireDbf::MEDIOS_PAGO as $codigo => $nombre)@if ($codigo !== '08')<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endif @endforeach
                         </select></label>
-                    <label x-show="!efectivo(fila.mpago)" class="block font-semibold text-slate-500 text-xs">N° de operación
+                    <label x-show="!efectivo(fila.mpago)" class="flex items-center gap-1.5 font-semibold text-slate-600">N° operación
                         <input type="text" maxlength="15" x-model="fila.ncheque" @change="guardar({ ncheque: fila.ncheque })"
-                               :class="faltaOperacion() ? 'bg-rose-50 border-rose-300' : ''" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm font-mono uppercase"></label>
-                    <div class="grid grid-cols-2 gap-3">
-                        <label class="block font-semibold text-slate-500 text-xs">Fecha de pago
-                            <input type="date" x-model="fila.fepago" @change="guardar({ fepago: fila.fepago })" class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm"></label>
-                        <label class="block font-semibold text-slate-500 text-xs">Cta. cancelación
-                            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
-                                   class="block mt-0.5 w-full h-10 rounded-lg border-slate-300 text-sm font-mono"></label>
-                    </div>
-                </div>
-                <p x-show="faltaOperacion()" class="text-xs font-bold text-rose-600">Escribe el N° de operación.</p>
-                <div class="flex justify-end"><button type="button" @click="cancelacion = false" class="h-10 px-5 rounded-xl bg-indigo-600 text-white font-bold">Listo</button></div>
+                               :class="faltaOperacion() ? 'bg-rose-50 border-rose-300' : 'bg-white'" class="h-8 w-36 rounded-lg border-slate-300 text-xs font-mono uppercase"></label>
+                    <label class="flex items-center gap-1.5 font-semibold text-slate-600">Fecha de pago
+                        <input type="date" x-model="fila.fepago" @change="guardar({ fepago: fila.fepago })" class="h-8 w-36 rounded-lg border-slate-300 bg-white py-0 text-xs"></label>
+                    <label class="flex items-center gap-1.5 font-semibold text-slate-600">Cta. cancelación
+                        <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
+                               class="h-8 w-28 rounded-lg border-slate-300 bg-white text-xs font-mono"></label>
+                    <span class="ml-auto font-semibold text-emerald-800">Cancela {{ $c['moneda'] === 'USD' ? 'US$' : 'S/' }} <span x-text="dos(fila.montos.total)"></span></span>
             </div>
         </div>
     @endif

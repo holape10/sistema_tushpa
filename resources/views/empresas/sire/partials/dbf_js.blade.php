@@ -134,7 +134,9 @@
 
     function filaDbf(fila) {
         return {
-            fila, detalle: false, cancelacion: false, guardando: false, soles: solesDbf, requiereCC,
+            fila, detalle: false, guardando: false, soles: solesDbf, requiereCC,
+            /** Un monto con sus 2 decimales (47 → 47.00) */
+            dos(n) { return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2); },
             /** 08 y 09 (y sin elegir = 08) son efectivo: no llevan N° de operación */
             efectivo(medio) { return !medio || ['08', '09'].includes(medio); },
             /** Cta. cargo: si ya no es de gasto (62–68), su centro de costo se quita (el campo queda bloqueado) */

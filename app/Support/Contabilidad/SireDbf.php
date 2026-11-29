@@ -609,7 +609,8 @@ class SireDbf
                 'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
                 'CODDOC' => $c['tipo'], 'DESDOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'],
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
-                'IMPOPAGO' => $m['total'], 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/',
+                // Lo que se canceló: al contado el total; al crédito todavía nada
+                'IMPOPAGO' => ($c['fpago'] ?? '01') === '01' ? $m['total'] : null, 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/',
                 'MES' => (int) $mes, 'ANO' => $anio, 'NOMAREA' => $c['nombre'], 'PROVE' => $c['nombre'], 'FCON' => $mes.$anio,
                 'REGCOMPRA' => 1, 'NUM1' => $correlativo, 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'],
                 // Cancelación: al crédito no se paga todavía (sin medio, operación, fecha ni cuenta de cancelación)

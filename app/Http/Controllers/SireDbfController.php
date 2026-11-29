@@ -123,15 +123,16 @@ class SireDbfController extends Controller
         $ruc = $this->autorizar();
         $cuenta = ['nullable', 'string', 'max:12', 'regex:/^[0-9A-Za-z]*$/'];
         $d = $request->validate(['libro' => ['required', Rule::in(array_keys(SireDbf::LIBROS))], 'periodo' => 'required|digits:6',
-            'ctacargo' => $cuenta, 'ctaabono' => $cuenta, 'ctacance' => $cuenta, 'mpago' => ['nullable', Rule::in(array_keys(SireDbf::MEDIOS_PAGO))]],
+            'ctacargo' => $cuenta, 'ctaabono' => $cuenta, 'ctacance' => $cuenta, 'mpago' => ['nullable', Rule::in(array_keys(SireDbf::MEDIOS_PAGO))],
+            'fpago' => ['nullable', Rule::in(array_keys(SireDbf::FORMAS_PAGO))]],
             ['regex' => 'La cuenta va solo con números (sin puntos ni espacios).']);
-        $cambios = array_filter(array_intersect_key($d, array_flip(['ctacargo', 'ctaabono', 'ctacance', 'mpago'])), fn ($v) => trim((string) $v) !== '');
+        $cambios = array_filter(array_intersect_key($d, array_flip(['ctacargo', 'ctaabono', 'ctacance', 'mpago', 'fpago'])), fn ($v) => trim((string) $v) !== '');
         // El medio de pago trae su cuenta de cancelación (si no se escribió otra)
         if (! empty($cambios['mpago']) && empty($cambios['ctacance']) && ($cuentaMedio = SireDbf::mediosPago($ruc)[$cambios['mpago']]['cuenta'] ?? null)) {
             $cambios['ctacance'] = $cuentaMedio;
         }
         if (! $cambios) {
-            return back()->with('error', 'Escribe la cuenta de cargo, la de abono, la de cancelación, el medio de pago o varios.');
+            return back()->with('error', 'Elige la forma de pago o escribe la cuenta de cargo, la de abono, la de cancelación o el medio de pago.');
         }
         $n = 0;
         foreach (SireDbf::delPeriodo($ruc, $d['libro'], $d['periodo'])['comprobantes'] as $c) {

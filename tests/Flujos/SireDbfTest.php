@@ -123,12 +123,14 @@ class SireDbfTest extends FlujoTestCase
         $this->assertSame('10411', $factura['CTACANCE'], 'La cuenta de cancelación (la del medio de pago) va en CTACANCE.');
         $this->assertSame(['01', '03', 'OP-778899', '2026-05-25'], [$factura['FPAGO'], $factura['MPAGO'], $factura['NCHEQUE'], $factura['FEPAGO']],
             'Contado, medio, N° de operación y fecha de pago en FPAGO, MPAGO, NCHEQUE y FEPAGO.');
+        $this->assertSame(177.0, $factura['IMPOPAGO'], 'Al contado lo cancelado (IMPOPAGO) es el total.');
         $this->assertSame(['01', '08', $redondeo['FECHADOC']], [$redondeo['FPAGO'], $redondeo['MPAGO'], $redondeo['FEPAGO']], 'Sin medio elegido sale contado, 08 (efectivo) y se paga el día que se emitió.');
         $this->assertSame('10101', $redondeo['CTACANCE'], 'Al contado en efectivo sin cuenta: la 10101 (caja).');
         // Al crédito todavía no se paga: sin medio, operación, fecha ni cuenta de cancelación
         $guardar('20553510661|01|F001|134277', ['fpago' => '02'])->assertJsonPath('alerta', null);
         $credito = collect($this->dbf('compras')[1])->firstWhere('SERIEDOC', 'F001');
         $this->assertSame(['02', '', '', null, ''], [$credito['FPAGO'], $credito['MPAGO'], $credito['NCHEQUE'], $credito['FEPAGO'], $credito['CTACANCE']]);
+        $this->assertSame([null, 177.0], [$credito['IMPOPAGO'], $credito['TOTAL']], 'Al crédito no se canceló nada (IMPOPAGO vacío).');
         $guardar('20553510661|01|F001|134277', ['fpago' => '01']);
         // De vuelta a efectivo: la cuenta de cancelación vuelve a la de caja (10101), no la del banco
         $guardar('20553510661|01|F001|134277', ['mpago' => '08'])->assertJsonPath('ctacance', '10101');
@@ -153,6 +155,11 @@ class SireDbfTest extends FlujoTestCase
         $this->get(route('sire.dbf', ['libro' => 'compras', 'periodo' => '202606']))->assertOk();
         $junio = SireDbf::delPeriodo($ruc, 'compras', '202606')['comprobantes'][0];
         $this->assertSame(['63691', '42121', '10411', '03'], [$junio['ctacargo'], $junio['ctaabono'], $junio['ctacance'], $junio['mpago']], 'El proveedor recuerda sus cuentas y su medio de pago.');
+
+        // «Mismas cuentas a todos» también pone la forma de pago
+        $this->from(route('sire.detalle', ['periodo' => '202606']))->post(route('sire.dbf.aplicar'), ['libro' => 'compras', 'periodo' => '202606', 'fpago' => '02'])
+            ->assertSessionHas('success');
+        $this->assertSame(['02'], array_values(array_unique(array_column(SireDbf::delPeriodo($ruc, 'compras', '202606')['comprobantes'], 'fpago'))));
     }
 
     public function test_las_compras_en_dolares_van_en_dolares_con_su_tc_y_se_comparan_con_su_xml(): void
