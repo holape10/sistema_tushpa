@@ -171,33 +171,43 @@ class ComprobanteController extends Controller
         return view('admin.clientes.resumenes', ['cliente' => $cliente, 'resumenes' => $resumenes, 'filtro' => 'resumenes']);
     }
 
-    /** Guías que faltan resolver: todo lo que no está aceptado ni anulado (también las enviadas sin respuesta) */
+    /** Guías por revisar, igual que las cuenta el Tablero: pendientes, con error o rechazadas (no las aceptadas, anuladas ni enviadas) */
     private static function guiasPorRevisar()
     {
         return DB::table('gre_cabecera')->where(fn ($x) => $x->whereNull('est_sunat')
-            ->orWhereRaw("UPPER(TRIM(est_sunat)) NOT REGEXP '^(ACEPTAD|OBSERVAD|ANULAD)'"));
+            ->orWhereRaw("UPPER(TRIM(est_sunat)) NOT REGEXP '^(ACEPTAD|OBSERVAD|ANULAD)' AND UPPER(TRIM(est_sunat)) NOT IN ('ENVIADO', 'EN PROCESO', 'GENERADO', 'EN RESUMEN')"));
     }
 
     /** Guías de remisión de la empresa: enviar, consultar, anular o borrar (las que no llegaron a SUNAT) */
     private function guias(Request $request, Cliente $cliente): View
     {
-        $todas = $request->get('estado') === 'todas';
+        $estado = in_array($request->get('estado'), ['enviadas', 'todas'], true) ? $request->get('estado') : '';
+        $todas = $estado === 'todas';
         $q = trim((string) $request->get('q'));
-        [$guias, $porRevisar] = Tenancy::en($cliente->base_datos, function () use ($todas, $q, $request) {
+        // Del Tablero llega con su periodo, para ver las mismas guías que cuenta allí
+        $desde = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->get('desde')) ? $request->get('desde') : null;
+        $hasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->get('hasta')) ? $request->get('hasta') : null;
+        [$guias, $porRevisar] = Tenancy::en($cliente->base_datos, function () use ($estado, $q, $desde, $hasta, $request) {
             if (! Schema::hasTable('gre_cabecera')) {
                 return [collect(), 0];
             }
-            $lista = ($todas ? DB::table('gre_cabecera') : self::guiasPorRevisar())
+            $lista = (match ($estado) {
+                'todas' => DB::table('gre_cabecera'),
+                'enviadas' => DB::table('gre_cabecera')->where('est_sunat', 'ENVIADO'),
+                default => self::guiasPorRevisar(),
+            })
+                ->when($desde, fn ($w) => $w->where('fecha_emision', '>=', $desde))->when($hasta, fn ($w) => $w->where('fecha_emision', '<=', $hasta))
                 ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw("CONCAT(serie, '-', numero) LIKE ?", ["%{$q}%"])
                     ->orWhere('dest_nom', 'like', "%{$q}%")->orWhere('dest_num', $q)->orWhere('doc_numero', 'like', "%{$q}%")))
-                ->when($todas, fn ($w) => $w->orderByDesc('gre_id'), fn ($w) => $w->orderBy('fecha_emision')->orderBy('gre_id'))
+                ->orderByDesc('fecha_emision')->orderByDesc('gre_id')
                 ->paginate(100, ['gre_id', 'serie', 'numero', 'fecha_emision', 'motivo', 'dest_nom', 'dest_num', 'doc_numero', 'est_sunat', 'mensaje'],
                     'pagina', (int) $request->get('pagina', 1))->withQueryString();
 
             return [$lista, self::guiasPorRevisar()->count()];
         });
 
-        return view('admin.clientes.guias', ['cliente' => $cliente, 'guias' => $guias, 'porRevisar' => $porRevisar, 'todas' => $todas, 'q' => $q,
+        return view('admin.clientes.guias', ['cliente' => $cliente, 'guias' => $guias, 'porRevisar' => $porRevisar, 'todas' => $todas, 'estado' => $estado, 'q' => $q,
+            'desde' => $desde, 'hasta' => $hasta,
             'filtro' => 'guias', 'motivos' => GuiaRemision::MOTIVOS]);
     }
 

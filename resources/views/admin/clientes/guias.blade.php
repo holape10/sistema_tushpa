@@ -28,8 +28,11 @@
             <input type="hidden" name="filtro" value="guias">
             <select name="estado" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm">
                 <option value="">Por revisar</option>
+                <option value="enviadas" @selected($estado === 'enviadas')>Enviadas sin respuesta</option>
                 <option value="todas" @selected($todas)>Todas</option>
             </select>
+            <input type="date" name="desde" value="{{ $desde }}" title="Desde" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm">
+            <input type="date" name="hasta" value="{{ $hasta }}" title="Hasta" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm">
             <input name="q" value="{{ $q }}" placeholder="T001-5, destinatario o RUC" class="rounded-xl border-slate-300 text-sm w-56">
         </form>
     </div>
@@ -67,7 +70,7 @@
                                 <span class="js-msg block text-[11px] text-slate-500 mt-0.5 line-clamp-2" title="{{ $g->mensaje }}">{{ $g->mensaje }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-3 py-10 text-center text-slate-400">{{ $todas ? 'No hay guías.' : 'Ninguna guía por revisar 🎉' }}</td></tr>
+                        <tr><td colspan="6" class="px-3 py-10 text-center text-slate-400">{{ $estado === '' ? 'Ninguna guía por revisar 🎉' : 'No hay guías.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

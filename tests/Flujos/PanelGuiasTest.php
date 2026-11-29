@@ -88,7 +88,7 @@ class PanelGuiasTest extends FlujoTestCase
 
         $porRevisar = (new \ReflectionMethod(ComprobanteController::class, 'guiasPorRevisar'))->invoke(null)->pluck('gre_id')->map(fn ($x) => (int) $x)->all();
         $this->assertContains($pendiente, $porRevisar);
-        $this->assertContains($enviada, $porRevisar);
+        $this->assertNotContains($enviada, $porRevisar);
         $this->assertNotContains($aceptada, $porRevisar);
         $this->assertNotContains($anulada, $porRevisar);
     }
