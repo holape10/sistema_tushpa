@@ -24,7 +24,7 @@
 @endphp
 <section class="bg-white rounded-2xl shadow-sm overflow-hidden" x-data="filaDbf(@js($datosFila))" x-show="visible(fila)"
          :class="{ 'opacity-50': fila.excluido, 'ring-2 ring-rose-300': !fila.excluido && (Math.abs(fila.diferencia) >= 0.01 || fila.alerta) }">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2 pb-1.5">
         <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 cursor-pointer" title="Llevar al .dbf">
             <input type="checkbox" :checked="!fila.excluido" @change="fila.excluido = !$event.target.checked; guardar({ excluido: fila.excluido })" class="rounded text-indigo-600">
             Llevar
@@ -66,19 +66,19 @@
         <span x-show="guardando" class="text-[11px] text-slate-400">Guardando…</span>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-4 {{ $compras ? 'lg:grid-cols-[repeat(9,minmax(0,1fr))_minmax(6.5rem,1.2fr)_repeat(3,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(12,minmax(0,1fr))]' }} gap-2 px-4 pb-3 text-xs">
+    <div class="grid grid-cols-2 sm:grid-cols-4 {{ $compras ? 'lg:grid-cols-[repeat(9,minmax(0,1fr))_minmax(4.75rem,0.8fr)_repeat(3,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(12,minmax(0,1fr))]' }} gap-2 px-4 pb-2 text-xs">
         @if ($compras)
-            @foreach (['base_dg' => ['B.I. gravadas', ''], 'igv_dg' => ['IGV 1', 'bg-indigo-50/60'], 'base_dgng' => ['B.I. grav. y no grav.', ''],
-                'igv_dgng' => ['IGV 2', 'bg-indigo-50/60'], 'base_dng' => ['B.I. no gravadas', ''], 'igv_dng' => ['IGV 3', 'bg-indigo-50/60'],
-                'no_gravado' => ['No gravado', ''], 'otros' => ['Otros / ISC', ''], 'total' => ['Total', '']] as $k => [$texto, $fondo])
+            @foreach (['base_dg' => ['BI Gravado DG', ''], 'igv_dg' => ['IGV / IPM DG', 'bg-indigo-50/60'], 'base_dgng' => ['BI Gravado DGNG', ''],
+                'igv_dgng' => ['IGV / IPM DGNG', 'bg-indigo-50/60'], 'base_dng' => ['BI Gravado DNG', ''], 'igv_dng' => ['IGV / IPM DNG', 'bg-indigo-50/60'],
+                'no_gravado' => ['Valor Adq. NG', ''], 'otros' => ['ISC / Otros Trib.', ''], 'total' => ['Total CP', '']] as $k => [$texto, $fondo])
                 <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
                     <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
                            class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
             @endforeach
         @else
             {{-- Ventas: lo que va en tienfact (GRAVADA, IGV, EXONERADA, INAFECTA, EXPORTA, ISC, IBOLSAS, OTROS, TOTAL) --}}
-            @foreach (['gravada' => ['Gravada', ''], 'igv' => ['IGV', 'bg-indigo-50/60'], 'exonerada' => ['Exonerada', ''], 'inafecta' => ['Inafecta', ''],
-                'exporta' => ['Exportación', ''], 'isc' => ['ISC', ''], 'icbper' => ['ICBPER', ''], 'otros' => ['Otros', ''], 'total' => ['Total', '']] as $k => [$texto, $fondo])
+            @foreach (['gravada' => ['BI Gravada', ''], 'igv' => ['IGV / IPM', 'bg-indigo-50/60'], 'exonerada' => ['Mto. Exonerado', ''], 'inafecta' => ['Mto. Inafecto', ''],
+                'exporta' => ['Valor Fact. Exportación', ''], 'isc' => ['ISC', ''], 'icbper' => ['ICBPER', ''], 'otros' => ['Otros Tributos', ''], 'total' => ['Total CP', '']] as $k => [$texto, $fondo])
                 <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
                     <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
                            class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
@@ -87,20 +87,21 @@
         @if ($compras)
             {{-- Forma de pago (almaingr.FPAGO): 01 contado, 02 crédito --}}
             <label class="font-semibold text-slate-500"><span class="lg:hidden">F. pago</span>
-                <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 pl-2 pr-7 text-xs">
-                    @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $nombre }}</option>@endforeach
+                <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 pl-2 pr-6 text-xs">
+                    @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ mb_substr($nombre, 0, 4) }}</option>@endforeach
                 </select></label>
         @endif
         <label class="font-semibold text-slate-500"><span class="lg:hidden">Cta. cargo</span>
-            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacargo" @change="if (fila.ctacargo.trim()) fila.sinCuenta = 0; guardar({ ctacargo: fila.ctacargo })"
+            <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacargo" @change="cambiarCargo()"
                    class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
         @if ($compras)
             {{-- Centro de costo (almaingr.IMP7): obligatorio en cuentas de gasto 62–68 --}}
             <label class="font-semibold text-slate-500"><span class="lg:hidden">C. costo</span>
-                <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :class="!fila.ccosto && requiereCC(fila.ctacargo) ? 'bg-rose-50 border-rose-300' : ''"
-                        class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm">
-                    <option value="">—</option>
-                    @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
+                <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :disabled="!requiereCC(fila.ctacargo)" data-corto
+                        :class="!requiereCC(fila.ctacargo) ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : (fila.ccosto ? '' : 'bg-rose-50 border-rose-300')"
+                        class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 pl-2 pr-6 text-sm">
+                    <option value="" data-corto="—" data-largo="—">—</option>
+                    @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}" data-corto="{{ $codigo }}" data-largo="{{ $codigo }} {{ $nombre }}">{{ $codigo }}</option>@endforeach
                 </select></label>
         @endif
         <label class="font-semibold text-slate-500"><span class="lg:hidden">Cta. abono</span>
@@ -149,7 +150,7 @@
             </div>
         </div>
     @endif
-    <div x-show="Math.abs(fila.diferencia) >= 0.01 || fila.alerta || fila.editado || fila.redondeo || Math.abs(fila.xml_dif || 0) >= 0.01" class="flex flex-wrap items-center gap-3 px-4 pb-3 text-xs">
+    <div x-show="Math.abs(fila.diferencia) >= 0.01 || fila.alerta || fila.editado || fila.redondeo || Math.abs(fila.xml_dif || 0) >= 0.01" class="flex flex-wrap items-center gap-3 px-4 pb-2 -mt-0.5 text-xs">
         @if (($c['xml_total'] ?? null) !== null)
             <span x-show="Math.abs(fila.xml_dif || 0) >= 0.01" class="font-bold text-orange-600"
                   x-text="'≠ XML: el XML dice {{ ($c['xml_moneda'] ?? 'PEN') === 'USD' ? 'US$' : 'S/' }} {{ number_format((float) $c['xml_total'], 2) }} · diferencia ' + soles(fila.xml_dif)"></span>

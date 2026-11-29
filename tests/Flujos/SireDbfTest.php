@@ -133,6 +133,10 @@ class SireDbfTest extends FlujoTestCase
         // De vuelta a efectivo: la cuenta de cancelación vuelve a la de caja (10101), no la del banco
         $guardar('20553510661|01|F001|134277', ['mpago' => '08'])->assertJsonPath('ctacance', '10101');
         $guardar('20553510661|01|F001|134277', ['mpago' => '03'])->assertJsonPath('ctacance', '10411');
+        // El centro de costo solo va con las cuentas de gasto (62, 63, 64, 65, 67, 68)
+        $guardar('20553510661|01|F001|134277', ['ctacargo' => '601111']);
+        $this->assertNull(collect($this->dbf('compras')[1])->firstWhere('SERIEDOC', 'F001')['IMP7'], 'Con la 60 no lleva centro de costo.');
+        $guardar('20553510661|01|F001|134277', ['ctacargo' => '63691']);
         // Apagado, el .dbf sale como antes aunque haya un centro guardado
         config(['services.contabilidad.centro_costo' => false]);
         $this->assertNull($this->dbf('compras')[1][1]['IMP7'], 'IMP7 en blanco, como antes.');

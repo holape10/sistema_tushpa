@@ -27,6 +27,14 @@ class SireDbf
         '09' => 'EFECTIVO EN DEMÁS CASOS', '10' => 'COMERCIO EXTERIOR', '11' => 'DOC. EDPYMES Y COOPERATIVAS', '12' => 'TARJETA DE CRÉDITO NO FINANCIERA',
         '13' => 'TARJETA DE CRÉDITO DEL EXTERIOR', '99' => 'OTROS MEDIOS DE PAGO'];
 
+    /** Títulos de las columnas de compras y ventas con detalle: los nombres de la propuesta del SIRE */
+    public const TITULOS = [
+        'compras' => ['BI Gravado DG', 'IGV / IPM DG', 'BI Gravado DGNG', 'IGV / IPM DGNG', 'BI Gravado DNG', 'IGV / IPM DNG', 'Valor Adq. NG',
+            'ISC / Otros Trib.', 'Total CP', 'F. Pago', 'Cta. Cargo', 'C. Costo', 'Cta. Abono'],
+        'ventas' => ['BI Gravada', 'IGV / IPM', 'Mto. Exonerado', 'Mto. Inafecto', 'Valor Fact. Exportación', 'ISC', 'ICBPER', 'Otros Tributos', 'Total CP',
+            'Cta. Cargo', 'Cta. Abono', 'Cta. Cancelación'],
+    ];
+
     /** Forma de pago (almaingr.FPAGO) */
     public const FORMAS_PAGO = ['01' => 'CONTADO', '02' => 'CRÉDITO'];
 
@@ -604,7 +612,7 @@ class SireDbf
                 'FPAGO' => $c['fpago'] ?? '01', 'MPAGO' => $contado ? (($c['mpago'] ?? null) ?: '08') : null, 'NCHEQUE' => $contado ? (($c['ncheque'] ?? null) ?: null) : null,
                 'FEPAGO' => $contado ? ($c['fepago'] ?? null) : null, 'CTACANCE' => $contado ? ($c['ctacance'] ?? null) : null,
                 // Centro de costo (94, 95, 97…) en IMP7
-                'IMP7' => is_numeric($c['ccosto'] ?? null) ? (float) $c['ccosto'] : null,
+                'IMP7' => CuentasCompras::requiereCentro($c['ctacargo']) && is_numeric($c['ccosto'] ?? null) ? (float) $c['ccosto'] : null,
                 'OGYE' => $m['base_dg'] ?: null, 'IGV_1' => $m['igv_dg'] ?: null, 'OGYEYONG' => $m['base_dgng'] ?: null, 'IGV_2' => $m['igv_dgng'] ?: null,
                 'ONG' => $m['base_dng'] ?: null, 'IGV_3' => $m['igv_dng'] ?: null, 'NG' => $m['no_gravado'] ?: null,
                 'ISC' => $m['isc'] ?: null, 'OTROS' => $m['otros'] ?: null,

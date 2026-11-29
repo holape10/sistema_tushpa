@@ -6,6 +6,14 @@
     const requiereCC = c => SIRE_DBF.conCentro.includes(String(c || '').trim().slice(0, 2));
     const solesDbf = n => 'S/ ' + (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    /** Selects con data-corto (centro de costo): abiertos muestran el nombre; cerrados, solo el código */
+    (function () {
+        const texto = (sel, campo) => [...sel.options].forEach(o => { if (o.dataset[campo]) o.textContent = o.dataset[campo]; });
+        const esCorto = e => e.target instanceof HTMLSelectElement && 'corto' in e.target.dataset;
+        ['mousedown', 'focusin', 'keydown'].forEach(ev => document.addEventListener(ev, e => { if (esCorto(e)) texto(e.target, 'largo'); }, true));
+        ['change', 'focusout'].forEach(ev => document.addEventListener(ev, e => { if (esCorto(e)) texto(e.target, 'corto'); }, true));
+    })();
+
     /**
      * Ayuda de cuentas: al escribir números muestra solo las cuentas que EMPIEZAN con ellos (61 → 61, 611, 6111…); con
      * letras busca por el nombre. Reemplaza la lista del navegador, que buscaba el texto en cualquier parte de la cuenta.
@@ -126,6 +134,16 @@
             fila, detalle: false, cancelacion: false, guardando: false, soles: solesDbf, requiereCC,
             /** 08 y 09 (y sin elegir = 08) son efectivo: no llevan N° de operación */
             efectivo(medio) { return !medio || ['08', '09'].includes(medio); },
+            /** Cta. cargo: si ya no es de gasto (62–68), su centro de costo se quita (el campo queda bloqueado) */
+            cambiarCargo() {
+                if (this.fila.ctacargo.trim()) this.fila.sinCuenta = 0;
+                const cambios = { ctacargo: this.fila.ctacargo };
+                if (!requiereCC(this.fila.ctacargo) && this.fila.ccosto) {
+                    this.fila.ccosto = '';
+                    cambios.ccosto = '';
+                }
+                this.guardar(cambios);
+            },
             faltaOperacion() { return this.fila.fpago === '01' && !this.efectivo(this.fila.mpago) && !String(this.fila.ncheque || '').trim(); },
             /** Centro de costo de una o varias líneas del XML */
             async centroLinea(lineas, centro) {
