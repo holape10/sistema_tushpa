@@ -91,37 +91,88 @@ if [ "${MARCAS_LEIDAS}" -eq 1 ] && ! cmp -s "${nueva_conf}" "${CONF_MARCAS}" 2>/
 fi
 rm -f "${nueva_conf}"
 
-nuevos=0
-for host in "${HOSTS[@]}"; do
-    # Nombre de host válido (se escribe en la configuración de Apache)
-    [[ "${host}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || continue
-    conf="/etc/httpd/conf.d/tushpa-ssl-${host}.conf"
-    if [ ! -f "/etc/letsencrypt/live/${host}/fullchain.pem" ]; then
-        # Si el dominio aún no existe en internet (DNS recién puesto), se espera: pedirlo igual solo suma fallos y Let's
-        # Encrypt bloquea el dominio por un rato. Se vuelve a revisar en 5 minutos.
-        getent hosts "${host}" >/dev/null 2>&1 || continue
-        certbot certonly --webroot -w "${DIR}/public" -d "${host}" --non-interactive --agree-tos -m "${CORREO}" \
-            --deploy-hook "systemctl reload httpd" >/dev/null 2>&1 \
-            || { echo "$(date '+%F %T') sin certificado para ${host} (¿el DNS ya apunta a este VPS?)"; continue; }
-        echo "$(date '+%F %T') certificado nuevo: ${host}"
+# ---- Certificados: los que faltan se piden JUNTOS, en un solo certificado (hasta 90 direcciones) ----
+# Let's Encrypt da 50 certificados nuevos por semana por dominio (wilcat.pe): uno por empresa se acababa el mismo día.
+# Un certificado con muchas direcciones cuenta como uno. Si Let's Encrypt pide esperar, se espera hasta la hora que dice
+# (antes se insistía cada minuto); una dirección que falla sola se aparta 6 horas para que no frene a las demás.
+ESTADO=/var/lib/tushpa-ssl
+mkdir -p "${ESTADO}/lote" "${ESTADO}/falla"
+ESPERA="${ESTADO}/espera"
+
+# Carpeta del certificado de una dirección: el suyo propio (como antes) o el del lote que la incluye
+cert_de() {
+    if [ -f "/etc/letsencrypt/live/$1/fullchain.pem" ]; then
+        echo "/etc/letsencrypt/live/$1"
+    elif [ -f "${ESTADO}/lote/$1" ] && [ -f "/etc/letsencrypt/live/$(cat "${ESTADO}/lote/$1")/fullchain.pem" ]; then
+        echo "/etc/letsencrypt/live/$(cat "${ESTADO}/lote/$1")"
     fi
-    if [ ! -f "${conf}" ]; then
-        cat > "${conf}" <<CONF
+}
+
+sitio_https() {   # $1 = dirección, $2 = carpeta de su certificado
+    local conf="/etc/httpd/conf.d/tushpa-ssl-$1.conf"
+    [ -f "${conf}" ] && return 1
+    cat > "${conf}" <<CONF
 <VirtualHost *:443>
-    ServerName ${host}
+    ServerName $1
     DocumentRoot ${DIR}/public
     Timeout 600
     ProxyTimeout 600
     SSLEngine on
-    SSLCertificateFile /etc/letsencrypt/live/${host}/fullchain.pem
-    SSLCertificateKeyFile /etc/letsencrypt/live/${host}/privkey.pem
+    SSLCertificateFile $2/fullchain.pem
+    SSLCertificateKeyFile $2/privkey.pem
     ErrorLog /var/log/httpd/tushpa_ssl_error.log
     CustomLog /var/log/httpd/tushpa_ssl_access.log combined
 </VirtualHost>
 CONF
-        nuevos=1
+    return 0
+}
+
+nuevos=0
+FALTAN=()
+for host in "${HOSTS[@]}"; do
+    # Nombre de host válido (se escribe en la configuración de Apache)
+    [[ "${host}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || continue
+    carpeta="$(cert_de "${host}")"
+    if [ -n "${carpeta}" ]; then
+        sitio_https "${host}" "${carpeta}" && nuevos=1
+        continue
     fi
+    # Si el dominio aún no existe en internet (DNS recién puesto), se espera: pedirlo igual solo suma fallos
+    getent hosts "${host}" >/dev/null 2>&1 || continue
+    # Falló sola hace poco: se vuelve a probar a las 6 horas
+    [ -f "${ESTADO}/falla/${host}" ] && [ $(( $(date +%s) - $(stat -c %Y "${ESTADO}/falla/${host}") )) -lt 21600 ] && continue
+    printf '%s\n' "${FALTAN[@]}" | grep -qx "${host}" || FALTAN+=("${host}")
 done
+
+if [ "${#FALTAN[@]}" -gt 0 ] && [ "$(date +%s)" -ge "$(cat "${ESPERA}" 2>/dev/null || echo 0)" ]; then
+    LOTE=("${FALTAN[@]:0:90}")
+    nombre="tushpa-lote-$(date +%Y%m%d%H%M%S)"
+    args=()
+    for h in "${LOTE[@]}"; do args+=(-d "${h}"); done
+    if salida="$(certbot certonly --webroot -w "${DIR}/public" --cert-name "${nombre}" "${args[@]}" --non-interactive --agree-tos -m "${CORREO}" \
+            --deploy-hook "systemctl reload httpd" 2>&1)"; then
+        for h in "${LOTE[@]}"; do
+            echo "${nombre}" > "${ESTADO}/lote/${h}"
+            rm -f "${ESTADO}/falla/${h}"
+            sitio_https "${h}" "/etc/letsencrypt/live/${nombre}" && nuevos=1
+        done
+        rm -f "${ESPERA}"
+        echo "$(date '+%F %T') certificado nuevo (${#LOTE[@]} direcciones): ${LOTE[*]}"
+    else
+        hasta="$(echo "${salida}" | grep -oE 'retry after [0-9-]+ [0-9:]+ UTC' | head -1 | sed 's/retry after //')"
+        if [ -n "${hasta}" ]; then
+            # Límite de Let's Encrypt: hasta la hora que dice (más un minuto)
+            echo $(( $(date -d "${hasta}" +%s) + 60 )) > "${ESPERA}"
+            echo "$(date '+%F %T') Let's Encrypt pide esperar hasta ${hasta} (límite de certificados): se reintenta a esa hora"
+        else
+            # Las direcciones que fallaron se apartan; las demás se reintentan en 10 minutos
+            fallaron="$(echo "${salida}" | grep -oE 'Domain: [a-z0-9.-]+' | sed 's/Domain: //' | sort -u)"
+            for h in ${fallaron}; do touch "${ESTADO}/falla/${h}"; done
+            echo $(( $(date +%s) + 600 )) > "${ESPERA}"
+            echo "$(date '+%F %T') no se pudo pedir el certificado${fallaron:+ (fallaron: ${fallaron//$'\n'/ })}: $(echo "${salida}" | grep -iE 'error|detail' | head -1)"
+        fi
+    fi
+fi
 
 if [ "${nuevos}" -eq 1 ]; then
     apachectl configtest >/dev/null 2>&1 && systemctl reload httpd
