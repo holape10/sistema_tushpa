@@ -71,46 +71,46 @@
             @foreach (['base_dg' => ['B.I. gravadas', ''], 'igv_dg' => ['IGV 1', 'bg-indigo-50/60'], 'base_dgng' => ['B.I. grav. y no grav.', ''],
                 'igv_dgng' => ['IGV 2', 'bg-indigo-50/60'], 'base_dng' => ['B.I. no gravadas', ''], 'igv_dng' => ['IGV 3', 'bg-indigo-50/60'],
                 'no_gravado' => ['No gravado', ''], 'otros' => ['Otros / ISC', ''], 'total' => ['Total', '']] as $k => [$texto, $fondo])
-                <label class="font-semibold text-slate-500 whitespace-nowrap">{{ $texto }}
+                <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
                     <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
-                           class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
+                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
             @endforeach
         @else
             {{-- Ventas: lo que va en tienfact (GRAVADA, IGV, EXONERADA, INAFECTA, EXPORTA, ISC, IBOLSAS, OTROS, TOTAL) --}}
             @foreach (['gravada' => ['Gravada', ''], 'igv' => ['IGV', 'bg-indigo-50/60'], 'exonerada' => ['Exonerada', ''], 'inafecta' => ['Inafecta', ''],
                 'exporta' => ['Exportación', ''], 'isc' => ['ISC', ''], 'icbper' => ['ICBPER', ''], 'otros' => ['Otros', ''], 'total' => ['Total', '']] as $k => [$texto, $fondo])
-                <label class="font-semibold text-slate-500 whitespace-nowrap">{{ $texto }}
+                <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">{{ $texto }}</span>
                     <input type="number" step="0.01" x-model.number="fila.montos.{{ $k }}" @change="cambiarMontos()"
-                           class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
+                           class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 px-2 text-right text-sm {{ $fondo }} {{ $k === 'total' ? 'font-bold' : '' }}"></label>
             @endforeach
         @endif
         @if ($compras)
             {{-- Forma de pago (almaingr.FPAGO): 01 contado, 02 crédito --}}
-            <label class="font-semibold text-slate-500">F. pago
-                <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm">
+            <label class="font-semibold text-slate-500"><span class="lg:hidden">F. pago</span>
+                <select x-model="fila.fpago" @change="guardar({ fpago: fila.fpago })" class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 pl-2 pr-7 text-xs">
                     @foreach (\App\Support\Contabilidad\SireDbf::FORMAS_PAGO as $codigo => $nombre)<option value="{{ $codigo }}">{{ $nombre }}</option>@endforeach
                 </select></label>
         @endif
-        <label class="font-semibold text-slate-500">Cta. cargo
+        <label class="font-semibold text-slate-500"><span class="lg:hidden">Cta. cargo</span>
             <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacargo" @change="if (fila.ctacargo.trim()) fila.sinCuenta = 0; guardar({ ctacargo: fila.ctacargo })"
-                   class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
+                   class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
         @if ($compras)
             {{-- Centro de costo (almaingr.IMP7): obligatorio en cuentas de gasto 62–68 --}}
-            <label class="font-semibold text-slate-500">C. costo
+            <label class="font-semibold text-slate-500"><span class="lg:hidden">C. costo</span>
                 <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :class="!fila.ccosto && requiereCC(fila.ctacargo) ? 'bg-rose-50 border-rose-300' : ''"
-                        class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm">
+                        class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm">
                     <option value="">—</option>
                     @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}">{{ $codigo }} {{ $nombre }}</option>@endforeach
                 </select></label>
         @endif
-        <label class="font-semibold text-slate-500">Cta. abono
+        <label class="font-semibold text-slate-500"><span class="lg:hidden">Cta. abono</span>
             <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctaabono" @change="guardar({ ctaabono: fila.ctaabono })"
-                   class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
+                   class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
         @unless ($compras)
             {{-- Con qué se cobró (caja, banco…): tienfact.NUMERO --}}
-            <label class="font-semibold text-slate-500 whitespace-nowrap">Cta. cancelación
+            <label class="font-semibold text-slate-500 whitespace-nowrap"><span class="lg:hidden">Cta. cancelación</span>
                 <input type="text" maxlength="12" list="plan_cuentas" x-model="fila.ctacance" @change="guardar({ ctacance: fila.ctacance })"
-                       class="block mt-0.5 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
+                       class="block mt-0.5 lg:mt-0 w-full h-9 rounded-lg border-slate-300 text-sm font-mono"></label>
         @endunless
     </div>
 

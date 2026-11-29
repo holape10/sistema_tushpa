@@ -36,7 +36,7 @@
         </div>
     </details>
 @endif
-{{-- Ayuda: al escribir una cuenta se filtra el plan contable (por número o por nombre) --}}
+{{-- Plan contable para la ayuda de cuentas (dbf_js: muestra las que empiezan con lo escrito, o por nombre) --}}
 <datalist id="plan_cuentas">
     @foreach (\App\Support\Contabilidad\CuentasCompras::plan((string) auth()->user()->IdEmpresa) as $numero => $nombre)
         <option value="{{ $numero }}">{{ $numero }} · {{ $nombre }}</option>

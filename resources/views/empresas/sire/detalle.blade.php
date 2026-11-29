@@ -11,7 +11,7 @@
 @endphp
 
 @section('content')
-<div class="max-w-7xl mx-auto space-y-4" x-data="Object.assign(sireDbf(@js($totales)), comprasDetalle())">
+<div class="w-full space-y-4" x-data="Object.assign(sireDbf(@js($totales)), comprasDetalle())">
 
     {{-- Pestañas del SIRE --}}
     <div class="flex flex-wrap items-center gap-2">
@@ -138,6 +138,7 @@
         @include('empresas.sire.partials.asistente_sire')
         @include('empresas.sire.partials.dbf_filtros', ['lista' => $dbf])
 
+        @include('empresas.sire.partials.dbf_titulos')
         <div id="lista-dbf" class="space-y-2 scroll-mt-4">
             @forelse ($dbf as $c)
                 @include('empresas.sire.partials.dbf_fila')

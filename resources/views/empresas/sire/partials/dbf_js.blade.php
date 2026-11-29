@@ -6,6 +6,88 @@
     const requiereCC = c => SIRE_DBF.conCentro.includes(String(c || '').trim().slice(0, 2));
     const solesDbf = n => 'S/ ' + (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    /**
+     * Ayuda de cuentas: al escribir números muestra solo las cuentas que EMPIEZAN con ellos (61 → 61, 611, 6111…); con
+     * letras busca por el nombre. Reemplaza la lista del navegador, que buscaba el texto en cualquier parte de la cuenta.
+     */
+    (function () {
+        const iniciar = () => {
+            const lista = document.getElementById('plan_cuentas');
+            if (!lista) return;
+            const plan = [...lista.options].map(o => ({ n: o.value, nombre: o.textContent.split('·').slice(1).join('·').trim() }));
+            document.querySelectorAll('input[list="plan_cuentas"]').forEach(i => { i.removeAttribute('list'); i.dataset.cuentas = '1'; i.autocomplete = 'off'; });
+
+            const caja = document.createElement('div');
+            caja.className = 'fixed z-[60] max-h-72 overflow-y-auto rounded-xl bg-white shadow-xl ring-1 ring-slate-200 text-sm hidden';
+            caja.addEventListener('mousedown', e => e.preventDefault());   // que el campo no pierda el foco al elegir
+            document.body.appendChild(caja);
+            let campo = null, opciones = [], activo = -1;
+
+            const cerrar = () => { caja.classList.add('hidden'); campo = null; activo = -1; };
+            const ubicar = () => {
+                if (!campo) return;
+                const r = campo.getBoundingClientRect();
+                const abajo = window.innerHeight - r.bottom > 300 || r.top < 300;
+                caja.style.left = Math.min(r.left, window.innerWidth - 340) + 'px';
+                caja.style.minWidth = Math.max(r.width, 320) + 'px';
+                caja.style.top = abajo ? (r.bottom + 4) + 'px' : '';
+                caja.style.bottom = abajo ? '' : (window.innerHeight - r.top + 4) + 'px';
+            };
+            const marcar = () => [...caja.children].forEach((b, i) => b.classList.toggle('bg-indigo-50', i === activo));
+            const elegir = p => {
+                const input = campo;
+                cerrar();
+                input.value = p.n;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+            const mostrar = input => {
+                const q = input.value.trim().toUpperCase();
+                opciones = !q ? [] : (/^\d/.test(q) ? plan.filter(p => p.n.startsWith(q)) : plan.filter(p => p.nombre.toUpperCase().includes(q))).slice(0, 80);
+                if (!opciones.length) { cerrar(); return; }
+                campo = input;
+                activo = -1;
+                caja.replaceChildren(...opciones.map(p => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'block w-full text-left px-3 py-1.5 hover:bg-indigo-50';
+                    const n = document.createElement('b');
+                    n.className = 'font-mono text-slate-800';
+                    n.textContent = p.n;
+                    const t = document.createElement('span');
+                    t.className = 'ml-2 text-slate-500';
+                    t.textContent = p.nombre;
+                    b.append(n, t);
+                    b.addEventListener('click', () => elegir(p));
+                    return b;
+                }));
+                caja.classList.remove('hidden');
+                ubicar();
+            };
+
+            document.addEventListener('input', e => { if (e.target.dataset?.cuentas) mostrar(e.target); });
+            document.addEventListener('focusin', e => { if (e.target.dataset?.cuentas && e.target.value.trim()) mostrar(e.target); });
+            document.addEventListener('focusout', e => { if (e.target === campo) setTimeout(() => { if (document.activeElement !== campo) cerrar(); }, 100); });
+            document.addEventListener('keydown', e => {
+                if (!campo || e.target !== campo || caja.classList.contains('hidden')) return;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activo = (activo + (e.key === 'ArrowDown' ? 1 : -1) + opciones.length) % opciones.length;
+                    marcar();
+                    caja.children[activo]?.scrollIntoView({ block: 'nearest' });
+                } else if (e.key === 'Enter' && activo >= 0) {
+                    e.preventDefault();
+                    elegir(opciones[activo]);
+                } else if (e.key === 'Escape') {
+                    cerrar();
+                }
+            });
+            window.addEventListener('scroll', ubicar, true);
+            window.addEventListener('resize', ubicar);
+        };
+        document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
+    })();
+
     /** Igual que SireDbf::revisarIgv: cada IGV va del 10 % al 18 % de su base (si no, está en otra casilla) */
     function igvAlertaDbf(m) {
         const pares = SIRE_DBF.libro === 'ventas' ? [['gravada', 'igv', 'IGV', 'Gravada']]

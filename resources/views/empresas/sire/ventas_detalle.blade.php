@@ -10,7 +10,7 @@
 @endphp
 
 @section('content')
-<div class="max-w-7xl mx-auto space-y-4" x-data="Object.assign(sireDbf(@js($totales)), { subiendo: false })">
+<div class="w-full space-y-4" x-data="Object.assign(sireDbf(@js($totales)), { subiendo: false })">
 
     {{-- Pestañas del SIRE --}}
     <div class="flex flex-wrap items-center gap-2">
@@ -91,6 +91,7 @@
             <span class="text-xs text-slate-400 ml-auto">Los cambios se guardan solos · desmarca «Llevar» lo que no va al .dbf.</span>
         </div>
 
+        @include('empresas.sire.partials.dbf_titulos')
         <div class="space-y-2">
             @forelse ($dbf as $c)
                 @include('empresas.sire.partials.dbf_fila')
