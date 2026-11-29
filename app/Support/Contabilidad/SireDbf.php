@@ -182,7 +182,8 @@ class SireDbf
             $u = $ultimas[$c['ruc']] ?? null;
             $c['lineas'] = $lineas[$clave] ?? [];
             $c['xml_id'] = isset($c['lineas'][0]) ? (int) $c['lineas'][0]->compra_xml_id : null;
-            if ($libro === 'ventas' && ($v = $ventasXml["{$c['tipo']}|{$c['serie']}|{$c['numero']}"] ?? null)) {
+            $v = $libro === 'ventas' ? ($ventasXml["{$c['tipo']}|{$c['serie']}|{$c['numero']}"] ?? null) : null;
+            if ($v) {
                 [$c['lineas'], $c['xml_id']] = [$v['lineas'], $v['xml_id']];
             }
             $c['manual'] ??= null;
@@ -214,7 +215,8 @@ class SireDbf
             // En efectivo (el 08 por defecto o el 09) se paga el mismo día: sin otra fecha, la de emisión
             $c['fepago'] = $a->fepago ?? (in_array($c['mpago'] ?? '08', ['08', '09'], true) ? $c['fecha'] : null);
             $c['cuentaPropia'] = (bool) ($a?->ctacargo || $a?->ctaabono);
-            $x = $cabecerasXml[$clave] ?? null;
+            // Total y moneda de su XML: el de la compra o el de la venta que subió el contador
+            $x = $cabecerasXml[$clave] ?? (isset($v['total']) ? (object) ['total' => $v['total'], 'moneda' => $v['moneda']] : null);
             $c['xml_total'] = $x ? (float) $x->total : null;
             $c['xml_moneda'] = $x ? $x->moneda : null;
             // En dólares pero con los montos en soles: se pasan a dólares, como su XML (el .dbf lleva US$ y su TC)
@@ -589,7 +591,7 @@ class SireDbf
                 'COD_DOC' => $c['tipo'], 'SERIEDOC' => $c['serie'], 'NUM_DOC' => $numero, 'RUC' => $c['ruc'], 'COD_OPERA' => '01',
                 'DES_DOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'], 'FECHA_DOC' => $c['fecha'], 'FECHA_SAL' => $c['fecha'],
                 'ALMA' => '01', 'FPAGO' => '01', 'FECVENCI' => $c['vence'] ?: $c['fecha'], 'NOTA' => $c['nombre'], 'NOMBRE' => $c['nombre'],
-                'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'], 'ANULADA' => $c['anulado'] ? 1 : 0,
+                'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/', 'ANULADA' => $c['anulado'] ? 1 : 0,
                 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'], 'NUMERO' => $c['ctacance'] ?? null, 'TBRUTO' => 0, 'TNETO' => 0,
                 'EXPORTA' => $m['exporta'], 'GRAVADA' => $m['gravada'], 'IGV' => $m['igv'],
                 'EXONERADA' => $m['exonerada'], 'INAFECTA' => $m['inafecta'], 'ISC' => $m['isc'],

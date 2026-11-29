@@ -13,6 +13,13 @@ class BitacoraTest extends TestCase
         $this->assertSame([], Bitacora::diferencias(['precio' => '3.00', 'nota' => null, 'activo' => true], ['precio' => 3, 'nota' => '', 'activo' => 1]));
     }
 
+    public function test_un_codigo_que_parece_numero_gigante_no_es_cambio_si_es_el_mismo(): void
+    {
+        // "36E86739" PHP lo lee como 36 × 10^86739: antes salía "Código: 36E86739 → 36E86739"
+        $this->assertSame([], Bitacora::diferencias(['procod' => '36E86739'], ['procod' => '36E86739']));
+        $this->assertArrayHasKey('procod', Bitacora::diferencias(['procod' => '36E86739'], ['procod' => '36E86740']));
+    }
+
     public function test_las_claves_se_anotan_sin_su_valor(): void
     {
         $cambios = Bitacora::diferencias(['password' => 'hash-viejo', 'claveSunat' => 'a', 'client_secret' => 'x'], ['password' => 'hash-nuevo', 'claveSunat' => 'b', 'client_secret' => 'y']);

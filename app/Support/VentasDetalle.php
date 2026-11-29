@@ -67,7 +67,8 @@ class VentasDetalle
         $lineas = DB::table('ventas_xml_lineas')->whereIn('venta_xml_id', $xmls->pluck('id')->all() ?: [0])->orderBy('orden')->get()->groupBy('venta_xml_id');
         $res = [];
         foreach ($xmls as $x) {
-            $res["{$x->tipo}|{$x->serie}|{$x->numero}"] = ['xml_id' => (int) $x->id, 'lineas' => ($lineas[$x->id] ?? collect())->values()->all()];
+            $res["{$x->tipo}|{$x->serie}|{$x->numero}"] = ['xml_id' => (int) $x->id, 'lineas' => ($lineas[$x->id] ?? collect())->values()->all(),
+                'total' => (float) $x->total, 'moneda' => (string) $x->moneda];
         }
 
         return $res;

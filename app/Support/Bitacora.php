@@ -316,11 +316,15 @@ class Bitacora
         if (($a === null || $a === '') && ($b === null || $b === '')) {
             return true;
         }
-        if (is_numeric($a) && is_numeric($b)) {
+        if (trim((string) $a) === trim((string) $b)) {
+            return true;
+        }
+        // Como número solo los que de verdad lo son: un código como "36E86739" PHP lo lee como 36 × 10^86739 (infinito)
+        if (is_numeric($a) && is_numeric($b) && is_finite((float) $a) && is_finite((float) $b)) {
             return abs((float) $a - (float) $b) < 0.000001;
         }
 
-        return trim((string) $a) === trim((string) $b);
+        return false;
     }
 
     private static function valor(mixed $v): mixed

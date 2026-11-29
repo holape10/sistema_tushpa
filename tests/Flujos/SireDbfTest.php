@@ -219,10 +219,26 @@ class SireDbfTest extends FlujoTestCase
         // TIPO_2: tipo de documento del cliente (6 = RUC, 1 = DNI)
         $this->assertSame(['6', '6', '1'], array_column($filas, 'TIPO_2'));
         $f = $filas[0];
-        $this->assertSame([substr($ruc.'01F0', 0, 15), 5.0, '1', '01', 'F001', '000000008066', '20607721956', 'FACTURA', 'SANTA MARIA CAPITAL S.A.C.', 'SANTA MARI', 50.0, 50.0, 'PEN', '1212', '70001'],
+        $this->assertSame([substr($ruc.'01F0', 0, 15), 5.0, '1', '01', 'F001', '000000008066', '20607721956', 'FACTURA', 'SANTA MARIA CAPITAL S.A.C.', 'SANTA MARI', 50.0, 50.0, 'S/', '1212', '70001'],
             [$f['CODMOV'], $f['NUM_MES'], $f['ID'], $f['COD_DOC'], $f['SERIEDOC'], $f['NUM_DOC'], $f['RUC'], $f['DES_DOC'], $f['NOTA'], $f['NOMBRE'], $f['EXONERADA'], $f['TOTAL'], $f['MONEDA'], $f['CTACARGO'], $f['CTAABONO']]);
         $this->assertSame('1011', $f['NUMERO'], 'En ventas la cuenta de cancelación va en el campo NUMERO.');
         $this->assertSame([100.0, 18.0, 118.0], [$filas[1]['GRAVADA'], $filas[1]['IGV'], $filas[1]['TOTAL']]);
+    }
+
+    public function test_una_venta_en_dolares_va_en_dolares_con_su_tc_aunque_sunat_la_traiga_en_soles(): void
+    {
+        Storage::fake();
+        $ruc = $this->usuario->IdEmpresa;
+        // SUNAT la trae ya en soles (S/ 792.82 = US$ 230.07 × 3.446) y su XML dice US$ 230.07
+        $this->propuesta(Sire::VENTAS, self::RVIE, [
+            "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|01|F001|9001||6|20100070970|CLIENTE LIMA SAC|0.00|671.90|0.00|120.92|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|792.82|USD|3.446|||||||1",
+        ]);
+        DB::table('ventas_xml')->insert(['IdEmpresa' => $ruc, 'doc_cliente' => '20100070970', 'tipo' => '01', 'serie' => 'F001', 'numero' => '9001',
+            'fecha' => '2026-05-30', 'moneda' => 'USD', 'igv' => 35.09, 'total' => 230.07, 'created_at' => now(), 'updated_at' => now()]);
+
+        [, $filas] = $this->dbf('ventas');
+        $f = $filas[0];
+        $this->assertEquals([194.98, 35.09, 230.07, 3.446, 'US$'], [(float) $f['GRAVADA'], (float) $f['IGV'], (float) $f['TOTAL'], (float) $f['TC'], trim($f['MONEDA'])]);
     }
 
     public function test_ventas_con_detalle_editables_y_tienfact_como_lo_guarda_el_sistema_contable(): void
