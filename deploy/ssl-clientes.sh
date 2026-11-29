@@ -97,6 +97,9 @@ for host in "${HOSTS[@]}"; do
     [[ "${host}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || continue
     conf="/etc/httpd/conf.d/tushpa-ssl-${host}.conf"
     if [ ! -f "/etc/letsencrypt/live/${host}/fullchain.pem" ]; then
+        # Si el dominio aún no existe en internet (DNS recién puesto), se espera: pedirlo igual solo suma fallos y Let's
+        # Encrypt bloquea el dominio por un rato. Se vuelve a revisar en 5 minutos.
+        getent hosts "${host}" >/dev/null 2>&1 || continue
         certbot certonly --webroot -w "${DIR}/public" -d "${host}" --non-interactive --agree-tos -m "${CORREO}" \
             --deploy-hook "systemctl reload httpd" >/dev/null 2>&1 \
             || { echo "$(date '+%F %T') sin certificado para ${host} (¿el DNS ya apunta a este VPS?)"; continue; }

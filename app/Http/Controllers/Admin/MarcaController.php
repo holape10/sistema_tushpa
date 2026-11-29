@@ -76,10 +76,10 @@ class MarcaController extends Controller
             'dominio.regex' => 'Escribe solo el dominio, sin https:// ni www (ej. wilcatsystems.pe).',
             'prefijo_bd.regex' => 'El prefijo va así: bd_ + letras o números + _ (ej. bd_ws_).',
         ], ['prefijo_bd' => 'prefijo de las bases', 'representante_dni' => 'DNI del representante', 'color_secundario' => 'color secundario']);
-        // Con empresas creadas, su dominio y sus bases ya no se pueden mover
-        if ($marca && $marca->clientes_count && ($d['dominio'] !== $marca->dominio || $d['prefijo_bd'] !== $marca->prefijo_bd)) {
-            return back()->withInput()->with('error', 'Esta marca ya tiene empresas: su dominio y el prefijo de sus bases no se pueden cambiar.');
+        if ($error = self::bloqueo($marca, $d)) {
+            return back()->withInput()->with('error', $error);
         }
+        $nuevoDominio = $marca && $d['dominio'] !== $marca->dominio ? $d['dominio'] : null;
         $logo = $request->file('logo');
         $icono = $request->file('icono');
         unset($d['logo'], $d['icono']);
@@ -97,7 +97,21 @@ class MarcaController extends Controller
         }
         Tenancy::olvidarMarcas();
 
-        return redirect()->route('admin.marcas.index')->with('ok', "Marca {$marca->nombre} guardada.");
+        return redirect()->route('admin.marcas.index')->with('ok', "Marca {$marca->nombre} guardada."
+            .($nuevoDominio ? " Sus empresas ahora entran por {subdominio}.{$nuevoDominio} (el https se activa solo en unos minutos)." : ''));
+    }
+
+    /**
+     * Con empresas creadas, el prefijo de sus bases ya no se mueve (las bases existen con ese nombre). El dominio sí: la
+     * dirección de cada empresa se arma con el de su marca ({subdominio}.{dominio}), así que pasan todas juntas.
+     */
+    public static function bloqueo(?Marca $marca, array $d): ?string
+    {
+        if ($marca && $marca->clientes_count && $d['prefijo_bd'] !== $marca->prefijo_bd) {
+            return 'Esta marca ya tiene empresas: el prefijo de sus bases no se puede cambiar.';
+        }
+
+        return null;
     }
 
     /** Dónde está el ícono cuadrado de la marca (no va en la base: si el archivo existe, se usa) */

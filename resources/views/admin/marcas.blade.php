@@ -42,7 +42,8 @@
                     <label class="text-xs font-semibold text-slate-500">Razón social (contratos)
                         <input name="razon_social" value="{{ $m->razon_social }}" maxlength="200" placeholder="WILCAT SYSTEMS E.I.R.L." class="{{ $in }} uppercase"></label>
                     <label class="text-xs font-semibold text-slate-500">Dominio
-                        <input name="dominio" value="{{ $m->dominio }}" required maxlength="100" placeholder="wilcatsystems.pe" @readonly($fija) class="{{ $in }} font-mono {{ $fija ? 'bg-slate-50' : '' }}"></label>
+                        <input name="dominio" value="{{ $m->dominio }}" required maxlength="100" placeholder="wilcatsystems.pe" class="{{ $in }} font-mono"
+                               @if ($fija) onchange="if (this.value.trim().toLowerCase() !== @js($m->dominio) && !confirm('Las {{ $m->clientes_count }} empresas de esta marca pasarán a entrar por {subdominio}.' + this.value.trim().toLowerCase() + '. ¿Continuar?')) this.value = @js($m->dominio)" @endif></label>
                     <label class="text-xs font-semibold text-slate-500">Prefijo de las bases
                         <input name="prefijo_bd" value="{{ $m->prefijo_bd }}" required maxlength="20" placeholder="bd_ws_" @readonly($fija) class="{{ $in }} font-mono {{ $fija ? 'bg-slate-50' : '' }}"></label>
                     <label class="text-xs font-semibold text-slate-500">RUC
@@ -72,7 +73,7 @@
                         </span>
                         <span class="block font-normal text-[11px] text-slate-400">Vacío = se arma solo con el logo.</span></label>
                 </div>
-                @if ($fija)<p class="text-[11px] text-slate-400">Ya tiene empresas: el dominio y el prefijo quedan fijos.</p>@endif
+                @if ($fija)<p class="text-[11px] text-slate-400">Ya tiene empresas: el prefijo de las bases queda fijo.</p>@endif
                 <div class="flex items-center justify-between gap-3">
                     <label class="inline-flex items-center gap-2 text-sm"><input type="hidden" name="activa" value="0"><input type="checkbox" name="activa" value="1" @checked($m->activa ?? true) class="rounded"> Activa</label>
                     <button class="h-10 px-5 rounded-xl {{ $nueva ? 'bg-slate-800' : 'bg-indigo-600 hover:bg-indigo-700' }} text-white text-sm font-bold">{{ $nueva ? 'Crear marca' : 'Guardar' }}</button>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\LoginController;
 use App\Http\Controllers\Admin\MarcaController;
 use App\Http\Middleware\IdentificarEmpresa;
 use App\Http\Middleware\SoloEnPanel;
+use App\Models\Central\Cliente;
 use App\Models\Central\Marca;
 use App\Models\Central\Superadmin;
 use App\Support\Tenancy\Contratos;
@@ -145,5 +146,22 @@ class PanelMarcaTest extends TestCase
         $this->assertSame(['WILCAT SYSTEMS E.I.R.L.', '20567128441', 'HUANAQUIRI CURICO WILDER RAMIRO', 'WILCAT SYSTEMS', 'www.wilcatsystems.pe'],
             [$p['razon_social'], $p['ruc'], $p['representante'], $p['marca'], $p['web']]);
         $this->assertSame(config('contrato.proveedor'), Contratos::proveedor(null), 'Las de TUSHPA, como siempre.');
+    }
+
+    public function test_con_empresas_el_dominio_se_cambia_y_todas_pasan_al_nuevo_pero_el_prefijo_no(): void
+    {
+        $conEmpresas = (clone $this->wilcat)->forceFill(['clientes_count' => 12]);
+        $this->assertNull(MarcaController::bloqueo($conEmpresas, ['dominio' => 'wilcat.pe', 'prefijo_bd' => 'bd_ws_']));
+        $this->assertNotNull(MarcaController::bloqueo($conEmpresas, ['dominio' => 'wilcat.pe', 'prefijo_bd' => 'bd_wc_']), 'Las bases ya existen con su prefijo.');
+
+        $this->wilcat->update(['dominio' => 'wilcat.pe']);
+        Tenancy::olvidarMarcas();
+
+        $this->assertSame(['panel', $this->wilcat->id], $this->entrar('https://admin.wilcat.pe/panel'));
+        $this->assertNotSame('panel', $this->entrar('https://admin.wilcatsystems.pe/panel')[0], 'El dominio viejo ya no es de la marca.');
+        $empresa = new Cliente(['ruc' => '20600665350', 'subdominio' => 'atenas']);
+        $empresa->setRelation('marca', $this->wilcat);
+        $empresa->marca_id = $this->wilcat->id;
+        $this->assertSame('atenas.wilcat.pe', $empresa->host(), 'Cada empresa pasa sola a su subdominio del dominio nuevo.');
     }
 }
