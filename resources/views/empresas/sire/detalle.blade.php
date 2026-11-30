@@ -139,7 +139,7 @@
         @include('empresas.sire.partials.dbf_filtros', ['lista' => $dbf])
 
         @include('empresas.sire.partials.dbf_titulos')
-        <div id="lista-dbf" class="space-y-1.5 scroll-mt-4">
+        <div id="lista-dbf" class="space-y-1 scroll-mt-4">
             @forelse ($dbf as $c)
                 @include('empresas.sire.partials.dbf_fila')
             @empty

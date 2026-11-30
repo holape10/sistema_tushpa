@@ -92,7 +92,7 @@
         </div>
 
         @include('empresas.sire.partials.dbf_titulos')
-        <div class="space-y-1.5">
+        <div class="space-y-1">
             @forelse ($dbf as $c)
                 @include('empresas.sire.partials.dbf_fila')
             @empty

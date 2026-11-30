@@ -36,7 +36,7 @@ class SireDbf
             'ADQ.GRAV. DEST. A OPER. NO GRAVADAS'],
         'compras' => ['VALOR ADQ. NO GRAVADAS', 'ISC / OTROS TRIBUTOS', 'IMPORTE TOTAL', 'F. PAGO', 'CTA. CARGO', 'C. COSTO', 'CTA. ABONO'],
         'ventas' => ['BI Gravada', 'IGV / IPM', 'Mto. Exonerado', 'Mto. Inafecto', 'Valor Fact. Exportación', 'ISC', 'ICBPER', 'Otros Tributos', 'Total CP',
-            'Cta. Cargo', 'Cta. Abono', 'Cta. Cancelación'],
+            'F. Pago', 'Cta. Cargo', 'Cta. Abono'],
     ];
 
     /** Forma de pago (almaingr.FPAGO) */
@@ -45,7 +45,7 @@ class SireDbf
     /** Medios en efectivo: no llevan número de operación */
     public const EFECTIVO = ['08', '09'];
 
-    /** Cuenta de cancelación de las compras al contado en efectivo, si no se puso otra (caja) */
+    /** Cuenta de cancelación de las compras y ventas al contado en efectivo, si no se puso otra (caja) */
     public const CTA_EFECTIVO = '10101';
 
     /** Montos de una compra (por destino del crédito fiscal, como el RCE) */
@@ -241,8 +241,8 @@ class SireDbf
             $c['ncheque'] = $a->ncheque ?? null;
             // Al contado en efectivo (el 08 por defecto o el 09) se paga el mismo día: sin otra fecha, la de emisión
             $c['fepago'] = $a->fepago ?? ($c['fpago'] === '01' && in_array($c['mpago'] ?? '08', self::EFECTIVO, true) ? $c['fecha'] : null);
-            // Compra al contado en efectivo sin cuenta de cancelación: la del efectivo (la que se le puso al 08, o la 10101)
-            if ($libro === 'compras' && $c['fpago'] === '01' && in_array($c['mpago'] ?? '08', self::EFECTIVO, true) && ! $c['ctacance']) {
+            // Al contado en efectivo sin cuenta de cancelación: la del efectivo (la que se le puso al 08, o la 10101)
+            if ($c['fpago'] === '01' && in_array($c['mpago'] ?? '08', self::EFECTIVO, true) && ! $c['ctacance']) {
                 $c['ctacance'] = $cuentaEfectivo ??= (self::mediosPago($ruc)['08']['cuenta'] ?? null) ?: self::CTA_EFECTIVO;
             }
             $c['cuentaPropia'] = (bool) ($a?->ctacargo || $a?->ctaabono);
@@ -259,7 +259,7 @@ class SireDbf
             $c['redondeo'] = $c['editado'] || $c['de_soles'] !== null ? 0.0 : self::redondear($libro, $c['montos']);
             $c['diferencia'] = self::diferencia($libro, $c['montos']);
             $c['xml_dif'] = self::diferenciaXml($c);
-            $c['alerta'] = self::revisarIgv($c['montos'], $libro) ?? self::revisarMoneda($c) ?? ($libro === 'compras' ? self::revisarCancelacion($c) : null);
+            $c['alerta'] = self::revisarIgv($c['montos'], $libro) ?? self::revisarMoneda($c) ?? self::revisarCancelacion($c);
             // Cuentas de gasto 62–68: sin centro de costo no se descarga
             if (! $c['alerta'] && $libro === 'compras' && CuentasCompras::requiereCentro($c['ctacargo']) && ! ($c['ccosto'] ?? null)) {
                 $c['alerta'] = "La Cta. cargo {$c['ctacargo']} es de gasto: elige su centro de costo.";
@@ -609,8 +609,8 @@ class SireDbf
                 'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
                 'CODDOC' => $c['tipo'], 'DESDOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'],
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
-                // Lo que se canceló: al contado el total; al crédito todavía nada
-                'IMPOPAGO' => ($c['fpago'] ?? '01') === '01' ? $m['total'] : null, 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/',
+                // Lo que se canceló: al contado el total; al crédito todavía nada (0)
+                'IMPOPAGO' => $contado ? $m['total'] : 0, 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/',
                 'MES' => (int) $mes, 'ANO' => $anio, 'NOMAREA' => $c['nombre'], 'PROVE' => $c['nombre'], 'FCON' => $mes.$anio,
                 'REGCOMPRA' => 1, 'NUM1' => $correlativo, 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'],
                 // Cancelación: al crédito no se paga todavía (sin medio, operación, fecha ni cuenta de cancelación)
@@ -642,13 +642,16 @@ class SireDbf
             }
             $m = $c['montos'];
             $numero = str_pad($c['numero'], 12, '0', STR_PAD_LEFT);
+            $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
                 'CODMOV' => substr($ruc.$c['tipo'].$c['serie'].$numero, 0, 15), 'NUM_MES' => $mes, 'ID' => '1', 'TIPO_2' => self::tipoDocumento($c),
                 'COD_DOC' => $c['tipo'], 'SERIEDOC' => $c['serie'], 'NUM_DOC' => $numero, 'RUC' => $c['ruc'], 'COD_OPERA' => '01',
                 'DES_DOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'], 'FECHA_DOC' => $c['fecha'], 'FECHA_SAL' => $c['fecha'],
-                'ALMA' => '01', 'FPAGO' => '01', 'FECVENCI' => $c['vence'] ?: $c['fecha'], 'NOTA' => $c['nombre'], 'NOMBRE' => $c['nombre'],
+                'ALMA' => '01', 'FPAGO' => $c['fpago'] ?? '01', 'FECVENCI' => $c['vence'] ?: $c['fecha'], 'NOTA' => $c['nombre'], 'NOMBRE' => $c['nombre'],
                 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/', 'ANULADA' => $c['anulado'] ? 1 : 0,
-                'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'], 'NUMERO' => $c['ctacance'] ?? null, 'TBRUTO' => 0, 'TNETO' => 0,
+                'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'],
+                // Cancelación: al contado lo cobrado es el total y su cuenta va en NUMERO; al crédito nada todavía
+                'IMPOPAGO' => $contado ? $m['total'] : 0, 'NUMERO' => $contado ? ($c['ctacance'] ?? null) : null, 'TBRUTO' => 0, 'TNETO' => 0,
                 'EXPORTA' => $m['exporta'], 'GRAVADA' => $m['gravada'], 'IGV' => $m['igv'],
                 'EXONERADA' => $m['exonerada'], 'INAFECTA' => $m['inafecta'], 'ISC' => $m['isc'],
                 'IBOLSAS' => $m['icbper'], 'OTROS' => $m['otros'] ?: null,

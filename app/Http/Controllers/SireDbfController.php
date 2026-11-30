@@ -85,7 +85,7 @@ class SireDbfController extends Controller
         // El medio de pago trae su cuenta: la cuenta de cancelación se pone sola (si el medio la tiene)
         if (! empty($d['mpago']) && ! array_key_exists('ctacance', $d) && ($cuentaMedio = SireDbf::mediosPago($ruc)[$d['mpago']]['cuenta'] ?? null)) {
             $cambios['ctacance'] = $cuentaMedio;
-        } elseif (array_key_exists('mpago', $d) && $d['libro'] === 'compras' && ! array_key_exists('ctacance', $d) && in_array($d['mpago'] ?: '08', SireDbf::EFECTIVO, true)) {
+        } elseif (array_key_exists('mpago', $d) && ! array_key_exists('ctacance', $d) && in_array($d['mpago'] ?: '08', SireDbf::EFECTIVO, true)) {
             // De vuelta a efectivo (sin cuenta propia para el 08): la de caja, no la del banco que tenía
             $cambios['ctacance'] = null;
         }

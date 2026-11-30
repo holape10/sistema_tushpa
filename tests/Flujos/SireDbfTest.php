@@ -130,7 +130,7 @@ class SireDbfTest extends FlujoTestCase
         $guardar('20553510661|01|F001|134277', ['fpago' => '02'])->assertJsonPath('alerta', null);
         $credito = collect($this->dbf('compras')[1])->firstWhere('SERIEDOC', 'F001');
         $this->assertSame(['02', '', '', null, ''], [$credito['FPAGO'], $credito['MPAGO'], $credito['NCHEQUE'], $credito['FEPAGO'], $credito['CTACANCE']]);
-        $this->assertSame([null, 177.0], [$credito['IMPOPAGO'], $credito['TOTAL']], 'Al crédito no se canceló nada (IMPOPAGO vacío).');
+        $this->assertSame([0.0, 177.0], [$credito['IMPOPAGO'], $credito['TOTAL']], 'Al crédito no se canceló nada (IMPOPAGO en 0).');
         $guardar('20553510661|01|F001|134277', ['fpago' => '01']);
         // De vuelta a efectivo: la cuenta de cancelación vuelve a la de caja (10101), no la del banco
         $guardar('20553510661|01|F001|134277', ['mpago' => '08'])->assertJsonPath('ctacance', '10101');
@@ -247,6 +247,13 @@ class SireDbfTest extends FlujoTestCase
             [$f['CODMOV'], $f['NUM_MES'], $f['ID'], $f['COD_DOC'], $f['SERIEDOC'], $f['NUM_DOC'], $f['RUC'], $f['DES_DOC'], $f['NOTA'], $f['NOMBRE'], $f['EXONERADA'], $f['TOTAL'], $f['MONEDA'], $f['CTACARGO'], $f['CTAABONO']]);
         $this->assertSame('1011', $f['NUMERO'], 'En ventas la cuenta de cancelación va en el campo NUMERO.');
         $this->assertSame([100.0, 18.0, 118.0], [$filas[1]['GRAVADA'], $filas[1]['IGV'], $filas[1]['TOTAL']]);
+        $this->assertSame(['01', 50.0], [$f['FPAGO'], $f['IMPOPAGO']], 'Al contado lo cobrado (IMPOPAGO) es el total.');
+
+        // Al crédito: todavía no se cobró (IMPOPAGO en 0 y sin cuenta de cancelación)
+        $this->from(route('sire.dbf', ['libro' => 'ventas', 'periodo' => '202605']))
+            ->post(route('sire.dbf.aplicar'), ['libro' => 'ventas', 'periodo' => '202605', 'fpago' => '02'])->assertSessionHas('success');
+        [, $filas] = $this->dbf('ventas');
+        $this->assertSame(['02', 0.0, ''], [$filas[0]['FPAGO'], $filas[0]['IMPOPAGO'], $filas[0]['NUMERO']]);
     }
 
     public function test_una_venta_en_dolares_va_en_dolares_con_su_tc_aunque_sunat_la_traiga_en_soles(): void
