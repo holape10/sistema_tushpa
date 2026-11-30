@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Tenancy
 {
-    /** @var array<int, array{id: int, dominio: string, prefijo_bd: string, activa: bool}>|null marcas (se leen una vez por petición) */
+    /** @var array<int, array{id: int, dominio: string, anterior: string, prefijo_bd: string, activa: bool}>|null marcas (se leen una vez por petición) */
     private static ?array $marcas = null;
 
     public static function activa(): bool
@@ -94,14 +94,17 @@ class Tenancy
      * Las marcas (dominio, prefijo y si está activa). Si la tabla aún no existe (mientras se actualiza el sistema),
      * ninguna: así un dominio que no es de TUSHPA nunca rompe la entrada de las empresas de siempre.
      *
-     * @return array<int, array{id: int, dominio: string, prefijo_bd: string, activa: bool}>
+     * El dominio anterior (si la marca cambió de dominio) sigue abriendo sus empresas.
+     *
+     * @return array<int, array{id: int, dominio: string, anterior: string, prefijo_bd: string, activa: bool}>
      */
     public static function marcas(): array
     {
         if (self::$marcas === null) {
             try {
-                self::$marcas = Marca::query()->get(['id', 'dominio', 'prefijo_bd', 'activa'])
-                    ->map(fn ($m) => ['id' => (int) $m->id, 'dominio' => mb_strtolower($m->dominio), 'prefijo_bd' => (string) $m->prefijo_bd, 'activa' => (bool) $m->activa])->all();
+                self::$marcas = Marca::query()->get()
+                    ->map(fn ($m) => ['id' => (int) $m->id, 'dominio' => mb_strtolower($m->dominio), 'anterior' => mb_strtolower((string) ($m->dominio_anterior ?? '')),
+                        'prefijo_bd' => (string) $m->prefijo_bd, 'activa' => (bool) $m->activa])->all();
             } catch (QueryException) {
                 self::$marcas = [];
             }
@@ -117,19 +120,26 @@ class Tenancy
     }
 
     /**
-     * ¿Este host es de una marca? wilcatsystems.pe → subdominio '' ; 2060….wilcatsystems.pe → subdominio '2060…'.
+     * ¿Este host es de una marca? wilcat.pe → subdominio '' ; 2060….wilcat.pe → subdominio '2060…'.
+     * También por su dominio anterior (2060….wilcatsystems.pe), para lo que quedó guardado con esa dirección.
      *
-     * @return array{marca: array{id: int, dominio: string, prefijo_bd: string, activa: bool}, subdominio: string}|null
+     * @return array{marca: array{id: int, dominio: string, anterior: string, prefijo_bd: string, activa: bool}, subdominio: string}|null
      */
     public static function marcaDeHost(string $host): ?array
     {
         $host = mb_strtolower($host);
-        foreach (self::marcas() as $m) {
-            if ($host === $m['dominio']) {
-                return ['marca' => $m, 'subdominio' => ''];
-            }
-            if (str_ends_with($host, '.'.$m['dominio'])) {
-                return ['marca' => $m, 'subdominio' => substr($host, 0, -strlen('.'.$m['dominio']))];
+        foreach (['dominio', 'anterior'] as $campo) {
+            foreach (self::marcas() as $m) {
+                $dominio = $m[$campo] ?? '';
+                if ($dominio === '') {
+                    continue;
+                }
+                if ($host === $dominio) {
+                    return ['marca' => $m, 'subdominio' => ''];
+                }
+                if (str_ends_with($host, '.'.$dominio)) {
+                    return ['marca' => $m, 'subdominio' => substr($host, 0, -strlen('.'.$dominio))];
+                }
             }
         }
 

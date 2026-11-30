@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -87,6 +88,10 @@ class MarcaController extends Controller
         $d['razon_social'] = isset($d['razon_social']) ? mb_strtoupper(trim($d['razon_social'])) : null;
         $d['representante'] = isset($d['representante']) ? mb_strtoupper(trim($d['representante'])) : null;
 
+        // Cambió de dominio: el anterior sigue abriendo sus empresas (lo que quedó guardado en cada PC con esa dirección)
+        if ($nuevoDominio && Schema::connection('central')->hasColumn('marcas', 'dominio_anterior')) {
+            $d['dominio_anterior'] = $marca->dominio;
+        }
         $marca ? $marca->update($d) : $marca = Marca::create($d);
         if ($logo) {
             $marca->update(['logo' => self::guardarLogo($marca, $logo)]);

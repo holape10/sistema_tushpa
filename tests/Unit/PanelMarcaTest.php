@@ -164,4 +164,21 @@ class PanelMarcaTest extends TestCase
         $empresa->marca_id = $this->wilcat->id;
         $this->assertSame('atenas.wilcat.pe', $empresa->host(), 'Cada empresa pasa sola a su subdominio del dominio nuevo.');
     }
+
+    public function test_con_su_dominio_anterior_las_empresas_siguen_abriendo_para_subir_lo_guardado(): void
+    {
+        (include database_path('migrations/central/2027_04_09_000001_marcas_dominio_anterior.php'))->up();
+        $this->wilcat->update(['dominio' => 'wilcat.pe', 'dominio_anterior' => 'wilcatsystems.pe']);
+        Tenancy::olvidarMarcas();
+
+        foreach (['charapa.wilcat.pe', 'charapa.wilcatsystems.pe'] as $host) {
+            $deMarca = Tenancy::marcaDeHost($host);
+            $this->assertSame([$this->wilcat->id, 'charapa'], [$deMarca['marca']['id'], $deMarca['subdominio']], $host);
+        }
+        $this->assertNull(Tenancy::marcaDeHost('charapa.otrodominio.pe'));
+        $empresa = new Cliente(['ruc' => '20600665350', 'subdominio' => 'charapa']);
+        $empresa->setRelation('marca', $this->wilcat);
+        $empresa->marca_id = $this->wilcat->id;
+        $this->assertSame('charapa.wilcat.pe', $empresa->host(), 'La dirección de la empresa sigue siendo la del dominio nuevo.');
+    }
 }
