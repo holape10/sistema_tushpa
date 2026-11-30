@@ -156,6 +156,7 @@
                                     <a href="{{ route('cobros.voucher', $v->IdCpe_cabecera) }}" target="_blank" title="Ver ticket" class="btn-ico text-slate-600"><i class="fas fa-receipt"></i></a>
                                     <button type="button" @click="imprimirTicketera({{ $v->IdCpe_cabecera }}, $event.currentTarget)" title="Imprimir directo en la ticketera" class="btn-ico text-slate-700"><i class="fas fa-print"></i></button>
                                     <button type="button" onclick="TushpaWhatsApp.abrir({{ $v->IdCpe_cabecera }})" title="Enviar el comprobante por WhatsApp" class="btn-ico text-green-600"><i class="fab fa-whatsapp"></i></button>
+                                    <button type="button" onclick="TushpaTelegram.abrir({{ $v->IdCpe_cabecera }}, this)" title="Enviar el comprobante por Telegram" class="btn-ico text-sky-500"><i class="fab fa-telegram"></i></button>
                                     @if ($electronico)
                                         <a href="{{ route('sunat.descargar', [$v->IdCpe_cabecera, 'xml']) }}" title="XML" class="btn-ico text-sky-700"><i class="fas fa-file-code"></i></a>
                                         <a href="{{ route('sunat.descargar', [$v->IdCpe_cabecera, 'cdr']) }}" title="CDR (constancia SUNAT)" class="btn-ico text-amber-700"><i class="fas fa-file-zipper"></i></a>
@@ -629,4 +630,5 @@
         }
     </script>
     <script src="{{ asset('js/whatsapp-cpe.js') }}?v={{ filemtime(public_path('js/whatsapp-cpe.js')) }}" data-base="{{ url('/') }}" data-csrf="{{ csrf_token() }}"></script>
+    <script src="{{ asset('js/telegram-cpe.js') }}?v={{ filemtime(public_path('js/telegram-cpe.js')) }}" data-base="{{ url('/') }}" data-csrf="{{ csrf_token() }}"></script>
 @endsection

@@ -104,14 +104,15 @@ class ComprobantesTelegram
     }
 
     /**
-     * Manda el PDF del comprobante a los administradores de la empresa cliente y lo anota.
+     * Manda el PDF del comprobante a los administradores de la empresa cliente y lo anota. Solo, una vez; con $forzar
+     * (el botón del Panel de ventas) se vuelve a mandar.
      *
      * @return int a cuántos chats llegó
      */
-    public static function enviar(int $cabId): int
+    public static function enviar(int $cabId, bool $forzar = false): int
     {
         $cab = DB::table('cpe_cabecera')->where('IdCpe_cabecera', $cabId)->first();
-        if (! $cab || DB::table('envios_telegram')->where('IdCpe_cabecera', $cabId)->where('enviados', '>', 0)->exists()) {
+        if (! $cab || (! $forzar && DB::table('envios_telegram')->where('IdCpe_cabecera', $cabId)->where('enviados', '>', 0)->exists())) {
             return 0;
         }
         $chats = self::destinos((string) $cab->ccandi);

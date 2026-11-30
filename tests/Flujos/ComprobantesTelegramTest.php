@@ -72,6 +72,25 @@ class ComprobantesTelegramTest extends FlujoTestCase
         Http::assertNothingSent();
     }
 
+    public function test_desde_el_panel_de_ventas_se_vuelve_a_mandar_de_un_clic(): void
+    {
+        $this->prender(true);
+        $id = $this->emitir();
+
+        $this->get(route('ventas.index'))->assertOk()->assertSee('TushpaTelegram.abrir('.$id, false);
+        $this->postJson(route('ventas.telegram', $id))->assertOk()->assertJson(['ok' => true, 'bot' => true, 'enviados' => 1]);
+        Http::assertSentCount(2);
+    }
+
+    public function test_sin_bot_el_panel_abre_el_telegram_del_que_vende(): void
+    {
+        $this->prender(false);
+        $id = $this->emitir();
+
+        $this->postJson(route('ventas.telegram', $id))->assertOk()->assertJson(['ok' => true, 'bot' => false]);
+        Http::assertNothingSent();
+    }
+
     public function test_apagado_en_la_sucursal_no_se_manda(): void
     {
         config(['services.telegram.emisores' => (string) $this->usuario->IdEmpresa]);

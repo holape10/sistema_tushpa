@@ -16,6 +16,7 @@ use App\Support\Notas;
 use App\Support\SucursalesVisibles;
 use App\Support\Sunat\SunatService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -405,6 +406,26 @@ class VentaController extends Controller
         }
 
         return response()->json(['ok' => true, 'telefono' => $celular]);
+    }
+
+    /**
+     * Telegram desde el Panel de ventas: si el cliente usa el sistema y activó Avisos por Telegram (y la empresa es una
+     * de las propias), le llega el PDF por el bot de un clic. Si no, la pantalla abre su Telegram con el mensaje.
+     *
+     * @return JsonResponse {ok, bot, enviados}
+     */
+    public function telegram($id): JsonResponse
+    {
+        $this->autorizar();
+        $cab = $this->venta($id);
+        if (ComprobantesTelegram::emisorPermitido((string) $cab->IdEmpresa) && ComprobantesTelegram::destinos((string) $cab->ccandi)) {
+            $enviados = ComprobantesTelegram::enviar((int) $cab->IdCpe_cabecera, true);
+
+            return response()->json(['ok' => $enviados > 0, 'bot' => true, 'enviados' => $enviados,
+                'mensaje' => $enviados ? '' : 'Telegram no respondió. Intenta en un momento.']);
+        }
+
+        return response()->json(['ok' => true, 'bot' => false]);
     }
 
     /** PDF A4 del comprobante para el cliente (enlace firmado que va en el WhatsApp; sin sesión) */
