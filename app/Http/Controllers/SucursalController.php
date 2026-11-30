@@ -168,6 +168,7 @@ class SucursalController extends Controller
             'vista_mesas' => 'nullable|in:GRILLA,PLANO',
             'tipo_cambio_usd' => 'nullable|numeric|min:0|max:20',
             'logo_suc' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
+            'mensaje_whatsapp' => 'nullable|string|max:1000',
         ];
         $nombres = ['nombre_comercial' => 'Nombre comercial', 'codigofiscal' => 'Código de establecimiento',
             'tip_igv_pred' => 'Afectación IGV', 'tdocod_pred' => 'Comprobante predeterminado', 'formato_impresion' => 'Formato de impresión', 'control_stock' => 'Venta con o sin stock', 'logo_suc' => 'Logo de la sucursal',
@@ -266,6 +267,9 @@ class SucursalController extends Controller
         $datos['imagenes_venta'] = $request->boolean('imagenes_venta');
         $datos['pv_elegir_vendedor'] = $request->boolean('pv_elegir_vendedor');
         $datos['solo_presentaciones'] = $request->boolean('solo_presentaciones');
+        // Igual al del sistema o vacío: se guarda vacío (así le llegan las mejoras del mensaje del sistema)
+        $mensaje = str_replace("\r\n", "\n", trim((string) ($datos['mensaje_whatsapp'] ?? '')));
+        $datos['mensaje_whatsapp'] = $mensaje === '' || $mensaje === VentaController::MENSAJE_WHATSAPP ? null : $mensaje;
         $datos['trabaja_pedidos'] = $request->boolean('trabaja_pedidos');
         // Etiquetas de la balanza etiquetadora: prefijo (2 o 20…29) y si traen el peso o el precio
         $datos['balanza_etiqueta'] = $request->boolean('balanza_etiqueta');

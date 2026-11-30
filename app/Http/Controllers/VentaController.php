@@ -318,6 +318,26 @@ class VentaController extends Controller
 
     // ------------------------------------------------------------------ WhatsApp
 
+    /**
+     * Mensaje del comprobante por WhatsApp si la sucursal no escribió el suyo. Sin emojis: WhatsApp de escritorio los
+     * cambia por «�» cuando llegan en el enlace.
+     */
+    public const MENSAJE_WHATSAPP = "Hola {cliente}, gracias por tu compra en *{empresa}*.\nTe enviamos tu {tipo} *{numero}* por *S/ {total}*.\n\nDescarga tu comprobante en PDF:\n{link}";
+
+    /** El mensaje con los datos del comprobante; si la sucursal no puso {link}, el enlace va al final */
+    public static function mensajeWhatsapp(?string $plantilla, array $datos): string
+    {
+        $plantilla = trim((string) $plantilla) ?: self::MENSAJE_WHATSAPP;
+        if (! str_contains($plantilla, '{link}')) {
+            $plantilla .= "\n{link}";
+        }
+
+        $texto = strtr($plantilla, collect($datos)->mapWithKeys(fn ($v, $k) => ['{'.$k.'}' => (string) $v])->all());
+
+        // Sin nombre (cliente varios): «Hola , gracias» queda «Hola, gracias»
+        return preg_replace('/ +([,.])/u', '$1', $texto);
+    }
+
     /** Celular para WhatsApp con código de país (9 dígitos de Perú → 51…), o null */
     private static function celular(?string $numero): ?string
     {
@@ -339,8 +359,8 @@ class VentaController extends Controller
         $cab = $this->venta($id);
         $cliente = $cab->ccandi && $cab->ccandi !== '00000000'
             ? DB::table('cliente')->where('clinum', $cab->ccandi)->where('rucemp', $cab->IdEmpresa)->first(['telefono']) : null;
-        $empresa = DB::table('empresa_negocios')->where('id_empresa_negocio', $cab->id_empresa_negocio)->value('nombre_comercial')
-            ?: DB::table('empresa')->where('IdEmpresa', $cab->IdEmpresa)->value('NomEmpresa');
+        $sucursal = DB::table('empresa_negocios')->where('id_empresa_negocio', $cab->id_empresa_negocio)->first();
+        $empresa = ($sucursal->nombre_comercial ?? null) ?: DB::table('empresa')->where('IdEmpresa', $cab->IdEmpresa)->value('NomEmpresa');
         $tipo = DB::table('tipo_documento')->where('tdocod', $cab->tdocod)->value('tdodes') ?: 'comprobante';
         $numero = $cab->serdoc.'-'.str_pad($cab->numdoc, 8, '0', STR_PAD_LEFT);
         $pdf = URL::signedRoute('comprobante.pdf', ['id' => $cab->IdCpe_cabecera]);
@@ -348,8 +368,10 @@ class VentaController extends Controller
         return response()->json([
             'telefono' => self::celular($cab->telefono_cliente) ?? self::celular($cliente->telefono ?? null),
             'cliente' => $cab->ccanom, 'numero' => $numero, 'archivo' => $numero.'.pdf', 'pdf' => $pdf,
-            'texto' => "Hola 👋, gracias por tu compra en *{$empresa}*.\nTe enviamos tu ".mb_strtolower($tipo)." *{$numero}* por *S/ "
-                .number_format((float) $cab->ccaitv, 2)."*.\n\n📄 Descarga tu comprobante en PDF:\n{$pdf}",
+            'texto' => self::mensajeWhatsapp($sucursal->mensaje_whatsapp ?? null, [
+                'cliente' => preg_match('/VARIOS|PORTADOR/', (string) $cab->ccanom) ? '' : mb_convert_case(mb_strtolower(trim((string) $cab->ccanom)), MB_CASE_TITLE),
+                'empresa' => $empresa, 'tipo' => mb_strtolower($tipo), 'numero' => $numero, 'total' => number_format((float) $cab->ccaitv, 2), 'link' => $pdf,
+            ]),
         ]);
     }
 

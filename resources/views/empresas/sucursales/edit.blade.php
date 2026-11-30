@@ -498,6 +498,14 @@
                                 <span class="block text-xs text-gray-500">Para cuando varios usan la misma computadora: antes de cobrar se elige quién hizo la venta, entre los usuarios con <b>rol Vendedor</b> de esta sucursal. Sale en el ticket
                                     («Vendedor: …») y en el reporte de ventas por vendedor. La PC recuerda el último elegido.</span></span>
                         </label>
+                        {{-- El mensaje con el que se envía el comprobante por WhatsApp --}}
+                        <div class="rounded-xl border-2 border-gray-200 px-4 py-3">
+                            <label for="mensaje_whatsapp" class="font-semibold text-gray-800">💬 Mensaje del comprobante por WhatsApp</label>
+                            <textarea id="mensaje_whatsapp" name="mensaje_whatsapp" rows="5" maxlength="1000"
+                                      class="mt-2 w-full rounded-xl border-gray-300 text-sm">{{ old('mensaje_whatsapp', $sucursal->mensaje_whatsapp ?? '') ?: \App\Http\Controllers\VentaController::MENSAJE_WHATSAPP }}</textarea>
+                            <span class="block text-xs text-gray-500">Se reemplazan solos: <b>{cliente}</b> <b>{empresa}</b> <b>{tipo}</b> <b>{numero}</b> <b>{total}</b> <b>{link}</b>.
+                                *texto* sale en negrita. Bórralo todo para volver al mensaje original.</span>
+                        </div>
                         {{-- Productos con presentaciones: se venden solo por ellas (la unidad base no sale para elegir) --}}
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
                             <input type="checkbox" name="solo_presentaciones" value="1" @checked($campo('solo_presentaciones')) class="mt-0.5 rounded text-indigo-600">
