@@ -587,13 +587,29 @@ document.addEventListener('alpine:init', () => {
             const precio = pres ? pres.precio : p.precio;
             const porPeso = this.balanza.conectada && this.porPeso(p, pres);
             const kg = this.balanza.kg > 0 ? this.balanza.kg : null;
-            this.pedir = { p, pres, porPeso, aMano: false, cantidad: porPeso && kg ? (p.umecod === 'GRM' ? Math.round(kg * 1000) : kg) : 1, precio: redondear(precio),
+            this.pedir = { p, pres, porPeso, aMano: false, otras: null, cantidad: porPeso && kg ? (p.umecod === 'GRM' ? Math.round(kg * 1000) : kg) : 1, precio: redondear(precio),
                            detalle: pres?.alterno ? (p.unidad || 'Unidad') + ' · ' + pres.nombre
                                : (pres ? this.nombrePresentacion({ presentacion: pres.id, presentaciones: p.presentaciones, unidad: p.unidad }) : (p.unidad || 'Unidad')) };
             this.busqueda = '';
             this.resultados = [];
             this.resultadosAbiertos = false;
             this.enfocar('pedir-cantidad');
+            // Sin stock aquí: de una vez se ve en qué otra tienda hay
+            if (CFG.rutas.stockOtras && p.stock !== null && p.stock !== undefined && p.stock <= 0) this.verOtrasTiendas();
+        },
+        /** Stock del producto del modal en las otras sucursales de la empresa */
+        async verOtrasTiendas() {
+            const pedir = this.pedir;
+            if (!CFG.rutas.stockOtras || !pedir || !pedir.p.id || pedir.otras) return;
+            pedir.otras = { cargando: true, lista: [], error: '' };
+            try {
+                const r = await traer(CFG.rutas.stockOtras + '/' + pedir.p.id, { headers: { Accept: 'application/json' } });
+                const d = r.ok ? await r.json() : null;
+                if (this.pedir !== pedir) return;
+                pedir.otras = d ? { cargando: false, lista: d.sucursales || [], error: '' } : { cargando: false, lista: [], error: 'No se pudo ver el stock de las otras tiendas.' };
+            } catch (e) {
+                if (this.pedir === pedir) pedir.otras = { cargando: false, lista: [], error: 'Sin conexión: intenta otra vez.' };
+            }
         },
         confirmarPedir() {
             if (!this.pedir) return;
@@ -1242,6 +1258,7 @@ document.addEventListener('alpine:init', () => {
             }
             if (this.pedir) {
                 if (e.key === 'Escape') { e.preventDefault(); this.cerrarPedir(); }
+                if (e.key === 'F7') { e.preventDefault(); this.verOtrasTiendas(); }
                 return;
             }
             if (e.key === 'F2') { e.preventDefault(); this.$refs.buscador.focus(); return; }

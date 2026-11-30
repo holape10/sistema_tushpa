@@ -12,6 +12,7 @@ use App\Support\EdicionVenta;
 use App\Support\Lotes;
 use App\Support\PausasCaja;
 use App\Support\Proformas;
+use App\Support\StockSucursales;
 use App\Support\VentaDirecta;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -184,7 +185,20 @@ class PuntoVentaController extends Controller
         // Botones rápidos con los productos que más se mueven (si algo falla, la caja abre igual sin ellos)
         $masVendidos = rescue(fn () => CatalogoVenta::masVendidos($user), [], true);
 
-        return view('empresas.pos.escritorio', compact('turno', 'negocio', 'comprobantes', 'estadopagos', 'mediospagos', 'documentos', 'farmacia', 'diasAlerta', 'proforma', 'edicion', 'clinica', 'soloPedido', 'vendedores', 'ia', 'masVendidos', 'modoPedido', 'pausa'));
+        // Empresa con varias sucursales: el vendedor puede ver el stock de las otras tiendas (con una sola, no sale nada)
+        $otrasTiendas = rescue(fn () => StockSucursales::otras($user) !== [], false, true);
+
+        return view('empresas.pos.escritorio', compact('turno', 'negocio', 'comprobantes', 'estadopagos', 'mediospagos', 'documentos', 'farmacia', 'diasAlerta', 'proforma', 'edicion', 'clinica', 'soloPedido', 'vendedores', 'ia', 'masVendidos', 'modoPedido', 'pausa', 'otrasTiendas'));
+    }
+
+    /** Stock del producto en las otras sucursales de la empresa (solo lectura) */
+    public function stockSucursales(int $id)
+    {
+        abort_unless(Auth::user()->puedeCobrar() || Auth::user()->esVendedor(), 403, 'Solo Administrador, Caja o Vendedor ven el stock de otras tiendas.');
+        $datos = StockSucursales::de(Auth::user(), $id);
+        abort_unless($datos, 404);
+
+        return response()->json($datos);
     }
 
     /** Editar una venta del Panel de Ventas: se abre en el Punto Venta con sus productos, cliente y pago */

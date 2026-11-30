@@ -699,6 +699,29 @@
                     <p class="text-sm text-indigo-100" x-text="pedir?.detalle + (pedir?.p.stock !== null && pedir?.p.stock !== undefined ? ' · Stock ' + num(pedir.p.stock / (pedir.pres ? pedir.pres.factor : 1)) : '')"></p>
                 </div>
             </div>
+            {{-- Varias sucursales: el stock de este producto en las otras tiendas (se abre solo si aquí no hay) --}}
+            <template x-if="cfg.rutas.stockOtras && pedir?.p.id">
+                <div class="px-6 pt-4 -mb-2">
+                    <button type="button" x-show="!pedir.otras" @click="verOtrasTiendas()" class="text-sm font-bold text-indigo-700 hover:underline">🏬 Ver stock en otras tiendas <span class="text-xs font-semibold text-slate-400">F7</span></button>
+                    <div x-show="pedir.otras" class="rounded-2xl bg-slate-50 ring-1 ring-slate-200 p-3 text-sm">
+                        <p class="mb-1 text-xs font-bold uppercase text-slate-500">🏬 Otras tiendas</p>
+                        <p x-show="pedir.otras?.cargando" class="text-slate-400">Buscando…</p>
+                        <p x-show="pedir.otras?.error" class="text-rose-600 font-semibold" x-text="pedir.otras?.error"></p>
+                        <template x-for="s in (pedir.otras?.lista || [])" :key="s.sucursal">
+                            <div class="flex items-center gap-3 py-1.5 border-t border-slate-200 first-of-type:border-0">
+                                <span class="flex-1 min-w-0">
+                                    <span class="block font-bold text-slate-800" x-text="s.sucursal"></span>
+                                    <span class="block text-xs text-slate-500 truncate" x-text="[s.direccion, s.telefono ? '☎ ' + s.telefono : ''].filter(Boolean).join(' · ')"></span>
+                                </span>
+                                <span class="text-xs text-slate-500" x-text="soles(s.precio)"></span>
+                                <span class="px-2.5 py-1 rounded-full text-sm font-extrabold" :class="s.stock > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'"
+                                      x-text="num(s.stock)"></span>
+                            </div>
+                        </template>
+                        <p x-show="pedir.otras && !pedir.otras.cargando && !pedir.otras.error && !pedir.otras.lista.length" class="text-slate-400">No está en otras tiendas.</p>
+                    </div>
+                </div>
+            </template>
             <div class="p-6 grid grid-cols-2 gap-4">
                 <label class="block">
                     <span class="text-xs font-bold uppercase text-slate-500">Cantidad</span>
@@ -866,6 +889,7 @@
             iaInterpretar: @json(route('pv.ia.interpretar')),
             iaBuscar: @json(route('pv.ia.buscar')),
             iaProducto: @json(route('pv.ia.producto')),
+            stockOtras: @json(($otrasTiendas ?? false) ? url('punto-venta/stock-sucursales') : null),
         },
     };
 </script>
