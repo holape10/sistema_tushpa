@@ -89,6 +89,9 @@ return [
         'chat_id' => env('TELEGRAM_CHAT_ID'),
         // Bot de los recordatorios de citas a los doctores (gratis). Si no se crea uno propio, se usa el de arriba
         'citas_token' => env('TELEGRAM_CITAS_BOT_TOKEN'),
+        // RUC de las empresas propias (además de la de cada marca) que mandan sus comprobantes por el bot a los
+        // clientes que usan el sistema. Separados por coma
+        'emisores' => env('TELEGRAM_EMISORES', '20614580063'),
     ],
 
     // Cobro en línea del servicio TUSHPA (tarjeta, Yape y billeteras con QR) a las empresas que le pagan al dueño del

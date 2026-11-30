@@ -6,6 +6,7 @@ use App\Models\EmpresaNegocio;
 use App\Models\Turno;
 use App\Models\User;
 use App\Support\Bitacora;
+use App\Support\ComprobantesTelegram;
 use App\Support\ControlStock;
 use App\Support\DemoDatos;
 use App\Support\LogoNegocio;
@@ -267,6 +268,7 @@ class SucursalController extends Controller
         $datos['imagenes_venta'] = $request->boolean('imagenes_venta');
         $datos['pv_elegir_vendedor'] = $request->boolean('pv_elegir_vendedor');
         $datos['solo_presentaciones'] = $request->boolean('solo_presentaciones');
+        $datos['telegram_comprobantes'] = $request->boolean('telegram_comprobantes') && ComprobantesTelegram::emisorPermitido((string) $sucursal->IdEmpresa);
         // Igual al del sistema o vacío: se guarda vacío (así le llegan las mejoras del mensaje del sistema)
         $mensaje = str_replace("\r\n", "\n", trim((string) ($datos['mensaje_whatsapp'] ?? '')));
         $datos['mensaje_whatsapp'] = $mensaje === '' || $mensaje === VentaController::MENSAJE_WHATSAPP ? null : $mensaje;

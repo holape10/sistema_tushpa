@@ -8,6 +8,7 @@ use App\Support\Acciones;
 use App\Support\AnulacionVenta;
 use App\Support\Bitacora;
 use App\Support\Cambios;
+use App\Support\ComprobantesTelegram;
 use App\Support\ConsultaPeru;
 use App\Support\Contingencia;
 use App\Support\Impresion\ComprobantePdf;
@@ -116,6 +117,8 @@ class VentaController extends Controller
 
         return view('empresas.ventas.index', $filtros + [
             'ventas' => $ventas, 'medios' => $medios, 'resumen' => $resumen, 'turnosAbiertos' => $turnosAbiertos,
+            // Las que le llegaron al cliente por Telegram (✈️)
+            'telegram' => ComprobantesTelegram::enviados($ventas->pluck('IdCpe_cabecera')->map(fn ($id) => (int) $id)->all()),
             'sucursales' => $this->sucursales(),
             'tipos' => DB::table('tipo_documento')->orderBy('tdocod')->get(),
             'mediosPago' => MedioPago::whereIn('id_empresa_negocio', SucursalesVisibles::ids(Auth::user(), $filtros['sucursal']))->get(),

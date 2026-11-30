@@ -131,6 +131,9 @@
                                     <span class="flex flex-wrap items-center gap-2">
                                         <span class="font-bold text-emerald-700" x-text="'✔ ' + f.numero"></span>
                                         <a :href="f.pdf" target="_blank" class="text-indigo-600 font-semibold hover:underline">PDF</a>
+                                        <span x-show="f.telegram" class="font-semibold text-sky-600" title="Le llega el PDF a su Telegram">✈️ Telegram</span>
+                                        <button type="button" @click="whatsapp(f)" class="font-semibold hover:underline" :class="f.wa ? 'text-gray-400' : 'text-emerald-600'"
+                                                x-text="f.wa ? '📲 Enviado' : '📲 WhatsApp'"></button>
                                         <span x-show="f.sunat" class="text-gray-500" x-text="f.sunat"></span>
                                     </span>
                                 </template>
@@ -167,6 +170,10 @@
             </div>
             <button type="button" x-show="emitiendo" @click="detener = true" class="h-12 px-5 rounded-xl bg-rose-50 text-rose-700 font-bold">Detener</button>
             <button type="button" x-show="!emitiendo && conteo.error" x-cloak @click="reintentar()" class="h-12 px-5 rounded-xl bg-amber-50 text-amber-800 font-bold">↻ Reintentar fallidos</button>
+            {{-- WhatsApp a los que no les llegó por Telegram: uno por uno (cada clic abre el siguiente) --}}
+            <button type="button" x-show="!emitiendo && porWhatsapp.length" x-cloak @click="whatsapp(porWhatsapp[0])"
+                    class="h-12 px-5 rounded-xl bg-emerald-50 text-emerald-700 font-bold"
+                    x-text="'📲 WhatsApp al siguiente (' + porWhatsapp.length + ' faltan)'"></button>
             <a x-show="!emitiendo && idsEmitidos.length" x-cloak :href="cfg.rutas.zip + '?ids=' + idsEmitidos.join(',')"
                class="h-12 px-5 rounded-xl bg-indigo-50 text-indigo-700 font-bold inline-flex items-center">⬇ Descargar ZIP (PDF)</a>
             <button type="button" @click="emitir()" :disabled="emitiendo || !resumen.n"
@@ -178,6 +185,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/whatsapp-cpe.js') }}?v={{ filemtime(public_path('js/whatsapp-cpe.js')) }}" data-base="{{ url('/') }}" data-csrf="{{ csrf_token() }}"></script>
 <script>
     function ventaMasiva() {
         const CFG = {
@@ -190,7 +198,7 @@
         const NOMBRES = { '01': 'Factura', '03': 'Boleta', '13': 'Nota de venta' };
         const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
         const sinTildes = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-        const nuevaFila = f => ({ ...f, sel: !f.emitido && f.monto > 0, estado: '', numero: '', pdf: '', error: '', sunat: '', idCpe: null, nuevo: false,
+        const nuevaFila = f => ({ ...f, sel: !f.emitido && f.monto > 0, estado: '', numero: '', pdf: '', error: '', sunat: '', idCpe: null, nuevo: false, telegram: false, wa: false,
                                  original: { tdocod: f.tdocod, monto: f.monto, etiqueta: f.etiqueta } });
         const post = (url, datos) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CFG.csrf }, body: JSON.stringify(datos || {}) });
         return {
@@ -337,7 +345,7 @@
                     for (const f of lote) {
                         const d = resultados[f.key] || { estado: 'error', mensaje: 'No se pudo emitir.' };
                         if (d.estado === 'success') {
-                            Object.assign(f, { estado: 'ok', numero: d.numero, pdf: d.pdf, idCpe: d.id, sel: false, nuevo: false });
+                            Object.assign(f, { estado: 'ok', numero: d.numero, pdf: d.pdf, idCpe: d.id, sel: false, nuevo: false, telegram: !!d.telegram, wa: false });
                             this.resultado.ok++;
                         } else {
                             Object.assign(f, { estado: 'error', error: d.mensaje || 'No se pudo emitir.' });
@@ -350,6 +358,13 @@
                 if (this.enviarSunat) await this.enviarFacturas();
                 this.emitiendo = false;
                 this.hechos = true;
+            },
+            /** Los emitidos que faltan mandar por WhatsApp (a los que les llegó por Telegram no hace falta) */
+            get porWhatsapp() { return this.filas.filter(f => f.estado === 'ok' && !f.telegram && !f.wa); },
+            whatsapp(f) {
+                if (!window.TushpaWhatsApp || !f.idCpe) return;
+                f.wa = true;
+                window.TushpaWhatsApp.abrir(f.idCpe);
             },
             reintentar() {
                 const fallidos = this.filas.filter(f => f.estado === 'error');

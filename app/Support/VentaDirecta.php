@@ -96,7 +96,7 @@ class VentaDirecta
      */
     public static function registrar(User $user, array $datos, string $origen, bool $recargos = false): int
     {
-        return DB::transaction(function () use ($user, $datos, $origen, $recargos) {
+        $cabId = DB::transaction(function () use ($user, $datos, $origen, $recargos) {
             // Sin turno abierto no se vende: toda venta queda amarrada a un turno de caja
             $turno = Turno::where('IdUsuario', $user->IdUsuario)
                 ->where('id_empresa_negocio', $user->id_empresa_negocio)
@@ -157,6 +157,10 @@ class VentaDirecta
 
             return $cabId;
         });
+        // Cliente que también usa el sistema: su PDF le llega por Telegram (solo las empresas propias, al terminar)
+        ComprobantesTelegram::encolar($cabId);
+
+        return $cabId;
     }
 
     /**

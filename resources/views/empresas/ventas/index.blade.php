@@ -140,6 +140,9 @@
                                     <span class="block text-[10px] text-gray-500 mt-0.5">{{ $v->motivo_baja }}</span>
                                 @elseif ($electronico)
                                     @include('empresas.sunat._estado', ['estado' => $v->est_sunat])
+                                    @isset($telegram[$v->IdCpe_cabecera])
+                                        <span class="block mt-0.5 text-[10px] font-bold text-sky-600" title="Le llegó el PDF a su Telegram">✈️ Telegram</span>
+                                    @endisset
                                     @if ($v->res_id_baja)
                                         <a href="{{ route('sunat.resumenes') }}" class="block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 hover:bg-amber-200">BAJA EN PROCESO</a>
                                     @endif

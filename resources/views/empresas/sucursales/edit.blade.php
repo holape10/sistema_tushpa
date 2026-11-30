@@ -506,6 +506,14 @@
                             <span class="block text-xs text-gray-500">Se reemplazan solos: <b>{cliente}</b> <b>{empresa}</b> <b>{tipo}</b> <b>{numero}</b> <b>{total}</b> <b>{link}</b>.
                                 *texto* sale en negrita. Bórralo todo para volver al mensaje original.</span>
                         </div>
+                        {{-- Empresas propias (la de una marca): el PDF le llega por Telegram al cliente que usa el sistema --}}
+                        @if (\App\Support\ComprobantesTelegram::emisorPermitido((string) $sucursal->IdEmpresa))
+                            <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
+                                <input type="checkbox" name="telegram_comprobantes" value="1" @checked($campo('telegram_comprobantes')) class="mt-0.5 rounded text-indigo-600">
+                                <span><span class="font-semibold text-gray-800">✈️ Enviar el PDF por Telegram a los clientes que usan el sistema</span>
+                                    <span class="block text-xs text-gray-500">Al emitirle una factura o boleta, le llega sola a sus administradores que activaron Avisos por Telegram.</span></span>
+                            </label>
+                        @endif
                         {{-- Productos con presentaciones: se venden solo por ellas (la unidad base no sale para elegir) --}}
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
                             <input type="checkbox" name="solo_presentaciones" value="1" @checked($campo('solo_presentaciones')) class="mt-0.5 rounded text-indigo-600">

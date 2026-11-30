@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ZipComprobantes;
 use App\Models\Turno;
+use App\Support\ComprobantesTelegram;
 use App\Support\Impresion\ComprobantePdf;
 use App\Support\Procesos;
 use App\Support\VentaDirecta;
@@ -157,7 +158,11 @@ class VentaMasivaController extends Controller
                 : DB::table('cliente_mensual_extras')->where('id', $l['extra'])->where('clicod', $cli->clicod)->update($cambios + ['etiqueta' => $etiqueta, 'updated_at' => now()]);
         }
 
-        return VentaDirecta::respuesta($cabId) + ['pdf' => route('ventas.masiva.pdf', $cabId)];
+        // Cliente que usa el sistema con Telegram activado: su PDF le llega solo (así no hace falta el WhatsApp)
+        $telegram = ComprobantesTelegram::activo((int) $user->id_empresa_negocio) && in_array($l['tdocod'], ComprobantesTelegram::TIPOS, true)
+            && rescue(fn () => ComprobantesTelegram::destinos((string) $cli->clinum) !== [], false, true);
+
+        return VentaDirecta::respuesta($cabId) + ['pdf' => route('ventas.masiva.pdf', $cabId), 'telegram' => $telegram];
     }
 
     /** Agrega otro comprobante mensual a un cliente (ej. su segunda sucursal) */
