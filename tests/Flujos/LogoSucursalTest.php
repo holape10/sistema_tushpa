@@ -177,4 +177,14 @@ class LogoSucursalTest extends FlujoTestCase
         $s = DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->first();
         $this->assertSame(['HOTEL EL PARAISO', 'LORETO', 'MAYNAS', 'IQUITOS'], [$s->nombre_comercial, $s->departamento, $s->provincia, $s->distrito]);
     }
+
+    public function test_vender_solo_por_presentaciones_se_guarda_y_llega_al_punto_venta(): void
+    {
+        $this->get(route('pv.index'))->assertOk()->assertSee('soloPresentaciones: false', false);
+
+        $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['solo_presentaciones' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame(1, (int) DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('solo_presentaciones'));
+        $this->get(route('pv.index'))->assertOk()->assertSee('soloPresentaciones: true', false);
+    }
 }

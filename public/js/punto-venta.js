@@ -565,7 +565,9 @@ document.addEventListener('alpine:init', () => {
 
         /** Código leído (lector o cámara): si era el de una presentación va esa; si era el del producto, la unidad base */
         presDeCodigo(p) {
-            return p.presentacion ? ((p.presentaciones || []).find(x => x.id === p.presentacion) || null) : null;
+            if (p.presentacion) return (p.presentaciones || []).find(x => x.id === p.presentacion) || null;
+            // Solo por presentaciones: el código del producto pregunta cuál (undefined)
+            return CFG.soloPresentaciones && (p.presentaciones || []).length ? undefined : null;
         },
 
         /** Bajar o subir el precio de lista: cada uno con su permiso («Bajar el precio de lista», «Subir el precio de lista») */
@@ -631,7 +633,11 @@ document.addEventListener('alpine:init', () => {
         abrirElegir(p, editar) {
             // Precio 2 y 3: la misma unidad base a otro precio de lista
             const alternos = (p.precios || []).map(x => ({ ...x, id: null, factor: 1, alterno: true }));
-            this.elegir = { p, editar, opciones: [null, ...(p.presentaciones || []), ...alternos] };
+            // Sucursal que vende solo por presentaciones: la unidad base no sale (con una sola opción, entra directo)
+            const base = CFG.soloPresentaciones && (p.presentaciones || []).length ? [] : [null];
+            const opciones = [...base, ...(p.presentaciones || []), ...alternos];
+            if (opciones.length === 1) { this.agregar(p, editar, opciones[0]); return; }
+            this.elegir = { p, editar, opciones };
             this.elegirActivo = 0;
             this.busqueda = '';
             this.resultados = [];

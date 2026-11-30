@@ -30,6 +30,7 @@
             productos: @json($productos),
             comprobantes: @json($comprobantes),
             tdocodPred: @json($negocio->tdocod_pred ?? '13'),
+            soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
             // Redondeo automático del total de cada línea a 10 céntimos: '' (no), CERCANO o ABAJO
             redondeo: @json((string) ($negocio->redondeo_linea ?? '')),
             contado: @json($contado),
@@ -258,7 +259,7 @@
         <p class="text-center font-extrabold text-lg uppercase leading-tight" x-text="elegir?.nombre"></p>
         <p class="text-center text-sm text-slate-500 mb-3">¿Cómo lo vendes?</p>
         <div class="grid gap-2">
-            <button type="button" @click="tocar(elegir, null)" class="h-14 px-4 rounded-2xl bg-slate-100 active:bg-slate-200 flex items-center justify-between font-bold">
+            <button type="button" x-show="!cfg.soloPresentaciones" @click="tocar(elegir, null)" class="h-14 px-4 rounded-2xl bg-slate-100 active:bg-slate-200 flex items-center justify-between font-bold">
                 <span>Unidad</span><span class="text-emerald-600" x-text="soles(elegir?.precio)"></span>
             </button>
             <template x-for="pr in (elegir?.pres || [])" :key="pr.id">

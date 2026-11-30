@@ -16,6 +16,7 @@
             usuario: @json(auth()->user()->IdUsuario),
             comprobantes: @json($comprobantes),
             tdocodPred: @json($negocio->tdocod_pred ?? '13'),
+            soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
             estadopagos: @json($estadopagos),
             medios: @json($mediospagos),
             documentos: @json($documentos),
@@ -371,7 +372,7 @@
         <p class="text-[11px] font-bold uppercase tracking-wide text-indigo-600 text-center">¿Cómo lo vendes?</p>
         <p class="text-lg font-extrabold text-center leading-tight mb-3" x-text="elegir?.p.nombre"></p>
         <div class="grid gap-2 max-h-[55vh] overflow-y-auto">
-            <button type="button" @click="elegirOpcion(null)" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-100 active:bg-slate-200 text-left">
+            <button type="button" x-show="!cfg.soloPresentaciones" @click="elegirOpcion(null)" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-100 active:bg-slate-200 text-left">
                 <span class="flex-1"><span class="block font-bold" x-text="elegir?.p.unidad || 'Unidad'"></span><span class="block text-xs text-slate-500">Unidad base</span></span>
                 <span class="text-lg font-extrabold text-indigo-700" x-text="soles(elegir?.p.precio)"></span>
             </button>

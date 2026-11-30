@@ -200,6 +200,8 @@ document.addEventListener('alpine:init', () => {
             this.cantidadPendiente = 1;
 
             if (pres === undefined) {
+                // Solo por presentaciones y tiene una sola: entra directo
+                if (CFG.soloPresentaciones && (p.presentaciones || []).length === 1) return this.agregar(p, cant, p.presentaciones[0]);
                 if ((p.presentaciones || []).length) {
                     this.elegir = { p, cantidad: cant };
                     this.busqueda = '';
@@ -245,7 +247,8 @@ document.addEventListener('alpine:init', () => {
 
         /** Código leído (lector o cámara): si era el de una presentación va esa; si era el del producto, la unidad base */
         presDeCodigo(p) {
-            return p.presentacion ? ((p.presentaciones || []).find(x => x.id === p.presentacion) || null) : null;
+            if (p.presentacion) return (p.presentaciones || []).find(x => x.id === p.presentacion) || null;
+            return CFG.soloPresentaciones && (p.presentaciones || []).length ? undefined : null;
         },
 
         elegirOpcion(pres) {
@@ -394,7 +397,7 @@ document.addEventListener('alpine:init', () => {
             if (this.elegir) {
                 if (e.key === 'Escape') { e.preventDefault(); this.elegir = null; }
                 else if (/^[1-9]$/.test(e.key)) {
-                    const ops = [null, ...this.elegir.p.presentaciones];
+                    const ops = [...(CFG.soloPresentaciones ? [] : [null]), ...this.elegir.p.presentaciones];
                     if (Number(e.key) <= ops.length) { e.preventDefault(); this.elegirOpcion(ops[Number(e.key) - 1]); }
                 }
                 return;

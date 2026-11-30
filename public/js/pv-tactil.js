@@ -105,6 +105,7 @@ document.addEventListener('alpine:init', () => {
         // ---------- Pedido ----------
         /** @param pres undefined = preguntar si tiene presentaciones; null = unidad base; objeto = esa presentación */
         agregar(p, pres) {
+            if (pres === undefined && CFG.soloPresentaciones && p.pres.length === 1) pres = p.pres[0];
             if (pres === undefined && p.pres.length) { this.elegir = p; return; }
             this.elegir = null;
             const precio = pres ? pres.precio : p.precio;
@@ -125,6 +126,7 @@ document.addEventListener('alpine:init', () => {
         },
         /** Tocar un producto: en celular se pone la cantidad (y el precio) de una vez; en PC se agrega directo */
         tocar(p, pres) {
+            if (pres === undefined && CFG.soloPresentaciones && p.pres.length === 1) pres = p.pres[0];
             if (pres === undefined && p.pres.length) { this.elegir = p; return; }
             if (!window.matchMedia('(max-width: 767px)').matches) { this.agregar(p, pres ?? null); return; }
             this.elegir = null;
@@ -222,7 +224,7 @@ document.addEventListener('alpine:init', () => {
                 if (pres) { this.agregar(x, pres); this.busqueda = ''; return; }
             }
             const exacto = this.catalogo.find(x => x.codigo === q || (x.barra && x.barra === q));
-            if (exacto) { this.agregar(exacto, null); this.busqueda = ''; return; }
+            if (exacto) { this.agregar(exacto, CFG.soloPresentaciones && exacto.pres.length ? undefined : null); this.busqueda = ''; return; }
             const p = this.visibles.length === 1 ? this.visibles[0] : null;
             if (p) { this.agregar(p); this.busqueda = ''; }
             else { this.sonido(false); this.aviso(`No se encontró “${q}”`, 'error'); }

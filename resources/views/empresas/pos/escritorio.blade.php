@@ -848,6 +848,7 @@
         csrf: @json(csrf_token()),
         comprobantes: @json($comprobantes),
         tdocodPred: @json($negocio->tdocod_pred ?? '13'),
+        soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
         // Redondeo automático del total de cada línea a 10 céntimos: '' (no), CERCANO o ABAJO
         redondeo: @json((string) ($negocio->redondeo_linea ?? '')),
         // Columna "Bonif.": la línea marcada va gratis (operación gratuita ante SUNAT)

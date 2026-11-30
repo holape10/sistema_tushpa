@@ -265,6 +265,7 @@ class SucursalController extends Controller
         $datos['foto_texto'] = trim((string) ($datos['foto_texto'] ?? '')) ?: null;
         $datos['imagenes_venta'] = $request->boolean('imagenes_venta');
         $datos['pv_elegir_vendedor'] = $request->boolean('pv_elegir_vendedor');
+        $datos['solo_presentaciones'] = $request->boolean('solo_presentaciones');
         $datos['trabaja_pedidos'] = $request->boolean('trabaja_pedidos');
         // Etiquetas de la balanza etiquetadora: prefijo (2 o 20…29) y si traen el peso o el precio
         $datos['balanza_etiqueta'] = $request->boolean('balanza_etiqueta');
