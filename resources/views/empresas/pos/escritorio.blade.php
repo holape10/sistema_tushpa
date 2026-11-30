@@ -601,8 +601,10 @@
                         CANCELAR
                     </button>
                 </div>
-                {{-- Puntos del cliente (fidelización): debajo de los botones para no dejar un hueco entre ellos --}}
-                <div data-fidelizacion data-doc="cliente.num" data-total="total" class="mt-3 empty:hidden"></div>
+                {{-- Puntos del cliente (fidelización): debajo de los botones para no dejar un hueco entre ellos. Solo al cobrar (no al tomar pedidos) --}}
+                @unless ($soloPedido)
+                    <div data-fidelizacion data-doc="cliente.num" data-total="total" class="mt-3 empty:hidden"></div>
+                @endunless
                 <p x-show="procesando" x-cloak class="text-center text-sm text-slate-500 mt-2">Registrando…</p>
 
                 {{-- La proforma recién guardada, en pantalla: verla, imprimirla otra vez o abrirla en A4 para descargarla --}}
@@ -819,7 +821,9 @@
 @unless ($soloPedido)
     @include('empresas.pos.partials.pausa', ['pausa' => $pausa ?? null, 'inactividad' => (int) ($negocio->pausa_inactividad ?? 0)])
 @endunless
+@unless ($soloPedido)
 <script src="{{ asset('js/fidelizacion-pos.js') }}?v={{ filemtime(public_path('js/fidelizacion-pos.js')) }}" data-previa="{{ route('fidelizacion.previa') }}" data-reservar="{{ route('fidelizacion.reservar') }}" data-csrf="{{ csrf_token() }}"></script>
+@endunless
 @endsection
 
 @push('scripts')

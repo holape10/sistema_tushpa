@@ -144,7 +144,8 @@ class User extends Authenticatable
             'motorizado' => 'repartidor.mio', // el motorizado entra a sus repartos
             'promotor' => 'comandas.seleccion', // el promotor toma pedidos como un mozo
             'cobrador' => 'prestamos.cobranza', // el cobrador de préstamos entra a su ruta del día
-            'vendedor' => 'pv.index', // el vendedor entra a armar pedidos
+            // El vendedor entra a armar pedidos: a Tomar Pedido si su sucursal trabaja con pedidos
+            'vendedor' => (bool) DB::table('empresa_negocios')->where('id_empresa_negocio', $this->id_empresa_negocio)->value('trabaja_pedidos') ? 'pv.pedido' : 'pv.index',
             'caja' => 'inicio', // accesos del menú del usuario
             default => 'inicio', // admin y cualquier otro caso
         };

@@ -2,6 +2,7 @@
 
 namespace Tests\Flujos;
 
+use App\Models\User;
 use App\Support\Proformas;
 use App\Support\VentaDirecta;
 use Illuminate\Support\Facades\DB;
@@ -82,14 +83,33 @@ class PedidosDelDiaTest extends FlujoTestCase
         $this->postJson(route('pv.pedido.anular', $id))->assertJson(['ok' => false]);
     }
 
-    public function test_el_vendedor_abre_su_pedido_para_cambiarlo(): void
+    private function vendedor(): User
     {
-        $this->trabajaConPedidos();
-        $this->pedido();
         $vendedor = $this->usuario->replicate();
         $vendedor->email = 'vendedor'.uniqid().'@prueba.test';
         $vendedor->save();
         DB::table('role_user')->insert(['role_id' => 5, 'user_IdUsuario' => $vendedor->IdUsuario, 'id_empresa_negocio' => $this->sucursal]);
+
+        return $vendedor;
+    }
+
+    public function test_el_vendedor_entra_directo_a_tomar_pedido_si_la_sucursal_trabaja_con_pedidos(): void
+    {
+        $vendedor = $this->vendedor();
+        $this->trabajaConPedidos(false);
+        $this->assertSame('pv.index', $vendedor->rutaInicio());
+
+        $this->trabajaConPedidos();
+        $this->assertSame('pv.pedido', $vendedor->rutaInicio());
+        // Al tomar pedidos no se consultan los puntos del cliente (eso es de la caja al cobrar)
+        $this->actingAs($vendedor)->get(route('pv.pedido'))->assertOk()->assertDontSee('fidelizacion-pos.js');
+    }
+
+    public function test_el_vendedor_abre_su_pedido_para_cambiarlo(): void
+    {
+        $this->trabajaConPedidos();
+        $this->pedido();
+        $vendedor = $this->vendedor();
 
         $this->actingAs($vendedor)->getJson(route('pv.pedido.buscar', ['numero' => 1]))->assertOk()->assertJson(['ok' => true]);
     }
