@@ -170,7 +170,14 @@ document.addEventListener('alpine:init', () => {
             this.$watch('observaciones', guardar);
             this.$watch('proformaId', guardar);
 
-            this.$nextTick(() => this.$refs.buscador.focus());
+            this.$nextTick(() => this.enfocarInicio());
+        },
+
+        /** Caja que trabaja con pedidos: el cursor empieza en el N° de pedido (F3); si no, en el buscador (F2) */
+        enfocarInicio() {
+            const pedido = document.getElementById('numero-pedido');
+            if (pedido && !this.carrito.length) pedido.focus();
+            else this.$refs.buscador.focus();
         },
 
         // ---------- Totales ----------
@@ -984,7 +991,7 @@ document.addEventListener('alpine:init', () => {
             this.clienteVarios();
             this.tdocod = CFG.tdocodPred;
             this.reiniciarPago();
-            this.$nextTick(() => this.$refs.buscador.focus());
+            this.$nextTick(() => this.enfocarInicio());
         },
 
         cancelar() {
@@ -1238,6 +1245,7 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
             if (e.key === 'F2') { e.preventDefault(); this.$refs.buscador.focus(); return; }
+            if (e.key === 'F3' && document.getElementById('numero-pedido')) { e.preventDefault(); this.enfocar('numero-pedido'); return; }
             // Punto Venta IA: F4 = hablar
             if (e.key === 'F4' && this.iaEscuchar) { e.preventDefault(); this.iaEscuchar(); return; }
             if (e.key === 'F9') { e.preventDefault(); this.registrar(true); return; }

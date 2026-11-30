@@ -49,7 +49,7 @@
             @elseif (! $soloPedido && ($negocio->trabaja_pedidos ?? false))
                 {{-- Caja de una sucursal que trabaja con pedidos: el número del pedido trae sus productos para cobrar e imprimir --}}
                 <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2">
-                    <label for="numero-pedido" class="text-sm font-black text-amber-900">🧾 N° DE PEDIDO</label>
+                    <label for="numero-pedido" class="text-sm font-black text-amber-900">🧾 N° DE PEDIDO <span class="font-semibold text-amber-700">(F3)</span></label>
                     <input id="numero-pedido" x-model="numeroPedido" @keydown.enter.prevent.stop="buscarPedido()" inputmode="numeric" autocomplete="off" placeholder="Ej. 7"
                            class="h-11 w-28 rounded-xl border-amber-300 text-center text-xl font-black text-slate-800 focus:ring-amber-300 focus:border-amber-500">
                     <button type="button" @click="buscarPedido()" :disabled="buscandoPedido" class="h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold disabled:opacity-50"
