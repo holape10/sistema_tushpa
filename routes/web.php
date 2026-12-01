@@ -61,6 +61,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\DeliveryLiquidacionController;
 use App\Http\Controllers\DescuentosCortesiasController;
+use App\Http\Controllers\DiscotecaController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EncuestaController;
 use App\Http\Controllers\EntradaController;
@@ -195,6 +196,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/comandas/mozo', [ComandasController::class, 'asignarMozo'])->name('comandas.mozo');
     Route::get('/promotores', [PromotorController::class, 'index'])->name('promotores.index');
     Route::post('/promotores/{usuario}/comision', [PromotorController::class, 'comision'])->whereNumber('usuario')->name('promotores.comision');
+    // Modo discoteca: bolsa de tragos, pantalla de los televisores y vigilancia de la noche
+    Route::controller(DiscotecaController::class)->prefix('discoteca')->name('discoteca.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/configuracion', 'guardar')->name('guardar');
+        Route::post('/bolsa', 'trago')->name('trago');
+        Route::post('/bolsa/{producto}/quitar', 'quitarTrago')->whereNumber('producto')->name('trago.quitar');
+        Route::post('/pantalla/nuevo-enlace', 'nuevoEnlace')->name('nuevo_enlace');
+    });
     Route::get('/reportes/descuentos-cortesias', [DescuentosCortesiasController::class, 'index'])->name('descuentos.reporte');
     Route::get('/reportes/consumo-cajas', [ConsumoCajasController::class, 'index'])->name('consumo_cajas.index');
     Route::get('/reportes/propinas', [PropinaController::class, 'index'])->name('propinas.reporte');
@@ -1012,6 +1021,10 @@ Route::get('/asistencia/m/{emp}/{accion}', [AsistenciaController::class, 'celula
 
 // App instalable (PWA): manifiesto por empresa (sin sesión)
 Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+
+// Pantalla de la discoteca para los televisores (sin sesión, con la clave de su enlace)
+Route::get('/pantalla/{token}', [DiscotecaController::class, 'pantalla'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('pantalla.ver');
+Route::get('/pantalla/{token}/datos', [DiscotecaController::class, 'datos'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:120,1')->name('pantalla.datos');
 
 // Consulta pública de comprobantes: {subdominio}/cpe (sin sesión). La validación en SUNAT gasta consultas: con límite
 Route::get('/cpe', [ConsultaCpeController::class, 'index'])->name('cpe.consulta');

@@ -1,7 +1,9 @@
 <?php
+
 namespace App\Support;
 
-use App\Models\{Producto, ProductoPresentacion};
+use App\Models\Producto;
+use App\Models\ProductoPresentacion;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +17,7 @@ class Precios
     public const DIAS = [0 => 'Todos los días', 1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
 
     /**
-     * @param iterable $productos objetos con IdProducto y propun
+     * @param  iterable  $productos  objetos con IdProducto y propun
      * @return array [IdProducto => precio vigente]
      */
     public static function vigentes(iterable $productos, ?Carbon $ahora = null): array
@@ -25,7 +27,7 @@ class Precios
         foreach ($productos as $p) {
             $precios[$p->IdProducto] = (float) $p->propun;
         }
-        if (!$precios) {
+        if (! $precios) {
             return [];
         }
 
@@ -38,7 +40,9 @@ class Precios
                 $precios[$id] = (float) $regla->precio;
             }
         }
-        return $precios;
+
+        // Modo discoteca: los tragos de la bolsa se cobran a su precio de ese momento
+        return Discoteca::aplicarBolsa($precios, $ahora);
     }
 
     public static function de(Producto $producto, ?Carbon $ahora = null): float
@@ -52,11 +56,11 @@ class Precios
      */
     public static function reglaActiva(Collection $reglas, Carbon $ahora): ?object
     {
-        return $reglas->filter(fn($r) => self::aplica($r, $ahora))
+        return $reglas->filter(fn ($r) => self::aplica($r, $ahora))
             ->sortBy([
-                fn($a, $b) => ((int) $a->dia === 0) <=> ((int) $b->dia === 0),
-                fn($a, $b) => self::duracion($a) <=> self::duracion($b),
-                fn($a, $b) => $b->id_precio_dinamico <=> $a->id_precio_dinamico,
+                fn ($a, $b) => ((int) $a->dia === 0) <=> ((int) $b->dia === 0),
+                fn ($a, $b) => self::duracion($a) <=> self::duracion($b),
+                fn ($a, $b) => $b->id_precio_dinamico <=> $a->id_precio_dinamico,
             ])->first();
     }
 
@@ -69,11 +73,12 @@ class Precios
         $ini = substr($r->hora_inicio, 0, 8);
         $fin = substr($r->hora_fin, 0, 8);
         $dia = (int) $r->dia;
-        $esDia = fn(int $d) => $dia === 0 || $dia === $d;
+        $esDia = fn (int $d) => $dia === 0 || $dia === $d;
 
         if ($ini < $fin) {
             return $esDia($hoy) && $hora >= $ini && $hora < $fin;
         }
+
         return ($esDia($hoy) && $hora >= $ini) || ($esDia($ayer) && $hora < $fin);
     }
 
@@ -83,11 +88,13 @@ class Precios
         [$h1, $m1] = array_map('intval', explode(':', $r->hora_inicio));
         [$h2, $m2] = array_map('intval', explode(':', $r->hora_fin));
         $min = ($h2 * 60 + $m2) - ($h1 * 60 + $m1);
+
         return $min > 0 ? $min : $min + 1440;
     }
 
     /**
      * Presentaciones activas de varios productos para mostrarlas en las cajas.
+     *
      * @return Collection [IdProducto => [['id', 'nombre', 'umecod', 'factor', 'precio', 'codigo_barra'], ...]]
      */
     public static function presentaciones(iterable $ids): Collection
@@ -96,10 +103,11 @@ class Precios
         if ($ids->isEmpty()) {
             return collect();
         }
+
         return ProductoPresentacion::whereIn('IdProducto', $ids)->where('estado', 1)
             ->orderBy('factor')->get()
             ->groupBy('IdProducto')
-            ->map(fn($g) => $g->map(fn($x) => [
+            ->map(fn ($g) => $g->map(fn ($x) => [
                 'id' => $x->id_presentacion, 'nombre' => $x->nombre, 'umecod' => $x->umecod,
                 'factor' => (float) $x->factor, 'precio' => (float) $x->precio, 'codigo_barra' => $x->codigo_barra,
             ])->values());

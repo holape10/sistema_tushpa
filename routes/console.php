@@ -16,6 +16,7 @@ use App\Support\AvisosTelegram;
 use App\Support\ClinicaRecordatorios;
 use App\Support\Colas;
 use App\Support\DemoDatos;
+use App\Support\Discoteca;
 use App\Support\Estudio;
 use App\Support\EstudioDescargas;
 use App\Support\GeoIp;
@@ -588,6 +589,38 @@ Artisan::command('dueno:resumen {--noche : Negocios que atienden de noche (resum
     URL::forceRootUrl(null);
     $this->info("Resúmenes enviados: {$enviados}");
 })->purpose('Manda al celular de los dueños y socios el resumen del día (o de la noche)');
+
+// Modo discoteca: cada 15 minutos, lo que se va a acabar y lo que se sale de lo normal, por Telegram al dueño
+Artisan::command('discoteca:vigilar {--ruc= : Solo esta empresa}', function () {
+    $clientes = Tenancy::activa()
+        ? Cliente::where('estado', 'ACTIVO')->when($this->option('ruc'), fn ($q, $ruc) => $q->where('ruc', $ruc))->get()
+        : collect([null]);
+    $avisos = 0;
+    foreach ($clientes as $cliente) {
+        $vigilar = function () use (&$avisos) {
+            if (! Discoteca::disponible()) {
+                return;
+            }
+            foreach (DB::table('empresa_negocios')->whereNotNull('discoteca')->pluck('id_empresa_negocio') as $suc) {
+                if (! Discoteca::config((int) $suc)['vigilancia']) {
+                    continue;
+                }
+                foreach (Discoteca::vigilar((int) $suc) as $a) {
+                    AvisosTelegram::alerta((int) $suc, $a['titulo'], $a['texto']);
+                    $avisos++;
+                }
+            }
+            AvisosTelegram::enviar();   // ahora, con la base de esta empresa
+        };
+        try {
+            $cliente ? Tenancy::en($cliente->base_datos, $vigilar) : $vigilar();
+        } catch (Throwable $e) {
+            $this->error(($cliente?->ruc ?? 'local').': '.$e->getMessage());
+        }
+    }
+    $this->info("Avisos: {$avisos}");
+})->purpose('Modo discoteca: avisa por Telegram lo que se acaba en cada barra y lo que se sale de lo normal en la noche');
+Schedule::command('discoteca:vigilar')->everyFifteenMinutes()->withoutOverlapping(14);
 
 // Resumen al celular del dueño: los negocios de día a las 11 pm, los de noche a las 12:05 pm (cuando cierra la noche)
 Schedule::command('dueno:resumen')->dailyAt('23:00')->withoutOverlapping(30);
