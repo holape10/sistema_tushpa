@@ -484,10 +484,11 @@
                 @endif</label>
             {{-- Meta de cada noche: el sábado no vende lo mismo que el miércoles --}}
             <div class="font-semibold text-gray-600">🌙 Meta de cada {{ ($config->atiende_de_noche ?? false) ? 'noche' : 'día' }} (S/) <span class="font-normal text-xs text-gray-400">vacío = sin meta</span>
-                <div class="mt-1 grid grid-cols-7 gap-1">
-                    @foreach ([1 => 'Lun', 2 => 'Mar', 3 => 'Mié', 4 => 'Jue', 5 => 'Vie', 6 => 'Sáb', 7 => 'Dom'] as $dia => $corto)
-                        <label class="text-center text-[11px] text-gray-500">{{ $corto }}
-                            <input type="number" step="any" min="0" x-model="form.metas_noche[{{ $dia }}]" class="mt-0.5 w-full rounded-lg border-gray-300 px-1 text-center text-xs"></label>
+                <div class="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    @foreach ([1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'] as $dia => $nombre)
+                        <label class="text-xs font-semibold text-gray-500">{{ $nombre }}
+                            <input type="number" step="any" min="0" x-model="form.metas_noche[{{ $dia }}]" placeholder="—"
+                                   class="mt-0.5 w-full h-10 rounded-lg border-gray-300 px-2 text-right text-sm font-semibold text-gray-800 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"></label>
                     @endforeach
                 </div></div>
             <label class="flex items-start gap-2 rounded-xl bg-indigo-50 p-3 font-semibold text-gray-700">
