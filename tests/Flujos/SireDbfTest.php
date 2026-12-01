@@ -119,6 +119,7 @@ class SireDbfTest extends FlujoTestCase
         $this->assertSame(['SIRE', 'F001', '000000134277', '20553510661', '01', 'FACTURA', '2026-05-22', 150.0, 27.0, null, null, 177.0, '63691', '42121', '050002', '0002', '052026', 'S/'],
             [$factura['ORIGEN'], $factura['SERIEDOC'], $factura['NUMDOC'], $factura['RUC_DNI'], $factura['CODDOC'], $factura['DESDOC'], $factura['FECHADOC'],
                 $factura['OGYE'], $factura['IGV_1'], $factura['IGV_2'], $factura['IGV_3'], $factura['TOTAL'], $factura['CTACARGO'], $factura['CTAABONO'], $factura['NORDEN'], $factura['NUM1'], $factura['FCON'], $factura['MONEDA']]);
+        $this->assertSame(['CO052600001', 'CO052600002', 'CO052600003'], array_column($filas, 'CODMOV'), 'CO + mes + año + correlativo del mes.');
         $this->assertSame([94.0, ''], [$factura['IMP7'], $factura['CODDESTINO']], 'El centro de costo va en IMP7.');
         $this->assertSame('10411', $factura['CTACANCE'], 'La cuenta de cancelación (la del medio de pago) va en CTACANCE.');
         $this->assertSame(['01', '03', 'OP-778899', '2026-05-25'], [$factura['FPAGO'], $factura['MPAGO'], $factura['NCHEQUE'], $factura['FEPAGO']],

@@ -612,7 +612,7 @@ class SireDbf
             $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
                 'ORIGEN' => 'SIRE', 'NUMDOC' => str_pad($c['numero'], 12, '0', STR_PAD_LEFT), 'SERIEDOC' => $c['serie'], 'RUC_DNI' => $c['ruc'], 'TIPO_2' => self::tipoDocumento($c),
-                'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => 'COMP'.str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
+                'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => 'CO'.$mes.substr((string) $anio, -2).str_pad((string) $n, 5, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
                 'CODDOC' => $c['tipo'], 'DESDOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'],
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
                 // Lo que se canceló: al contado el total; al crédito todavía nada (0)
