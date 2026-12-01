@@ -8,6 +8,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         body { background: radial-gradient(circle at 20% 0%, #4c1d95 0%, #0f0a1e 45%, #05030c 100%); }
+        [x-cloak] { display: none !important; }
         .neon { text-shadow: 0 0 12px rgba(217, 70, 239, .8), 0 0 28px rgba(217, 70, 239, .45); }
         .sube { color: #4ade80; } .baja { color: #f87171; }
         @keyframes latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
@@ -59,6 +60,22 @@
         </section>
     </main>
 
+    {{-- El Rey de la noche anterior, coronado abajo --}}
+    <div x-show="rey" x-cloak class="fixed bottom-[2vh] left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 text-amber-950 px-[2.5vw] py-[1vh] text-[1.8vw] font-black shadow-xl">
+        👑 Rey de la noche anterior: <span x-text="rey ? rey.mesa : ''"></span>
+    </div>
+
+    {{-- Dedicatoria pagada --}}
+    <template x-if="dedicando">
+        <div class="fixed inset-0 flex items-center justify-center bg-black/70 z-50">
+            <div class="celebra text-center rounded-[3vw] bg-gradient-to-br from-pink-500 via-rose-600 to-purple-800 px-[6vw] py-[6vh] shadow-2xl ring-4 ring-pink-200/70 max-w-[85vw]">
+                <p class="text-[6vw]">💌</p>
+                <p class="text-[4.2vw] font-black leading-tight neon" x-text="dedicando.mensaje"></p>
+                <p class="mt-[2vh] text-[2vw] font-bold text-white/85" x-show="dedicando.mesa" x-text="'— ' + dedicando.mesa"></p>
+            </div>
+        </div>
+    </template>
+
     {{-- Celebración: una mesa pidió algo grande --}}
     <template x-if="celebrando">
         <div class="fixed inset-0 flex items-center justify-center bg-black/60 z-50">
@@ -75,7 +92,7 @@
             const URL_DATOS = @js(route('pantalla.datos', $token));
             const colores = ['#f0abfc', '#fde047', '#67e8f9', '#86efac', '#fca5a5', '#c4b5fd'];
             return {
-                hora: '', bolsa: [], ranking: [], cola: [], celebrando: null, ultimo: 0,
+                hora: '', bolsa: [], ranking: [], cola: [], celebrando: null, ultimo: 0, rey: null, dedicando: null, vistas: new Set(), dedicatorias: [],
                 async iniciar() {
                     await this.cargar();
                     setInterval(() => this.cargar(), 5000);
@@ -86,14 +103,23 @@
                         const r = await fetch(URL_DATOS + '?despues=' + this.ultimo, { headers: { Accept: 'application/json' }, cache: 'no-store' });
                         if (!r.ok) return;
                         const d = await r.json();
-                        this.hora = d.hora; this.bolsa = d.bolsa; this.ranking = d.ranking;
+                        this.hora = d.hora; this.bolsa = d.bolsa; this.ranking = d.ranking; this.rey = d.rey;
+                        // Cada dedicatoria aprobada sale una vez en este televisor
+                        for (const x of d.dedicatorias || []) { if (!this.vistas.has(x.id)) { this.vistas.add(x.id); this.dedicatorias.push(x); } }
                         // La primera vez solo se toma la marca (no se celebra lo de antes de abrir la pantalla)
                         if (this.ultimo === 0) { this.ultimo = Math.max(1, ...d.celebraciones.map(c => c.id)); return; }
                         for (const c of d.celebraciones) { this.cola.push(c); this.ultimo = Math.max(this.ultimo, c.id); }
                     } catch (e) { /* sin conexión: sigue con lo último */ }
                 },
                 siguiente() {
-                    if (this.celebrando || !this.cola.length) return;
+                    if (this.celebrando || this.dedicando) return;
+                    if (this.dedicatorias.length) {
+                        this.dedicando = this.dedicatorias.shift();
+                        this.confeti();
+                        setTimeout(() => { this.dedicando = null; }, 12000);
+                        return;
+                    }
+                    if (!this.cola.length) return;
                     this.celebrando = this.cola.shift();
                     this.confeti();
                     setTimeout(() => { this.celebrando = null; }, 8000);

@@ -73,6 +73,37 @@
 
     <main class="max-w-3xl mx-auto px-3 pt-3 pb-4">
         <p x-show="!carrito.length && !q.trim()" class="text-xs text-slate-500 mb-2.5">👆 Toca un plato para agregarlo. Al terminar, toca <b>Ver mi pedido</b> y envíalo al mozo.</p>
+        {{-- Modo discoteca: la bolsa de tragos en vivo y la dedicatoria para la pantalla --}}
+        @php $dedicaEnCarta = ($dedicatoria ?? null) ? collect($categorias)->flatMap(fn ($c) => $c['productos'])->firstWhere('id', $dedicatoria ?? null) : null; @endphp
+        @if (! empty($bolsa))
+            <section x-init="iniciarBolsa()" class="mb-3 rounded-2xl bg-gradient-to-br from-purple-900 to-indigo-900 text-white p-3 shadow">
+                <p class="text-sm font-black">📈 Bolsa de tragos <span class="font-normal text-white/70">· precios en vivo</span></p>
+                <template x-for="t in bolsa" :key="t.id">
+                    <div class="mt-1.5 flex items-center gap-2 rounded-xl px-2.5 py-2" :class="t.crash ? 'bg-gradient-to-r from-rose-600 to-amber-500' : 'bg-white/10'">
+                        <span class="flex-1 text-sm font-bold truncate" x-text="t.nombre"></span>
+                        <span x-show="t.crash" class="text-[11px] font-black">💥 CRASH</span>
+                        <span x-show="!t.crash && t.cambio !== 0" class="text-[11px] font-black" :class="t.cambio > 0 ? 'text-green-300' : 'text-red-300'" x-text="t.cambio > 0 ? '▲' : '▼'"></span>
+                        <span class="text-sm font-black tabular-nums" x-text="soles(t.precio)"></span>
+                        <button type="button" x-show="tieneProducto(t.id)" @click="agregar(t.id)" class="h-8 w-8 rounded-lg bg-white text-purple-800 font-black">+</button>
+                    </div>
+                </template>
+                <p class="mt-1.5 text-[11px] text-white/60">Se cobra el precio del momento en que envías tu pedido.</p>
+            </section>
+        @endif
+        @if ($dedicaEnCarta)
+            <button type="button" @click="dedicar = ''" class="mb-3 w-full rounded-2xl bg-gradient-to-r from-pink-500 to-rose-600 text-white p-3 text-left shadow">
+                <span class="block font-black">💌 Dedicatoria en la pantalla · {{ $soles($dedicaEnCarta['precio']) }}</span>
+                <span class="block text-xs text-white/85">Tu mensaje en los televisores: un saludo, un cumpleaños, lo que quieras.</span>
+            </button>
+            <div x-show="dedicar !== null" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-3" @click.self="dedicar = null">
+                <form @submit.prevent="agregarDedicatoria({{ $dedicaEnCarta['id'] }})" class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3">
+                    <p class="text-lg font-black text-slate-800">💌 Tu dedicatoria</p>
+                    <textarea x-model="dedicar" maxlength="80" rows="3" placeholder="Ej. ¡Feliz cumpleaños Ana! Te queremos" class="w-full rounded-2xl border-slate-300 text-base"></textarea>
+                    <p class="text-xs text-slate-500">La revisamos antes de mostrarla. Se suma a tu cuenta: {{ $soles($dedicaEnCarta['precio']) }}.</p>
+                    <button class="w-full h-12 rounded-2xl bg-rose-600 text-white font-black" :disabled="!dedicar || !dedicar.trim()">Agregar a mi pedido</button>
+                </form>
+            </div>
+        @endif
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             @foreach ($categorias as $c)
                 @foreach ($c['productos'] as $p)
@@ -469,6 +500,29 @@
                 unidades() { return this.carrito.reduce((s, i) => s + i.cantidad, 0); },
                 subtotal() { return Math.round(this.carrito.reduce((s, i) => s + i.precio * i.cantidad, 0) * 100) / 100; },
                 cantidadDe(id) { return this.carrito.filter(i => i.id === id).reduce((s, i) => s + i.cantidad, 0); },
+                // Modo discoteca: bolsa de tragos en vivo (el precio de la carta se actualiza) y dedicatoria
+                bolsa: @js($bolsa ?? []), dedicar: null,
+                tieneProducto(id) { return !!PRODUCTOS[id]; },
+                iniciarBolsa() {
+                    const actualizar = async () => {
+                        try {
+                            this.bolsa = await (await fetch(@js(route('carta.bolsa', $negocio->id_empresa_negocio)), { headers: { Accept: 'application/json' }, cache: 'no-store' })).json();
+                            for (const t of this.bolsa) {
+                                if (PRODUCTOS[t.id]) PRODUCTOS[t.id].precio = t.precio;
+                                this.carrito.filter(i => i.id === t.id && !i.presentacion).forEach(i => { i.precio = t.precio; });
+                            }
+                        } catch (e) { /* sin conexión: sigue con lo último */ }
+                    };
+                    setInterval(actualizar, 20000);
+                },
+                agregarDedicatoria(id) {
+                    const texto = String(this.dedicar || '').trim().slice(0, 80);
+                    if (!texto || !PRODUCTOS[id]) return;
+                    this.carrito.push({ clave: 'ded-' + Date.now(), id, presentacion: null, opciones: null, nombre: '💌 ' + texto, precio: PRODUCTOS[id].precio, cantidad: 1, nota: texto });
+                    guardar(CLAVE, this.carrito);
+                    this.dedicar = null;
+                    this.abrirPedido();
+                },
                 agregar(id) {
                     const p = PRODUCTOS[id];
                     if (p.presentaciones.length) {

@@ -8,6 +8,7 @@ use App\Models\Producto;
 use App\Support\Carta;
 use App\Support\CartaMesa;
 use App\Support\Delivery;
+use App\Support\Discoteca;
 use App\Support\PedidoCarta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +42,9 @@ class CartaController extends Controller
             'categorias' => Carta::categorias($negocio->id_empresa_negocio),
             'mesa' => $mesa,
             'pedidoMesa' => $pedidoMesa ? ['id' => (int) $fila->mes_id, 'k' => (string) $request->query('k')] : null,
+            // Modo discoteca en la mesa: la bolsa de tragos en vivo y la dedicatoria para la pantalla
+            'bolsa' => $pedidoMesa ? Discoteca::bolsaPantalla($negocio->id_empresa_negocio) : [],
+            'dedicatoria' => $pedidoMesa ? (Discoteca::config($negocio->id_empresa_negocio)['dedicatoria'] ?: null) : null,
             'delivery' => $delivery,
             'mediosPago' => array_diff_key(Delivery::MEDIOS_PAGO, ['PAGADO' => 1]),
             'conTarifas' => $delivery && Delivery::tarifas($negocio->id_empresa_negocio),

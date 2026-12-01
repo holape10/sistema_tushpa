@@ -2,6 +2,7 @@
 
 namespace Tests\Flujos;
 
+use App\Support\CartaMesa;
 use App\Support\Discoteca;
 use App\Support\Precios;
 use App\Support\VentaDirecta;
@@ -122,7 +123,67 @@ class DiscotecaTest extends FlujoTestCase
         $this->postJson(route('discoteca.trago'), ['IdProducto' => $cuba->IdProducto, 'precio_min' => 30, 'precio_max' => 20])->assertStatus(422);
         $this->postJson(route('discoteca.trago'), ['IdProducto' => $cuba->IdProducto, 'precio_min' => 18, 'precio_max' => 32])->assertOk();
 
-        $this->assertSame(['bolsa' => true, 'ranking' => true, 'montos' => false, 'celebrar_desde' => 250.0, 'vigilancia' => true], Discoteca::config($this->sucursal));
+        $this->assertSame(['bolsa' => true, 'ranking' => true, 'montos' => false, 'celebrar_desde' => 250.0, 'vigilancia' => true, 'dedicatoria' => 0, 'rey' => false, 'rey_premio' => 0.0], Discoteca::config($this->sucursal));
         $this->assertSame(1, Discoteca::tragos($this->sucursal)->count());
+    }
+
+    private function mesa(string $nombre): int
+    {
+        $piso = DB::table('pisos')->where('pis_nom', 'BOX')->where('id_empresa_negocio', $this->sucursal)->value('pis_id')
+            ?? DB::table('pisos')->insertGetId(['pis_nom' => 'BOX', 'id_empresa_negocio' => $this->sucursal]);
+
+        return DB::table('mesas')->insertGetId(['mes_nom' => $nombre, 'pis_id' => $piso, 'mes_est' => 'Libre', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal]);
+    }
+
+    public function test_las_dedicatorias_se_aprueban_y_salen_en_la_pantalla(): void
+    {
+        $dedicatoria = $this->producto('DEDICATORIA', 20);
+        $this->activar(['dedicatoria' => $dedicatoria->IdProducto]);
+        $ped = $this->pedido($dedicatoria, 1, $this->mesa('BOX 3'));
+        DB::table('pedidos_detalle')->where('ped_id', $ped)->update(['item_obs' => 'FELIZ CUMPLE ANA']);
+        $token = Discoteca::token($this->sucursal);
+
+        $lista = $this->getJson(route('dedicatorias.index'))->assertOk()->json();
+        $this->assertSame([['BOX 3', 'FELIZ CUMPLE ANA', null]], array_map(fn ($d) => [$d['mesa'], $d['mensaje'], $d['estado']], $lista));
+        $this->assertSame([], $this->getJson(route('pantalla.datos', $token))->json('dedicatorias'), 'Sin aprobar no sale.');
+
+        $this->postJson(route('dedicatorias.decidir', $lista[0]['id']), ['aprobar' => true, 'mensaje' => '¡Feliz cumple Ana!'])->assertOk();
+        $this->assertSame([['mesa' => 'BOX 3', 'mensaje' => '¡FELIZ CUMPLE ANA!']],
+            array_map(fn ($d) => array_diff_key($d, ['id' => 0]), $this->getJson(route('pantalla.datos', $token))->json('dedicatorias')));
+        $this->get(route('dedicatorias.index'))->assertOk()->assertSee('Dedicatorias de la noche');
+    }
+
+    public function test_el_rey_de_la_noche_gana_su_cupon(): void
+    {
+        $this->activar(['rey' => true, 'rey_premio' => 50]);
+        foreach (['BOX 1' => 300, 'BOX 2' => 100] as $mesa => $monto) {
+            $id = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('BOTELLA '.$mesa, $monto), 1]]), 'PV');
+            DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->update(['mes_id' => $this->mesa($mesa), 'fecha_hora' => now()->subDay()->setTime(23, 0)]);
+        }
+
+        $rey = Discoteca::reyAnterior($this->sucursal);
+        $this->assertSame('BOX 1', $rey->mesa);
+        $this->assertStringStartsWith('REY', $rey->cupon_codigo);
+        $cupon = DB::table('cupones')->where('id', $rey->cupon_id)->first();
+        $this->assertSame([50.0, 1], [(float) $cupon->valor, (int) $cupon->usos_max]);
+        $this->assertSame($rey->id, Discoteca::reyAnterior($this->sucursal)->id, 'Un solo rey por noche.');
+        $this->assertSame('BOX 1', $this->getJson(route('pantalla.datos', Discoteca::token($this->sucursal)))->json('rey.mesa'));
+
+        $this->postJson(route('discoteca.rey.telefono', $rey->id), ['telefono' => '987 654 321'])->assertOk()->assertJson(['numero' => '51987654321']);
+        $this->assertStringContainsString($rey->cupon_codigo, Discoteca::mensajeRey(Discoteca::reyes($this->sucursal)->first(), 'CORPORATION 360'));
+    }
+
+    public function test_la_carta_qr_de_la_mesa_muestra_la_bolsa_en_vivo(): void
+    {
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['carta_activa' => 1, 'carta_pedido_mesa' => 1]);
+        $this->activar(['bolsa' => true]);
+        $cuba = $this->producto('CUBA LIBRE', 25);
+        $this->enBolsa($cuba, 15, 35);
+        $mesa = $this->mesa('BOX 7');
+
+        $this->get(route('carta.ver', ['sucursal' => $this->sucursal, 'mesa' => $mesa, 'k' => CartaMesa::firma($mesa)]))->assertOk()
+            ->assertSee('Bolsa de tragos')->assertSee('iniciarBolsa()', false);
+        $this->assertSame($cuba->IdProducto, $this->getJson(route('carta.bolsa', $this->sucursal))->assertOk()->json('0.id'));
     }
 }

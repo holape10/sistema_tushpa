@@ -203,7 +203,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/bolsa', 'trago')->name('trago');
         Route::post('/bolsa/{producto}/quitar', 'quitarTrago')->whereNumber('producto')->name('trago.quitar');
         Route::post('/pantalla/nuevo-enlace', 'nuevoEnlace')->name('nuevo_enlace');
+        Route::post('/rey/{id}/telefono', 'telefonoRey')->whereNumber('id')->name('rey.telefono');
     });
+    Route::get('/dedicatorias', [DiscotecaController::class, 'dedicatorias'])->name('dedicatorias.index');
+    Route::post('/dedicatorias/{id}', [DiscotecaController::class, 'decidir'])->whereNumber('id')->name('dedicatorias.decidir');
     Route::get('/reportes/descuentos-cortesias', [DescuentosCortesiasController::class, 'index'])->name('descuentos.reporte');
     Route::get('/reportes/consumo-cajas', [ConsumoCajasController::class, 'index'])->name('consumo_cajas.index');
     Route::get('/reportes/propinas', [PropinaController::class, 'index'])->name('propinas.reporte');
@@ -1024,6 +1027,7 @@ Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('p
 
 // Pantalla de la discoteca para los televisores (sin sesión, con la clave de su enlace)
 Route::get('/pantalla/{token}', [DiscotecaController::class, 'pantalla'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('pantalla.ver');
+Route::get('/carta/{sucursal}/bolsa', [DiscotecaController::class, 'bolsaCarta'])->whereNumber('sucursal')->middleware('throttle:60,1')->name('carta.bolsa');
 Route::get('/pantalla/{token}/datos', [DiscotecaController::class, 'datos'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:120,1')->name('pantalla.datos');
 
 // Consulta pública de comprobantes: {subdominio}/cpe (sin sesión). La validación en SUNAT gasta consultas: con límite

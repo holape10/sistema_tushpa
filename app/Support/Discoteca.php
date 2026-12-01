@@ -21,7 +21,11 @@ use Illuminate\Support\Str;
  */
 class Discoteca
 {
-    public const DEFECTO = ['bolsa' => false, 'ranking' => false, 'montos' => false, 'celebrar_desde' => 300, 'vigilancia' => false];
+    public const DEFECTO = ['bolsa' => false, 'ranking' => false, 'montos' => false, 'celebrar_desde' => 300, 'vigilancia' => false,
+        // Dedicatorias: el producto que se vende como dedicatoria (0 = sin dedicatorias)
+        'dedicatoria' => 0,
+        // Rey de la noche: el box que más consumió gana un cupón de este monto para su próxima visita (0 = sin cupón)
+        'rey' => false, 'rey_premio' => 0];
 
     /** Minutos de pedidos que mueven el precio de la bolsa */
     private const VENTANA_BOLSA = 15;
@@ -47,6 +51,8 @@ class Discoteca
 
         $c = array_merge(self::DEFECTO, array_intersect_key($guardado, self::DEFECTO));
         $c['celebrar_desde'] = (float) $c['celebrar_desde'];
+        $c['dedicatoria'] = (int) $c['dedicatoria'];
+        $c['rey_premio'] = (float) $c['rey_premio'];
 
         return $c;
     }
@@ -56,6 +62,7 @@ class Discoteca
         $c = [
             'bolsa' => (bool) ($d['bolsa'] ?? false), 'ranking' => (bool) ($d['ranking'] ?? false), 'montos' => (bool) ($d['montos'] ?? false),
             'celebrar_desde' => max(0, round((float) ($d['celebrar_desde'] ?? 300), 2)), 'vigilancia' => (bool) ($d['vigilancia'] ?? false),
+            'dedicatoria' => (int) ($d['dedicatoria'] ?? 0), 'rey' => (bool) ($d['rey'] ?? false), 'rey_premio' => max(0, round((float) ($d['rey_premio'] ?? 0), 2)),
         ];
         DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->update(['discoteca' => json_encode($c)]);
     }
@@ -214,12 +221,22 @@ class Discoteca
     public static function ranking(int $suc, int $cuantas = 5, ?Carbon $ahora = null): array
     {
         $ahora ??= now();
-        $inicio = self::inicioNoche($suc, $ahora);
+
+        return self::rankingEntre($suc, self::inicioNoche($suc, $ahora), $ahora, true, $cuantas);
+    }
+
+    /**
+     * Ranking de mesas entre dos momentos (con lo que aún tienen abierto, o solo lo cobrado si la noche ya terminó).
+     *
+     * @return list<array{mes_id: int, mesa: string, zona: string, total: float}>
+     */
+    private static function rankingEntre(int $suc, Carbon $inicio, Carbon $ahora, bool $abiertos, int $cuantas): array
+    {
         $cobrado = DB::table('cpe_cabecera')->where('id_empresa_negocio', $suc)->whereNull('ccabaj')->whereNotNull('mes_id')->where('mes_id', '>', 0)
             ->whereNotIn('tdocod', ['07', '08'])->whereBetween('fecha_hora', [$inicio, $ahora])
             ->groupBy('mes_id')->selectRaw('mes_id, SUM(ccaitv) as total')->pluck('total', 'mes_id');
-        $abierto = DB::table('pedidos')->where('id_empresa_negocio', $suc)->where('ped_est', 'Aperturado')->whereNotNull('mes_id')
-            ->where('fecha_hora', '>=', $inicio)->groupBy('mes_id')->selectRaw('mes_id, SUM(ped_tot) as total')->pluck('total', 'mes_id');
+        $abierto = $abiertos ? DB::table('pedidos')->where('id_empresa_negocio', $suc)->where('ped_est', 'Aperturado')->whereNotNull('mes_id')
+            ->where('fecha_hora', '>=', $inicio)->groupBy('mes_id')->selectRaw('mes_id, SUM(ped_tot) as total')->pluck('total', 'mes_id') : collect();
         $totales = [];
         foreach ([$cobrado, $abierto] as $fuente) {
             foreach ($fuente as $mesa => $t) {
@@ -231,8 +248,8 @@ class Discoteca
         $mesas = DB::table('mesas as m')->leftJoin('pisos as p', 'p.pis_id', '=', 'm.pis_id')->whereIn('m.mes_id', array_keys($top) ?: [0])
             ->get(['m.mes_id', 'm.mes_nom', 'p.pis_nom'])->keyBy('mes_id');
 
-        return collect($top)->map(fn ($t, $mesa) => ['mesa' => (string) ($mesas[$mesa]->mes_nom ?? 'Mesa'), 'zona' => (string) ($mesas[$mesa]->pis_nom ?? ''),
-            'total' => round($t, 2)])->values()->all();
+        return collect($top)->map(fn ($t, $mesa) => ['mes_id' => (int) $mesa, 'mesa' => (string) ($mesas[$mesa]->mes_nom ?? 'Mesa'),
+            'zona' => (string) ($mesas[$mesa]->pis_nom ?? ''), 'total' => round($t, 2)])->values()->all();
     }
 
     /**
@@ -257,6 +274,122 @@ class Discoteca
             ->get(['d.ped_det_id', 'd.descripcion', 'd.ped_det_can', 'm.mes_nom', 'pi.pis_nom'])
             ->map(fn ($l) => ['id' => (int) $l->ped_det_id, 'mesa' => (string) ($l->mes_nom ?? 'Barra'), 'zona' => (string) ($l->pis_nom ?? ''),
                 'producto' => (string) $l->descripcion, 'cantidad' => (float) $l->ped_det_can])->all();
+    }
+
+    // ------------------------------------------------------------------ dedicatorias
+
+    /**
+     * Las dedicatorias de la noche: cada línea del producto "Dedicatoria" pedida en una mesa (su mensaje es la nota),
+     * con lo que decidió la caja (null = por revisar).
+     *
+     * @return list<array{id: int, mesa: string, mensaje: string, hora: string, estado: ?string}>
+     */
+    public static function dedicatorias(int $suc, ?Carbon $ahora = null): array
+    {
+        $ahora ??= now();
+        $producto = self::config($suc)['dedicatoria'];
+        if (! $producto || ! Schema::hasTable('dedicatorias')) {
+            return [];
+        }
+
+        return DB::table('pedidos_detalle as d')->join('pedidos as p', 'p.ped_id', '=', 'd.ped_id')
+            ->leftJoin('mesas as m', 'm.mes_id', '=', 'p.mes_id')->leftJoin('dedicatorias as x', 'x.ped_det_id', '=', 'd.ped_det_id')
+            ->where('p.id_empresa_negocio', $suc)->where('d.IdProducto', $producto)->where('d.estadoitem', '!=', 'Eliminado')
+            ->where('d.fecha_hora', '>=', self::inicioNoche($suc, $ahora))->orderByDesc('d.ped_det_id')
+            ->get(['d.ped_det_id', 'd.item_obs', 'd.fecha_hora', 'm.mes_nom', 'x.estado', 'x.mensaje'])
+            ->map(fn ($l) => ['id' => (int) $l->ped_det_id, 'mesa' => (string) ($l->mes_nom ?? 'Barra'),
+                'mensaje' => (string) ($l->mensaje ?? $l->item_obs ?? ''), 'hora' => Carbon::parse($l->fecha_hora)->format('H:i'), 'estado' => $l->estado])->all();
+    }
+
+    /** La caja aprueba (sale en la pantalla ahora) o rechaza una dedicatoria; al aprobar puede corregir el mensaje */
+    public static function decidirDedicatoria(int $suc, int $pedDetId, bool $aprobar, ?string $mensaje, ?int $usuario): void
+    {
+        $linea = collect(self::dedicatorias($suc))->firstWhere('id', $pedDetId);
+        if (! $linea) {
+            throw new \RuntimeException('Esa dedicatoria ya no está.');
+        }
+        $texto = mb_strtoupper(mb_substr(trim((string) ($mensaje ?? $linea['mensaje'])), 0, 120)) ?: null;
+        DB::table('dedicatorias')->upsert([['id_empresa_negocio' => $suc, 'ped_det_id' => $pedDetId, 'estado' => $aprobar ? 'APROBADA' : 'RECHAZADA',
+            'mensaje' => $texto, 'IdUsuario' => $usuario, 'aprobada_at' => $aprobar ? now() : null, 'created_at' => now(), 'updated_at' => now()]],
+            ['ped_det_id'], ['estado', 'mensaje', 'IdUsuario', 'aprobada_at', 'updated_at']);
+    }
+
+    /**
+     * Las aprobadas en los últimos 2 minutos (cada televisor muestra cada una una vez).
+     *
+     * @return list<array{id: int, mesa: string, mensaje: string}>
+     */
+    public static function dedicatoriasPantalla(int $suc, ?Carbon $ahora = null): array
+    {
+        $ahora ??= now();
+        if (! self::config($suc)['dedicatoria'] || ! Schema::hasTable('dedicatorias')) {
+            return [];
+        }
+
+        return DB::table('dedicatorias as x')->join('pedidos_detalle as d', 'd.ped_det_id', '=', 'x.ped_det_id')
+            ->join('pedidos as p', 'p.ped_id', '=', 'd.ped_id')->leftJoin('mesas as m', 'm.mes_id', '=', 'p.mes_id')
+            ->where('x.id_empresa_negocio', $suc)->where('x.estado', 'APROBADA')->whereBetween('x.aprobada_at', [$ahora->copy()->subMinutes(2), $ahora])
+            ->orderBy('x.aprobada_at')->get(['x.id', 'x.mensaje', 'm.mes_nom'])
+            ->map(fn ($x) => ['id' => (int) $x->id, 'mesa' => (string) ($x->mes_nom ?? ''), 'mensaje' => (string) $x->mensaje])->all();
+    }
+
+    // ------------------------------------------------------------------ Rey de la noche
+
+    /**
+     * El Rey de la noche que terminó (la mesa que más consumió, sin contar lo que quedó abierto). Se decide la primera
+     * vez que se consulta después de esa noche y, si hay premio, se le crea un cupón de un solo uso por 30 días.
+     */
+    public static function reyAnterior(int $suc, ?Carbon $ahora = null): ?object
+    {
+        $ahora ??= now();
+        $c = self::config($suc);
+        if (! $c['rey'] || ! Schema::hasTable('reyes_noche')) {
+            return null;
+        }
+        $fin = self::inicioNoche($suc, $ahora);
+        $inicio = $fin->copy()->subDay();
+        $noche = $inicio->toDateString();
+        $rey = DB::table('reyes_noche')->where('id_empresa_negocio', $suc)->where('noche', $noche)->first();
+        if ($rey) {
+            return $rey;
+        }
+        $primero = self::rankingEntre($suc, $inicio, $fin->copy()->subSecond(), false, 1)[0] ?? null;
+        if (! $primero) {
+            return null;
+        }
+        $cupon = null;
+        $codigo = null;
+        if ($c['rey_premio'] > 0 && Schema::hasTable('cupones')) {
+            $codigo = 'REY'.strtoupper(Str::random(5));
+            $cupon = DB::table('cupones')->insertGetId(['id_empresa_negocio' => $suc, 'codigo' => $codigo,
+                'descripcion' => mb_substr('Rey de la noche '.$inicio->format('d/m').' · '.$primero['mesa'], 0, 120), 'tipo' => 'S', 'valor' => $c['rey_premio'],
+                'minimo' => 0, 'desde' => $ahora->toDateString(), 'hasta' => $ahora->copy()->addDays(30)->toDateString(), 'usos_max' => 1, 'usos' => 0,
+                'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        DB::table('reyes_noche')->insertOrIgnore(['id_empresa_negocio' => $suc, 'noche' => $noche, 'mes_id' => $primero['mes_id'], 'mesa' => $primero['mesa'],
+            'zona' => $primero['zona'] ?: null, 'total' => $primero['total'], 'cupon_id' => $cupon, 'cupon_codigo' => $codigo, 'created_at' => now(), 'updated_at' => now()]);
+
+        return DB::table('reyes_noche')->where('id_empresa_negocio', $suc)->where('noche', $noche)->first();
+    }
+
+    /** @return Collection<int, object> los últimos reyes, con su cupón */
+    public static function reyes(int $suc, int $cuantos = 10)
+    {
+        if (! Schema::hasTable('reyes_noche')) {
+            return collect();
+        }
+
+        return DB::table('reyes_noche as r')->leftJoin('cupones as c', 'c.id', '=', 'r.cupon_id')->where('r.id_empresa_negocio', $suc)
+            ->orderByDesc('r.noche')->limit($cuantos)->get(['r.*', 'c.valor as premio', 'c.hasta as vence', 'c.usos as usado']);
+    }
+
+    /** Mensaje de WhatsApp para avisarle al Rey su premio */
+    public static function mensajeRey(object $rey, string $negocio): string
+    {
+        return "👑 ¡Felicitaciones! Tu mesa {$rey->mesa} fue el REY DE LA NOCHE en {$negocio} el ".Carbon::parse($rey->noche)->format('d/m').'.'
+            .($rey->cupon_codigo ? "\n\n🎁 Tu premio: S/ ".number_format((float) ($rey->premio ?? 0), 2)." de consumo en tu próxima visita.\nTu código: *{$rey->cupon_codigo}* (vale hasta el "
+                .Carbon::parse($rey->vence)->format('d/m').').' : '')
+            ."\n\n¡Te esperamos!";
     }
 
     // ------------------------------------------------------------------ vigilancia de la noche

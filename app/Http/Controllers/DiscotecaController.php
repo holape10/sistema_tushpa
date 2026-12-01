@@ -28,8 +28,14 @@ class DiscotecaController extends Controller
         $suc = $this->sucursal();
         $enBolsa = Discoteca::tragos($suc);
 
+        $negocio = (string) DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->value('nombre_comercial');
+        Discoteca::reyAnterior($suc);
+
         return view('empresas.discoteca.index', [
             'config' => Discoteca::config($suc), 'tragos' => $enBolsa,
+            // Para la dedicatoria: cualquier producto de la sucursal (ej. uno llamado "DEDICATORIA" de S/ 20)
+            'todos' => DB::table('productos')->where('id_empresa_negocio', $suc)->where('proest', 'Activo')->orderBy('pronom')->get(['IdProducto', 'pronom', 'propun']),
+            'reyes' => Discoteca::reyes($suc)->map(fn ($r) => (array) $r + ['whatsapp' => Discoteca::mensajeRey($r, $negocio)])->values(),
             'pantalla' => route('pantalla.ver', Discoteca::token($suc)),
             // Para agregar a la bolsa: los productos que se venden (los que ya están no se repiten)
             'productos' => DB::table('productos')->where('id_empresa_negocio', $suc)->where('proest', 'Activo')->where('propun', '>', 0)
@@ -41,7 +47,11 @@ class DiscotecaController extends Controller
     {
         $suc = $this->sucursal();
         $d = $request->validate(['bolsa' => 'boolean', 'ranking' => 'boolean', 'montos' => 'boolean', 'vigilancia' => 'boolean',
-            'celebrar_desde' => 'nullable|numeric|min:0|max:99999'], [], ['celebrar_desde' => 'monto para celebrar']);
+            'celebrar_desde' => 'nullable|numeric|min:0|max:99999', 'dedicatoria' => 'nullable|integer|min:0', 'rey' => 'boolean',
+            'rey_premio' => 'nullable|numeric|min:0|max:99999'], [], ['celebrar_desde' => 'monto para celebrar', 'rey_premio' => 'premio del Rey de la noche']);
+        if (! empty($d['dedicatoria'])) {
+            abort_unless(DB::table('productos')->where('IdProducto', $d['dedicatoria'])->where('id_empresa_negocio', $suc)->exists(), 422, 'Ese producto no es de esta sucursal.');
+        }
         Discoteca::guardarConfig($suc, $d);
 
         return response()->json(['ok' => true]);
@@ -80,6 +90,49 @@ class DiscotecaController extends Controller
         return response()->json(['ok' => true, 'enlace' => route('pantalla.ver', Discoteca::token($suc, true))]);
     }
 
+    /** El celular del Rey de la noche (para mandarle su premio por WhatsApp) */
+    public function telefonoRey(Request $request, int $id): JsonResponse
+    {
+        $suc = $this->sucursal();
+        $d = $request->validate(['telefono' => ['required', 'regex:/^\+?[\d\s]{9,15}$/']], [], ['telefono' => 'celular']);
+        $numero = preg_replace('/\D/', '', $d['telefono']);
+        DB::table('reyes_noche')->where('id', $id)->where('id_empresa_negocio', $suc)->update(['telefono' => $numero, 'updated_at' => now()]);
+
+        return response()->json(['ok' => true, 'numero' => strlen($numero) === 9 ? '51'.$numero : $numero]);
+    }
+
+    // ------------------------------------------------------------------ dedicatorias (caja y administrador)
+
+    private function sucursalCaja(): int
+    {
+        abort_unless(Auth::user()->esAdminOCaja(), 403, 'Solo Administrador o Caja aprueban las dedicatorias.');
+        abort_unless(Discoteca::disponible(), 404);
+
+        return (int) Auth::user()->id_empresa_negocio;
+    }
+
+    public function dedicatorias(Request $request): View|JsonResponse
+    {
+        $suc = $this->sucursalCaja();
+        $lista = Discoteca::dedicatorias($suc);
+
+        return $request->expectsJson() ? response()->json($lista)
+            : view('empresas.discoteca.dedicatorias', ['lista' => $lista, 'activo' => (bool) Discoteca::config($suc)['dedicatoria']]);
+    }
+
+    public function decidir(Request $request, int $id): JsonResponse
+    {
+        $suc = $this->sucursalCaja();
+        $d = $request->validate(['aprobar' => 'required|boolean', 'mensaje' => 'nullable|string|max:120']);
+        try {
+            Discoteca::decidirDedicatoria($suc, $id, (bool) $d['aprobar'], $d['mensaje'] ?? null, (int) Auth::id());
+        } catch (\RuntimeException $e) {
+            return response()->json(['ok' => false, 'mensaje' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
     // ------------------------------------------------------------------ la pantalla (sin usuario, con su clave)
 
     public function pantalla(string $token): View
@@ -92,6 +145,14 @@ class DiscotecaController extends Controller
         ]);
     }
 
+    /** La bolsa de tragos para la carta QR de la mesa (precios del momento) */
+    public function bolsaCarta(int $sucursal): JsonResponse
+    {
+        abort_unless(Discoteca::disponible() && DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->exists(), 404);
+
+        return response()->json(Discoteca::bolsaPantalla($sucursal));
+    }
+
     public function datos(Request $request, string $token): JsonResponse
     {
         $suc = Discoteca::sucursalDeToken($token);
@@ -102,9 +163,13 @@ class DiscotecaController extends Controller
             $ranking = array_map(fn ($r) => array_diff_key($r, ['total' => 0]), $ranking);
         }
 
+        $rey = Discoteca::reyAnterior($suc);
+
         return response()->json([
-            'hora' => now()->format('H:i'), 'bolsa' => Discoteca::bolsaPantalla($suc), 'ranking' => $ranking,
+            'hora' => now()->format('H:i'), 'bolsa' => Discoteca::bolsaPantalla($suc), 'ranking' => array_map(fn ($r) => array_diff_key($r, ['mes_id' => 0]), $ranking),
             'celebraciones' => $c['ranking'] ? Discoteca::celebraciones($suc, (int) $request->query('despues', 0)) : [],
+            'dedicatorias' => Discoteca::dedicatoriasPantalla($suc),
+            'rey' => $rey ? ['mesa' => $rey->mesa, 'zona' => (string) $rey->zona] : null,
         ]);
     }
 }
