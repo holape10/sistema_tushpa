@@ -56,6 +56,7 @@ document.addEventListener('alpine:init', () => {
         // Buscar por voz (como en el PV Móvil): "3 inca kola" busca INCA KOLA y, si es uno solo, lo agrega con cantidad 3
         vozDisponible: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
         escuchando: false,
+        dictandoLinea: false,
         _teclas: '',
         _horaTecla: 0,
 
@@ -663,6 +664,41 @@ document.addEventListener('alpine:init', () => {
         // Línea libre en S/ 0: es texto (ej. el detalle de un servicio en varias líneas); se imprime con el ítem de al lado y no va a SUNAT
         esTexto(it) {
             return !it.id && !(Number(it.precio) > 0);
+        },
+
+        /** Línea libre dictada: "disco de embrague 3 unidades a 12 soles" → descripción, cantidad, unidad y precio (sin IA) */
+        vozLineaLibre() {
+            if (this.dictandoLinea) { this._dictado?.stop(); return; }
+            if (!window.isSecureContext) { this.aviso('La voz necesita HTTPS (o localhost). Abre el sistema con https://', 'error'); return; }
+            const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!Rec || !window.LineaVoz) { this.aviso('Este navegador no permite dictar: usa Chrome o Edge.', 'error'); return; }
+            const rec = new Rec();
+            rec.lang = 'es-PE';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
+            rec.onstart = () => { this.dictandoLinea = true; };
+            rec.onend = () => { this.dictandoLinea = false; };
+            rec.onerror = e => {
+                this.dictandoLinea = false;
+                if (e.error === 'not-allowed') this.aviso('Permite el uso del micrófono para dictar.', 'error');
+                else if (e.error !== 'no-speech' && e.error !== 'aborted') this.aviso('No se pudo usar el micrófono.', 'error');
+            };
+            rec.onresult = e => {
+                const texto = e.results[e.results.length - 1][0].transcript.trim();
+                const l = window.LineaVoz.interpretar(texto);
+                if (!l.descripcion) { this.sonido(false); this.aviso('No se entendió: «' + texto + '». Intenta otra vez.', 'error'); return; }
+                const it = { key: this._sigKey++, id: null, codigo: '', descripcion: l.descripcion.slice(0, 150), cantidad: l.cantidad, precio: redondear(l.precio),
+                             precioBase: redondear(l.precio), stock: null, flash: true, presentaciones: [], presentacion: null, factor: 1, control_serie: false, umecod: l.umecod };
+                this.carrito.push(it);
+                const linea = this.carrito[this.carrito.length - 1];
+                setTimeout(() => { linea.flash = false; }, 600);
+                this.sonido(true);
+                this.aviso('🎤 ' + l.descripcion + ' · ' + this.num(l.cantidad) + ' × ' + this.soles(l.precio));
+                // Sin precio dicho: el cursor va al precio de esa línea; si algo se entendió mal, se corrige en la misma línea
+                if (!(l.precio > 0)) this.enfocar('pre-' + it.key);
+            };
+            this._dictado = rec;
+            rec.start();
         },
 
         lineaLibre() {

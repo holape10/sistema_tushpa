@@ -183,6 +183,14 @@
                     <button type="button" x-show="carrito.length" x-cloak @click="vaciar()" class="text-xs px-2.5 py-1.5 rounded-lg text-rose-200 hover:bg-white/10">Vaciar</button>
                     <button type="button" @click="lineaLibre()" title="Agregar una línea escrita a mano (sin producto)"
                             class="text-sm font-bold px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400">+ Línea libre</button>
+                    {{-- Línea libre dictada: "disco de embrague 3 unidades a 12 soles" --}}
+                    <button type="button" x-show="vozDisponible" x-cloak @click="vozLineaLibre()"
+                            :class="dictandoLinea ? 'bg-rose-500 animate-pulse' : 'bg-emerald-600 hover:bg-emerald-500'"
+                            :title="dictandoLinea ? 'Te escucho… (clic para detener)' : 'Dictar una línea libre: «disco de embrague 3 unidades a 12 soles»'"
+                            class="text-sm font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-14 0m7 7v4m-4 0h8M12 15a3 3 0 003-3V5a3 3 0 00-6 0v7a3 3 0 003 3z"/></svg>
+                        <span x-text="dictandoLinea ? 'Te escucho…' : 'Dictar'"></span>
+                    </button>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
@@ -906,5 +914,6 @@
 <script src="{{ asset('js/precio-mayor.js') }}?v={{ filemtime(public_path('js/precio-mayor.js')) }}"></script>
 <script src="{{ asset('js/balanza.js') }}?v={{ filemtime(public_path('js/balanza.js')) }}"></script>
 <script src="{{ asset('js/escaner-barras.js') }}?v={{ filemtime(public_path('js/escaner-barras.js')) }}"></script>
+<script src="{{ asset('js/linea-voz.js') }}?v={{ filemtime(public_path('js/linea-voz.js')) }}"></script>
 <script src="{{ asset('js/punto-venta.js') }}?v={{ filemtime(public_path('js/punto-venta.js')) }}"></script>
 @endpush
