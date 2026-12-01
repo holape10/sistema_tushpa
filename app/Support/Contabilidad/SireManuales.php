@@ -38,6 +38,12 @@ class SireManuales
         return "{$ruc}|{$tipo}|{$serie}|{$numero}";
     }
 
+    /** tipo|serie|número de una clave (sin el documento del cliente o proveedor) */
+    public static function sinCliente(string $clave): string
+    {
+        return implode('|', array_slice(explode('|', $clave), 1));
+    }
+
     /** Último día del periodo (AAAAMM) */
     private static function finDe(string $periodo): string
     {
@@ -109,10 +115,13 @@ class SireManuales
         }
 
         $clave = self::clave($ruc, $tipo, $serie, $numero);
-        if (isset(SireDbf::leer($libro, $propuesta)[$clave])) {
+        // En ventas el comprobante es de la empresa: tipo, serie y número no se repiten aunque se escriba otro cliente
+        $mismo = fn (string $otraClave) => $libro === 'ventas' ? self::sinCliente($otraClave) === self::sinCliente($clave) : $otraClave === $clave;
+        if (collect(array_keys(SireDbf::leer($libro, $propuesta)))->contains($mismo)) {
             throw new \RuntimeException("El {$serie}-{$numero} ya está en la propuesta de SUNAT de este mes: no hace falta agregarlo.");
         }
-        $otro = DB::table('sire_manuales')->where('IdEmpresa', $idEmpresa)->where('libro', $libro)->where('clave', $clave)->first();
+        $otro = DB::table('sire_manuales')->where('IdEmpresa', $idEmpresa)->where('libro', $libro)
+            ->when($libro === 'ventas', fn ($q) => $q->where('tipo', $tipo)->where('serie', $serie)->where('numero', $numero), fn ($q) => $q->where('clave', $clave))->first();
         if ($otro) {
             throw new \RuntimeException("El {$serie}-{$numero} ya se agregó en ".substr($otro->periodo, 4, 2).'/'.substr($otro->periodo, 0, 4).': no se repite.');
         }

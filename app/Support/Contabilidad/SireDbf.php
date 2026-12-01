@@ -184,7 +184,13 @@ class SireDbf
         }
         $comprobantes = self::leer($libro, $propuesta);
         // Los que el contador agregó a mano a este mes (si SUNAT ya lo trae en la propuesta, vale el de la propuesta)
-        $comprobantes += array_diff_key(SireManuales::delPeriodo($ruc, $libro, $periodo), $comprobantes);
+        $manuales = array_diff_key(SireManuales::delPeriodo($ruc, $libro, $periodo), $comprobantes);
+        // En ventas, uno agregado a mano con otro cliente pero el mismo tipo, serie y número que trae SUNAT: vale el de SUNAT
+        if ($libro === 'ventas') {
+            $deSunat = array_flip(array_map([SireManuales::class, 'sinCliente'], array_keys($comprobantes)));
+            $manuales = array_filter($manuales, fn ($clave) => ! isset($deSunat[SireManuales::sinCliente($clave)]), ARRAY_FILTER_USE_KEY);
+        }
+        $comprobantes += $manuales;
         // Los de la propuesta que ya se agregaron a mano en otro mes: aquí no se llevan (no entran dos veces)
         $yaManual = SireManuales::enOtroPeriodo($ruc, $libro, $periodo, array_keys($comprobantes));
         $ajustes = DB::table('sire_ajustes')->where('IdEmpresa', $ruc)->where('libro', $libro)->where('periodo', $periodo)->get()->keyBy('clave');
@@ -606,7 +612,7 @@ class SireDbf
             $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
                 'ORIGEN' => 'SIRE', 'NUMDOC' => str_pad($c['numero'], 12, '0', STR_PAD_LEFT), 'SERIEDOC' => $c['serie'], 'RUC_DNI' => $c['ruc'], 'TIPO_2' => self::tipoDocumento($c),
-                'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
+                'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => 'COMP'.str_pad((string) $n, 6, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
                 'CODDOC' => $c['tipo'], 'DESDOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'],
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
                 // Lo que se canceló: al contado el total; al crédito todavía nada (0)
@@ -644,14 +650,18 @@ class SireDbf
             $numero = str_pad($c['numero'], 12, '0', STR_PAD_LEFT);
             $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
-                'CODMOV' => substr($ruc.$c['tipo'].$c['serie'].$numero, 0, 15), 'NUM_MES' => $mes, 'ID' => '1', 'TIPO_2' => self::tipoDocumento($c),
+                // Tipo + serie + número (01F003786), hasta 15 caracteres
+                'CODMOV' => substr($c['tipo'].$c['serie'].(ltrim((string) $c['numero'], '0') ?: '0'), 0, 15), 'NUM_MES' => $mes, 'ID' => '1', 'TIPO_2' => self::tipoDocumento($c),
                 'COD_DOC' => $c['tipo'], 'SERIEDOC' => $c['serie'], 'NUM_DOC' => $numero, 'RUC' => $c['ruc'], 'COD_OPERA' => '01',
                 'DES_DOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'], 'FECHA_DOC' => $c['fecha'], 'FECHA_SAL' => $c['fecha'],
                 'ALMA' => '01', 'FPAGO' => $c['fpago'] ?? '01', 'FECVENCI' => $c['vence'] ?: $c['fecha'], 'NOTA' => $c['nombre'], 'NOMBRE' => $c['nombre'],
                 'TOTAL' => $m['total'], 'TC' => $c['tc'], 'MONEDA' => $c['moneda'] === 'USD' ? 'US$' : 'S/', 'ANULADA' => $c['anulado'] ? 1 : 0,
                 'CTACARGO' => $c['ctacargo'], 'CTAABONO' => $c['ctaabono'],
-                // Cancelación: al contado lo cobrado es el total y su cuenta va en NUMERO; al crédito nada todavía
-                'IMPOPAGO' => $contado ? $m['total'] : 0, 'NUMERO' => $contado ? ($c['ctacance'] ?? null) : null, 'TBRUTO' => 0, 'TNETO' => 0,
+                // Cancelación, como en compras: al contado lo cobrado (el total), medio, N° de operación, fecha y cuenta
+                // (la cuenta también en NUMERO, donde iba antes); al crédito nada todavía
+                'IMPOPAGO' => $contado ? $m['total'] : 0, 'NUMERO' => $contado ? ($c['ctacance'] ?? null) : null, 'TBRUTO' => 0,
+                'MPAGO' => $contado ? (($c['mpago'] ?? null) ?: '08') : null, 'NCHEQUE' => $contado ? (($c['ncheque'] ?? null) ?: null) : null,
+                'FEPAGO' => $contado ? ($c['fepago'] ?? null) : null, 'CTACANCE' => $contado ? ($c['ctacance'] ?? null) : null, 'TNETO' => 0,
                 'EXPORTA' => $m['exporta'], 'GRAVADA' => $m['gravada'], 'IGV' => $m['igv'],
                 'EXONERADA' => $m['exonerada'], 'INAFECTA' => $m['inafecta'], 'ISC' => $m['isc'],
                 'IBOLSAS' => $m['icbper'], 'OTROS' => $m['otros'] ?: null,

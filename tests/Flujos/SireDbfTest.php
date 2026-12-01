@@ -243,17 +243,18 @@ class SireDbfTest extends FlujoTestCase
         // TIPO_2: tipo de documento del cliente (6 = RUC, 1 = DNI)
         $this->assertSame(['6', '6', '1'], array_column($filas, 'TIPO_2'));
         $f = $filas[0];
-        $this->assertSame([substr($ruc.'01F0', 0, 15), 5.0, '1', '01', 'F001', '000000008066', '20607721956', 'FACTURA', 'SANTA MARIA CAPITAL S.A.C.', 'SANTA MARI', 50.0, 50.0, 'S/', '1212', '70001'],
+        $this->assertSame(['01F0018066', 5.0, '1', '01', 'F001', '000000008066', '20607721956', 'FACTURA', 'SANTA MARIA CAPITAL S.A.C.', 'SANTA MARI', 50.0, 50.0, 'S/', '1212', '70001'],
             [$f['CODMOV'], $f['NUM_MES'], $f['ID'], $f['COD_DOC'], $f['SERIEDOC'], $f['NUM_DOC'], $f['RUC'], $f['DES_DOC'], $f['NOTA'], $f['NOMBRE'], $f['EXONERADA'], $f['TOTAL'], $f['MONEDA'], $f['CTACARGO'], $f['CTAABONO']]);
         $this->assertSame('1011', $f['NUMERO'], 'En ventas la cuenta de cancelación va en el campo NUMERO.');
         $this->assertSame([100.0, 18.0, 118.0], [$filas[1]['GRAVADA'], $filas[1]['IGV'], $filas[1]['TOTAL']]);
         $this->assertSame(['01', 50.0], [$f['FPAGO'], $f['IMPOPAGO']], 'Al contado lo cobrado (IMPOPAGO) es el total.');
+        $this->assertSame(['08', '2026-05-30', '1011'], [$f['MPAGO'], $f['FEPAGO'], $f['CTACANCE']], 'La cancelación va en los mismos campos que en compras.');
 
         // Al crédito: todavía no se cobró (IMPOPAGO en 0 y sin cuenta de cancelación)
         $this->from(route('sire.dbf', ['libro' => 'ventas', 'periodo' => '202605']))
             ->post(route('sire.dbf.aplicar'), ['libro' => 'ventas', 'periodo' => '202605', 'fpago' => '02'])->assertSessionHas('success');
         [, $filas] = $this->dbf('ventas');
-        $this->assertSame(['02', 0.0, ''], [$filas[0]['FPAGO'], $filas[0]['IMPOPAGO'], $filas[0]['NUMERO']]);
+        $this->assertSame(['02', 0.0, '', '', null, ''], [$filas[0]['FPAGO'], $filas[0]['IMPOPAGO'], $filas[0]['NUMERO'], $filas[0]['MPAGO'], $filas[0]['FEPAGO'], $filas[0]['CTACANCE']]);
     }
 
     public function test_una_venta_en_dolares_va_en_dolares_con_su_tc_aunque_sunat_la_traiga_en_soles(): void
@@ -415,8 +416,13 @@ class SireDbfTest extends FlujoTestCase
             'fecha' => '2026-05-10', 'ruc' => '0', 'nombre' => 'Clientes varios', 'montos' => ['gravada' => 50, 'igv' => 9]])->assertOk();
         $this->postJson(route('sire.dbf.agregar'), ['libro' => 'ventas', 'periodo' => '202605', 'tipo' => '12', 'serie' => 'T001', 'numero' => '1',
             'fecha' => '2026-05-10', 'ruc' => '0', 'nombre' => 'X', 'montos' => ['gravada' => 1]])->assertStatus(422);
+        // La misma boleta otra vez, aunque con otro cliente: no se repite
+        $this->postJson(route('sire.dbf.agregar'), ['libro' => 'ventas', 'periodo' => '202605', 'tipo' => '03', 'serie' => 'B001', 'numero' => '00045',
+            'fecha' => '2026-05-10', 'ruc' => '45678912', 'nombre' => 'JUAN PEREZ', 'montos' => ['gravada' => 50, 'igv' => 9]])->assertStatus(422);
 
         [, $filas] = $this->dbf('ventas');
+        $this->assertCount(1, $filas);
+        $this->assertSame('03B00145', $filas[0]['CODMOV']);
         $this->assertSame(['B001', 50.0, 9.0, 59.0, false], [$filas[0]['SERIEDOC'], $filas[0]['GRAVADA'], $filas[0]['IGV'], $filas[0]['TOTAL'], (bool) $filas[0]['ANULADA']]);
         $this->get(route('sire.dbf.imprimir', ['ventas', 'periodo' => '202605']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('sire.ventas.detalle', ['periodo' => '202605']))->assertOk()->assertSee('MANUAL')->assertSee('Agregar comprobante');
