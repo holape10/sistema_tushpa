@@ -101,16 +101,17 @@ class TelegramCitas
             }
             $nombre = trim(($mensaje['from']['first_name'] ?? '').' '.($mensaje['from']['last_name'] ?? ''));
             $chat = (string) $mensaje['chat']['id'];
-            if ($fila->base === self::PANEL) {
-                // El mismo Telegram vinculado otra vez: se queda el nuevo vínculo (no se cuenta dos veces)
-                DB::connection('central')->table('telegram_vinculos')->where('base', self::PANEL)->where('IdUsuario', $fila->IdUsuario)
-                    ->where('chat_id', $chat)->where('id', '!=', $fila->id)->delete();
-                if (count(self::chatsPanel((int) $fila->IdUsuario)) >= self::MAX_PANEL) {
-                    DB::connection('central')->table('telegram_vinculos')->where('id', $fila->id)->delete();
-                    self::enviar($chat, 'Ese usuario ya tiene '.self::MAX_PANEL.' Telegram vinculados. Quita uno en la Agenda del panel y vuelve a intentarlo.');
+            // El mismo Telegram vinculado otra vez: se queda el nuevo vínculo (no se cuenta dos veces). Hasta 3 por usuario
+            DB::connection('central')->table('telegram_vinculos')->where('base', $fila->base)->where('IdUsuario', $fila->IdUsuario)
+                ->where('chat_id', $chat)->where('id', '!=', $fila->id)->delete();
+            $ya = DB::connection('central')->table('telegram_vinculos')->where('base', $fila->base)->where('IdUsuario', $fila->IdUsuario)
+                ->whereNotNull('chat_id')->where('id', '!=', $fila->id)->count();
+            if ($ya >= self::MAX_PANEL) {
+                DB::connection('central')->table('telegram_vinculos')->where('id', $fila->id)->delete();
+                self::enviar($chat, 'Ese usuario ya tiene '.self::MAX_PANEL.' Telegram vinculados. Quita uno '
+                    .($fila->base === self::PANEL ? 'en la Agenda del panel' : 'en Mantenimiento › Avisos por Telegram').' y vuelve a intentarlo.');
 
-                    continue;
-                }
+                continue;
             }
             DB::connection('central')->table('telegram_vinculos')->where('id', $fila->id)
                 ->update(['chat_id' => (string) $mensaje['chat']['id'], 'nombre' => mb_substr($nombre, 0, 120) ?: null, 'vinculado_at' => now()]);
@@ -126,7 +127,7 @@ class TelegramCitas
         return $vinculados;
     }
 
-    /** Cuántos Telegram puede vincular cada usuario del panel (por ejemplo su celular, el de su socio y el de su asistente) */
+    /** Cuántos Telegram puede vincular cada usuario, del panel o de una empresa (por ejemplo su celular, el de su socio y el de su encargado) */
     public const MAX_PANEL = 3;
 
     /**
@@ -168,14 +169,52 @@ class TelegramCitas
             ->update(['telegram_chat_id' => self::vinculosPanel($usuario)->first()?->chat_id]);
     }
 
+    /**
+     * Los Telegram vinculados de un usuario de la empresa conectada (id, chat_id, nombre).
+     *
+     * @return Collection<int, object>
+     */
+    public static function vinculos(int $usuario): Collection
+    {
+        if (! Schema::connection('central')->hasTable('telegram_vinculos')) {
+            return collect();
+        }
+
+        return DB::connection('central')->table('telegram_vinculos')->where('base', Tenancy::baseActual())->where('IdUsuario', $usuario)
+            ->whereNotNull('chat_id')->orderBy('id')->get(['id', 'chat_id', 'nombre'])->unique('chat_id')->values();
+    }
+
+    /**
+     * Todos los Telegram a los que se le avisa a un usuario de la empresa: los vinculados y el de su ficha.
+     *
+     * @return list<string>
+     */
+    public static function chatsDe(int $usuario, ?string $principal = null): array
+    {
+        $vinculados = self::vinculos($usuario)->pluck('chat_id')->map(fn ($c) => (string) $c)->all();
+
+        return array_values(array_unique(array_filter([...$vinculados, (string) $principal])));
+    }
+
+    /** Quita uno de los Telegram del usuario de la empresa; su ficha queda con otro que siga vinculado */
+    public static function quitarVinculo(int $usuario, int $vinculo): void
+    {
+        DB::connection('central')->table('telegram_vinculos')->where('base', Tenancy::baseActual())->where('IdUsuario', $usuario)->where('id', $vinculo)->delete();
+        DB::table('users')->where('IdUsuario', $usuario)->update(['telegram_chat_id' => self::vinculos($usuario)->first()?->chat_id]);
+    }
+
     /** Pasa a los usuarios de la empresa conectada los chats que se vincularon */
     public static function sincronizar(): void
     {
         if (! Schema::connection('central')->hasTable('telegram_vinculos') || ! Schema::hasColumn('users', 'telegram_chat_id')) {
             return;
         }
-        foreach (DB::connection('central')->table('telegram_vinculos')->where('base', Tenancy::baseActual())->whereNotNull('chat_id')->get() as $v) {
-            DB::table('users')->where('IdUsuario', $v->IdUsuario)->update(['telegram_chat_id' => $v->chat_id]);
+        // La ficha guarda el primero que se vinculó (los demás se leen con chatsDe)
+        foreach (DB::connection('central')->table('telegram_vinculos')->where('base', Tenancy::baseActual())->whereNotNull('chat_id')
+            ->orderByDesc('id')->get()->unique('IdUsuario') as $v) {
+            $primero = DB::connection('central')->table('telegram_vinculos')->where('base', Tenancy::baseActual())->where('IdUsuario', $v->IdUsuario)
+                ->whereNotNull('chat_id')->orderBy('id')->value('chat_id');
+            DB::table('users')->where('IdUsuario', $v->IdUsuario)->update(['telegram_chat_id' => $primero]);
         }
     }
 

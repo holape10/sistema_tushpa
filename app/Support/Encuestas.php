@@ -162,7 +162,8 @@ class Encuestas
         $negocio = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->first(['IdEmpresa', 'nombre_comercial']);
         $chats = DB::table('users as u')->join('role_user as r', 'r.user_IdUsuario', '=', 'u.IdUsuario')
             ->where('r.role_id', 2)->where('u.IdEmpresa', $negocio->IdEmpresa ?? '')->where('u.estusu', 1)->where('u.telegram_encuestas', true)
-            ->whereNotNull('u.telegram_chat_id')->distinct()->pluck('u.telegram_chat_id');
+            ->whereNotNull('u.telegram_chat_id')->distinct()->get(['u.IdUsuario', 'u.telegram_chat_id'])
+            ->flatMap(fn ($u) => TelegramCitas::chatsDe((int) $u->IdUsuario, (string) $u->telegram_chat_id))->unique();
         $cara = fn ($n) => ['', '😡', '🙁', '😐', '🙂', '😍'][(int) $n] ?? '';
         $texto = '😟 Calificación baja: '.number_format($nota, 1)." de 5\n"
             .'🏪 '.($negocio->nombre_comercial ?? '').($mesa ? ' · Mesa '.$mesa : '')."\n"

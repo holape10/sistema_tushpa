@@ -92,7 +92,8 @@ class ResumenTelegram
             return 0;
         }
         $empresa = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->value('IdEmpresa');
-        $chats = self::administradores((string) $empresa)->filter(fn ($a) => $a->telegram_resumen && $a->telegram_chat_id)->pluck('telegram_chat_id')->unique();
+        $chats = self::administradores((string) $empresa)->filter(fn ($a) => $a->telegram_resumen && $a->telegram_chat_id)
+            ->flatMap(fn ($a) => TelegramCitas::chatsDe((int) $a->IdUsuario, (string) $a->telegram_chat_id))->unique();
         if ($chats->isEmpty()) {
             return 0;
         }

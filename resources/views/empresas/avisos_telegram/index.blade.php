@@ -22,13 +22,22 @@
             <div class="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100">
                 <div class="flex-1 min-w-[12rem]">
                     <p class="font-extrabold text-gray-800" x-text="a.nombre"></p>
-                    <p class="text-xs" :class="a.vinculado ? 'text-emerald-700 font-semibold' : 'text-gray-500'"
-                       x-text="a.vinculado ? '✔ Telegram vinculado' : 'Sin Telegram: vincúlalo para que le lleguen los avisos'"></p>
+                    <p x-show="!a.vinculado" class="text-xs text-gray-500">Sin Telegram: vincúlalo para que le lleguen los avisos</p>
+                    {{-- Hasta 3 Telegram por administrador (el suyo, el de su socio, el de su encargado…) --}}
+                    <div x-show="a.vinculado" class="mt-1 flex flex-wrap gap-1.5">
+                        <template x-for="t in a.telegrams" :key="t.id ?? 0">
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                ✔ <span x-text="t.nombre"></span>
+                                <button type="button" x-show="t.id && a.telegrams.length > 1" @click="quitarUno(a, t)" class="ml-0.5 text-rose-500 hover:text-rose-700" title="Quitar este Telegram">✕</button>
+                            </span>
+                        </template>
+                    </div>
                 </div>
-                <template x-if="!a.vinculado && !a.enlace">
-                    <button type="button" @click="vincular(a)" class="h-10 px-4 rounded-xl bg-sky-600 text-white text-sm font-bold">Vincular Telegram</button>
+                <template x-if="!a.enlace && a.telegrams.length < 3">
+                    <button type="button" @click="vincular(a)" class="h-10 px-4 rounded-xl bg-sky-600 text-white text-sm font-bold"
+                            x-text="a.vinculado ? '+ Otro Telegram (' + a.telegrams.length + ' de 3)' : 'Vincular Telegram'"></button>
                 </template>
-                <template x-if="!a.vinculado && a.enlace">
+                <template x-if="a.enlace">
                     <span class="flex flex-wrap items-center gap-2 text-sm">
                         <a :href="a.enlace" target="_blank" class="h-10 px-4 inline-flex items-center rounded-xl bg-sky-50 text-sky-700 font-bold">Abrir en Telegram ↗</a>
                         <span class="text-gray-500">esperando que toque <b>Iniciar</b>…</span>
@@ -86,24 +95,31 @@
             async esperar(vueltas) {
                 const r = await post(@js(route('avisos_telegram.verificar')));
                 this.admins.forEach(a => {
-                    if (!a.vinculado && (r.vinculados || []).includes(a.id)) {
-                        a.vinculado = true; a.enlace = null;
-                        if (!Object.values(a.avisos).some(Boolean)) { a.avisos.telegram_resumen = true; if ('telegram_alertas' in a.avisos) a.avisos.telegram_alertas = true; }
-                        this.guardar(a);
-                        this.aviso = '✔ ' + a.nombre + ' quedó vinculado.';
+                    const lista = (r.telegrams || {})[a.id] || [];
+                    if (a.enlace && lista.length > a.telegrams.length) {
+                        const primero = !a.vinculado;
+                        a.vinculado = true; a.enlace = null; a.telegrams = lista;
+                        if (primero && !Object.values(a.avisos).some(Boolean)) { a.avisos.telegram_resumen = true; if ('telegram_alertas' in a.avisos) a.avisos.telegram_alertas = true; this.guardar(a); }
+                        this.aviso = '✔ ' + a.nombre + ': Telegram vinculado (' + lista.length + ' de 3).';
                     }
                 });
-                if (this.admins.some(a => a.enlace && !a.vinculado) && vueltas > 1) setTimeout(() => this.esperar(vueltas - 1), 4000);
+                if (this.admins.some(a => a.enlace) && vueltas > 1) setTimeout(() => this.esperar(vueltas - 1), 4000);
             },
             async guardar(a) {
                 const r = await post(ruta(a, 'guardar'), { avisos: a.avisos, hora: a.hora });
                 this.aviso = r.ok ? '✓ Guardado para ' + a.nombre + '.' : (r.message || 'No se pudo guardar.');
             },
             async probar(a) { this.aviso = 'Enviando…'; const r = await post(ruta(a, 'probar')); this.aviso = r.mensaje; },
+            async quitarUno(a, t) {
+                if (!confirm('¿Quitar el Telegram de ' + t.nombre + '? Ya no le llegarán los avisos de ' + a.nombre + '.')) return;
+                const r = await post(ruta(a, 'quitar'), { vinculo: t.id });
+                if (r.telegrams) a.telegrams = r.telegrams;
+                this.aviso = 'Listo: se quitó el Telegram de ' + t.nombre + '.';
+            },
             async quitar(a) {
-                if (!confirm('¿Desvincular el Telegram de ' + a.nombre + '? Ya no le llegará ningún aviso.')) return;
+                if (!confirm('¿Desvincular ' + (a.telegrams.length > 1 ? 'todos los Telegram' : 'el Telegram') + ' de ' + a.nombre + '? Ya no le llegará ningún aviso.')) return;
                 await post(ruta(a, 'quitar'));
-                a.vinculado = false; a.enlace = null; Object.keys(a.avisos).forEach(k => a.avisos[k] = false);
+                a.vinculado = false; a.enlace = null; a.telegrams = []; Object.keys(a.avisos).forEach(k => a.avisos[k] = false);
                 this.aviso = 'Listo: ' + a.nombre + ' ya no recibe avisos.';
             },
         };

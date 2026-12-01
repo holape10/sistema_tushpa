@@ -409,11 +409,16 @@
     // ------------------------------------------------------------------ impresión con el agente de esta PC
 
     async function agenteDisponible() {
+        return (await agenteEstado()) === 'ok';
+    }
+
+    /** 'ok' = responde; 'ajeno' = está prendido pero se instaló para otra dirección (rechaza esta página); 'apagado' = no responde */
+    async function agenteEstado() {
         try {
             const r = await fetch(AGENTE + '/estado', { signal: AbortSignal.timeout(1500) });
-            return r.ok;
+            return r.ok ? 'ok' : (r.status === 403 ? 'ajeno' : 'apagado');
         } catch (e) {
-            return false;
+            return 'apagado';
         }
     }
 
@@ -448,6 +453,6 @@
     window.CajaOffline = {
         pcLocal, activarSola, paquete, actualizarPaquete, siguienteNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
         mesas, guardarMesa, borrarMesa, totales, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
-        agenteDisponible, imprimir, mantener, TIPOS,
+        agenteDisponible, agenteEstado, imprimir, mantener, TIPOS,
     };
 })();

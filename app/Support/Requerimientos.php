@@ -197,7 +197,8 @@ class Requerimientos
     {
         return DB::table('users as u')->join('role_user as r', 'r.user_IdUsuario', '=', 'u.IdUsuario')
             ->where('r.role_id', 2)->where('u.IdEmpresa', $ruc)->where('u.estusu', 1)->where('u.telegram_pedidos', true)
-            ->whereNotNull('u.telegram_chat_id')->distinct()->pluck('u.telegram_chat_id');
+            ->whereNotNull('u.telegram_chat_id')->distinct()->get(['u.IdUsuario', 'u.telegram_chat_id'])
+            ->flatMap(fn ($u) => TelegramCitas::chatsDe((int) $u->IdUsuario, (string) $u->telegram_chat_id))->unique()->values();
     }
 
     /** ¿Se puede cambiar el pedido? Mientras nadie marcó lo comprado ni despachó nada */

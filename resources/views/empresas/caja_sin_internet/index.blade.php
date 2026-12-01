@@ -33,7 +33,7 @@
             }));
 
             return {
-                p: null, cargando: true, online: navigator.onLine, agente: null, pendientes: 0, errores: 0, nombrePc: '', subiendo: false,
+                p: null, cargando: true, online: navigator.onLine, agente: null, agenteMotivo: '', pendientes: 0, errores: 0, nombrePc: '', subiendo: false,
                 vista: 'venta', busqueda: '', categoria: null, carrito: [], mesasAbiertas: [], mesa: null, elegirPresentacion: null,
                 cobro: null, ventas: [], aviso: null, avisoTipo: 'ok', procesando: false, volvio: false, subidasAlVolver: 0, pedidosCobrados: [],
                 ultima: null, enviarCocina: true, pisoActual: null, pvResultados: [], pvActivo: 0, pvAbierto: false, pvMedio: null, pvMonto: '',
@@ -56,7 +56,7 @@
                             : (this.p.mesas.length ? 'mesas' : (this.p.hotel ? 'habitaciones' : 'pv')));
                     }
                     await this.refrescar();
-                    this.agente = await C.agenteDisponible();
+                    await this.revisarAgente();
                     // Volvió el internet: sube lo vendido y ofrece volver al sistema normal
                     window.addEventListener('online', () => {
                         this.online = true;
@@ -65,7 +65,16 @@
                     });
                     window.addEventListener('offline', () => { this.online = false; });
                     window.addEventListener('caja-offline-sincronizada', () => this.refrescar());
-                    setInterval(async () => { this.agente = await C.agenteDisponible(); if (this.online) this.subir(true); }, 60000);
+                    setInterval(async () => { await this.revisarAgente(); if (this.online) this.subir(true); }, 60000);
+                },
+
+                /** El agente de impresión de esta PC: si no responde, por qué (se muestra arriba y al imprimir) */
+                async revisarAgente() {
+                    const estado = await C.agenteEstado();
+                    this.agente = estado === 'ok';
+                    this.agenteMotivo = estado === 'ajeno'
+                        ? 'El agente de impresión de esta PC está instalado para otra dirección. Reinstálalo desde Impresoras › Descargar instalador.'
+                        : (estado === 'ok' ? '' : 'El agente de impresión de esta PC no está prendido o es antiguo. Reinstálalo desde Impresoras › Descargar instalador.');
                 },
 
                 async activar() {
@@ -348,7 +357,8 @@
                     // Sin ticketera de cocina o sin agente: la comanda sale por la impresora del navegador
                     if (!ids.length || fallos.length) {
                         this.imprimirNavegador(this.htmlComanda(lineas, anulacion));
-                        this.avisar((fallos.length ? 'No respondió: ' + fallos.join(', ') + '. ' : '') + 'La comanda se abrió para imprimir desde el navegador; llévala a cocina.', 'error');
+                        this.avisar((fallos.length ? 'No respondió: ' + fallos.join(', ') + '. ' : '') + (this.agente ? '' : this.agenteMotivo + ' ')
+                            + 'La comanda se abrió para imprimir desde el navegador; llévala a cocina.', 'error');
                         return false;
                     }
                     return true;
@@ -439,7 +449,10 @@
                     const imp = this.impresoraCaja();
                     if (imp) {
                         try { await C.imprimir(imp, C.ticketVenta(this.p, v, imp), v.serie + '-' + v.numero, this.p.copias?.comprobante || 1); return; }
-                        catch (e) { this.avisar(e.message + ' Se abrirá para imprimir desde el navegador.', 'error'); }
+                        catch (e) {
+                            await this.revisarAgente();
+                            this.avisar((this.agente ? e.message : this.agenteMotivo) + ' Se abrirá para imprimir desde el navegador.', 'error');
+                        }
                     }
                     this.imprimirNavegador(this.htmlVenta(v));
                 },
@@ -472,7 +485,8 @@
                     const marco = document.createElement('iframe');
                     marco.style.cssText = 'position:fixed;width:0;height:0;border:0';
                     document.body.appendChild(marco);
-                    marco.contentDocument.write(`<style>@page{margin:0}body{width:72mm;margin:0 auto;font:12px monospace}
+                    // Sin ancho fijo: se ajusta al papel de la ticketera (58 u 80 mm) sin cortar los montos de la derecha
+                    marco.contentDocument.write(`<style>@page{margin:0}body{margin:0;padding:0 4mm 0 1mm;font:12px monospace}
                         table{width:100%;border-collapse:collapse}.d{text-align:right}.c{text-align:center}hr{border:0;border-top:1px dashed #000}</style>${html}`);
                     marco.contentDocument.close();
                     setTimeout(() => { marco.contentWindow.print(); setTimeout(() => marco.remove(), 2000); }, 200);
@@ -501,8 +515,8 @@
         <span class="px-2.5 py-1 rounded-full text-xs font-bold" :class="online ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700 animate-pulse'"
               x-text="online ? 'Con internet' : 'Sin internet'"></span>
         <span class="px-2.5 py-1 rounded-full text-xs font-bold" :class="agente ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'"
-              :title="agente ? 'El agente de impresión de esta PC responde' : 'El agente de esta PC no responde: se imprimirá desde el navegador'"
-              x-text="agente === null ? 'Impresora…' : (agente ? 'Impresora lista' : 'Sin agente')"></span>
+              :title="agente ? 'El agente de impresión de esta PC responde' : agenteMotivo"
+              x-text="agente === null ? 'Impresora…' : (agente ? 'Impresora lista' : 'Sin agente: imprime desde el navegador')"></span>
         <template x-if="p">
             <span class="text-xs text-gray-500">
                 <b x-text="p.pc"></b> · <span x-text="p.usuario.nombre"></span> ·

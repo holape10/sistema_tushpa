@@ -5,6 +5,7 @@ namespace Tests\Flujos;
 use App\Support\AvisosCelular;
 use App\Support\AvisosTelegram;
 use App\Support\Bitacora;
+use App\Support\TelegramCitas;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Http\Client\Request as Peticion;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +95,34 @@ class AvisosTelegramTest extends FlujoTestCase
         $this->assertGreaterThanOrEqual(1, AvisosTelegram::resumenesProgramados());
         $this->assertSame(0, AvisosTelegram::resumenesProgramados(), 'No se repite el mismo día.');
         Http::assertSent(fn (Peticion $p) => $p['chat_id'] === '555' && str_contains($p['text'], 'resumen'));
+    }
+
+    /** Vincula otro Telegram al administrador, como cuando toca Iniciar en el bot */
+    private function vincularOtro(string $chat, string $nombre): void
+    {
+        DB::connection('central')->table('telegram_vinculos')->insert(['codigo' => uniqid(), 'base' => DB::connection()->getDatabaseName(),
+            'IdUsuario' => $this->usuario->IdUsuario, 'chat_id' => $chat, 'nombre' => $nombre, 'created_at' => now(), 'vinculado_at' => now()]);
+    }
+
+    public function test_un_administrador_recibe_en_hasta_tres_telegram(): void
+    {
+        $this->vincularOtro('555', 'DUEÑO');
+        $this->vincularOtro('777', 'SOCIA');
+        $this->recibe(['telegram_alertas' => true]);
+
+        AvisosCelular::alDueno($this->sucursal, '🚫 Anularon una venta de S/ 50.00', 'B001-123 · motivo: error');
+        AvisosTelegram::enviar();
+
+        Http::assertSent(fn (Peticion $p) => $p['chat_id'] === '555');
+        Http::assertSent(fn (Peticion $p) => $p['chat_id'] === '777');
+        $this->get(route('avisos_telegram.index'))->assertOk()->assertSee('SOCIA');
+
+        $this->vincularOtro('888', 'ENCARGADO');
+        $this->postJson(route('avisos_telegram.enlace', $this->usuario->IdUsuario))->assertJson(['ok' => false]);
+
+        $socia = DB::connection('central')->table('telegram_vinculos')->where('chat_id', '777')->value('id');
+        $this->postJson(route('avisos_telegram.quitar', $this->usuario->IdUsuario), ['vinculo' => $socia])->assertJson(['ok' => true]);
+        $this->assertSame(['555', '888'], TelegramCitas::chatsDe($this->usuario->IdUsuario));
     }
 
     public function test_solo_el_administrador_configura_los_avisos(): void

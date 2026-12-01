@@ -94,7 +94,8 @@ class ComprobantesTelegram
         foreach (Cliente::where('ruc', $documento)->where('estado', 'ACTIVO')->pluck('base_datos') as $base) {
             try {
                 $chats = [...$chats, ...self::enBase((string) $base, fn () => Schema::hasColumn('users', 'telegram_chat_id')
-                    ? AvisosTelegram::administradores($documento)->pluck('telegram_chat_id')->filter()->map(fn ($c) => (string) $c)->all() : [])];
+                    ? AvisosTelegram::administradores($documento)->filter(fn ($a) => $a->telegram_chat_id)
+                        ->flatMap(fn ($a) => TelegramCitas::chatsDe((int) $a->IdUsuario, (string) $a->telegram_chat_id))->all() : [])];
             } catch (\Throwable $e) {
                 report($e);
             }

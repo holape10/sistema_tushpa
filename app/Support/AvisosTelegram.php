@@ -80,7 +80,7 @@ class AvisosTelegram
         $empresa = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->value('IdEmpresa');
 
         return $empresa ? self::administradores((string) $empresa)->filter(fn ($a) => $a->telegram_chat_id && $a->$tipo)
-            ->pluck('telegram_chat_id')->map(fn ($c) => (string) $c)->unique()->values()->all() : [];
+            ->flatMap(fn ($a) => TelegramCitas::chatsDe((int) $a->IdUsuario, (string) $a->telegram_chat_id))->unique()->values()->all() : [];
     }
 
     private static function encolar(array $chats, string $texto): void
@@ -193,8 +193,11 @@ class AvisosTelegram
             $fecha = $ahora->hour < 12 ? $ahora->copy()->subDay() : $ahora;
             // Un resumen por cada sucursal de su empresa
             foreach (DB::table('empresa_negocios')->where('IdEmpresa', $u->IdEmpresa)->orderBy('id_empresa_negocio')->pluck('id_empresa_negocio') as $suc) {
-                if (TelegramCitas::enviar((string) $u->telegram_chat_id, ResumenTelegram::mensaje((int) $suc, $fecha))[0]) {
-                    $enviados++;
+                $texto = ResumenTelegram::mensaje((int) $suc, $fecha);
+                foreach (TelegramCitas::chatsDe((int) $u->IdUsuario, (string) $u->telegram_chat_id) as $chat) {
+                    if (TelegramCitas::enviar($chat, $texto)[0]) {
+                        $enviados++;
+                    }
                 }
             }
         }
