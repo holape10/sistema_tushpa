@@ -303,8 +303,9 @@
             <div class="kene kene-franja h-3 shrink-0 text-indigo-300/60" aria-hidden="true"></div>
         @endunless
 
-        {{-- Con la barra escondida, el contenido deja libre la esquina de los 3 palitos --}}
-        <main class="flex-1 overflow-y-auto p-4 sm:p-6 {{ $barraCompacta ? 'pl-16 sm:pl-16' : '' }}">
+        {{-- Con la barra escondida, el contenido deja libre la esquina de los 3 palitos: en el celular por arriba
+             (el ancho es lo que falta), desde tablet por la izquierda --}}
+        <main class="flex-1 overflow-y-auto {{ $barraCompacta ? 'px-2 pt-14 pb-3 sm:p-6 sm:pl-16' : 'p-4 sm:p-6' }}">
             {{-- Seguridad: ingresos desde equipos nuevos por revisar (solo el administrador) --}}
             @if (auth()->check() && auth()->user()->esAdmin() && ! request()->routeIs('seguridad.*')
                 && ($nuevosEquipos = \App\Support\Seguridad\Dispositivos::porRevisar((string) auth()->user()->IdEmpresa)))
