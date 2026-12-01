@@ -53,6 +53,8 @@
                 <a href="{{ route('sire.dbf.descargar', ['compras', 'periodo' => $periodo]) }}"
                    @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran o tienen el IGV en otra casilla: corrígelos o no los lleves.', false); }"
                    class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">⬇ Descargar almaingr.dbf</a>
+                <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo]) }}"
+                   class="h-10 px-4 inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold" title="almaingr + asiento">📒 Descargar asientos (ZIP)</a>
             @endif
             <a href="{{ route('sire.detalle.excel', ['periodo' => $periodo]) }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-bold">Excel con detalle</a>
             <form method="GET" action="{{ route('sire.detalle.concar') }}" class="flex">

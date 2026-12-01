@@ -781,6 +781,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sire/dbf/{libro}/excel', [SireDbfController::class, 'excel'])->whereIn('libro', ['ventas', 'compras'])->name('sire.dbf.excel');
     Route::get('/sire/dbf/{libro}/imprimir', [SireDbfController::class, 'imprimir'])->whereIn('libro', ['ventas', 'compras'])->name('sire.dbf.imprimir');
     Route::get('/sire/dbf/{libro}/descargar', [SireDbfController::class, 'descargar'])->whereIn('libro', ['ventas', 'compras'])->name('sire.dbf.descargar');
+    Route::get('/sire/dbf/{libro}/asientos', [SireDbfController::class, 'asientos'])->whereIn('libro', ['ventas', 'compras'])->name('sire.dbf.asientos');
     // Compras con su detalle (XML de cada factura) y cuenta contable por línea
     Route::get('/sire/compras/detalle', [SireDetalleController::class, 'index'])->name('sire.detalle');
     Route::post('/sire/compras/detalle/xml', [SireDetalleController::class, 'subir'])->name('sire.detalle.subir');

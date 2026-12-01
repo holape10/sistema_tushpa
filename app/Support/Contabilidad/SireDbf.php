@@ -592,6 +592,18 @@ class SireDbf
     /** Campo del tienfact.dbf donde va el total de la venta, según el tipo de empresa del estudio */
     private const CAMPO_TIPO_EMPRESA = ['SERVICIO' => 'SERVI', 'COMERCIO' => 'MERCA', 'PRODUCCION' => 'PROTE', 'OTROS' => 'OTR'];
 
+    /** CODMOV de la compra N° $n del periodo: CO + mes + año (2 dígitos) + correlativo (CO112600001); une el almaingr con su asiento */
+    public static function codmovCompra(string $periodo, int $n): string
+    {
+        return 'CO'.substr($periodo, 4, 2).substr($periodo, 2, 2).str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+    }
+
+    /** NORDEN de la compra N° $n: mes + correlativo (110001); en el asiento va como NREG */
+    public static function nordenCompra(string $periodo, int $n): string
+    {
+        return substr($periodo, 4, 2).str_pad((string) $n, 4, '0', STR_PAD_LEFT);
+    }
+
     /** Compras → almaingr.dbf, como el sistema contable registra lo que trae del SIRE */
     public static function almaingr(string $periodo, array $comprobantes): string
     {
@@ -612,7 +624,7 @@ class SireDbf
             $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [
                 'ORIGEN' => 'SIRE', 'NUMDOC' => str_pad($c['numero'], 12, '0', STR_PAD_LEFT), 'SERIEDOC' => $c['serie'], 'RUC_DNI' => $c['ruc'], 'TIPO_2' => self::tipoDocumento($c),
-                'ID' => 'G', 'NORDEN' => $mes.$correlativo, 'CODMOV' => 'CO'.$mes.substr((string) $anio, -2).str_pad((string) $n, 5, '0', STR_PAD_LEFT), 'ALMA' => '01', 'COD_OPERA' => '02',
+                'ID' => 'G', 'NORDEN' => self::nordenCompra($periodo, $n), 'CODMOV' => self::codmovCompra($periodo, $n), 'ALMA' => '01', 'COD_OPERA' => '02',
                 'CODDOC' => $c['tipo'], 'DESDOC' => self::DESCRIPCION[$c['tipo']] ?? $c['tipo'],
                 'FECHADOC' => $c['fecha'], 'FECHAING' => $c['fecha'], 'FECVENCI' => $c['vence'] ?: $c['fecha'],
                 // Lo que se canceló: al contado el total; al crédito todavía nada (0)

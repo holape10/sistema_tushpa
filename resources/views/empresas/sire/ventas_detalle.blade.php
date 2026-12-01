@@ -52,6 +52,8 @@
                 <a href="{{ route('sire.dbf.descargar', ['ventas', 'periodo' => $periodo]) }}"
                    @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran o tienen el IGV en otra casilla: corrígelos o no los lleves.', false); }"
                    class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">⬇ Descargar tienfact.dbf</a>
+                <a href="{{ route('sire.dbf.asientos', ['ventas', 'periodo' => $periodo]) }}"
+                   class="h-10 px-4 inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold" title="tienfact + voucher + asiento5">📒 Descargar asientos (ZIP)</a>
             </div>
         @endif
     </section>

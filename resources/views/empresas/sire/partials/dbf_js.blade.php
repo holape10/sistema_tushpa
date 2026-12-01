@@ -134,7 +134,7 @@
 
     function filaDbf(fila) {
         return {
-            fila, detalle: false, guardando: false, soles: solesDbf, requiereCC,
+            fila, detalle: false, verAsiento: false, guardando: false, soles: solesDbf, requiereCC,
             /** Un monto con sus 2 decimales (47 → 47.00) */
             dos(n) { return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2); },
             /** 08 y 09 (y sin elegir = 08) son efectivo: no llevan N° de operación */
@@ -180,6 +180,7 @@
                     this.fila.alerta = d.alerta;
                     this.fila.editado = d.editado;
                     this.fila.xml_dif = d.xml_dif;
+                    if (d.asiento) this.fila.asiento = d.asiento;
                     // Al elegir el medio de pago, su cuenta de cancelación se pone sola
                     if (cambios.mpago !== undefined && d.ctacance) this.fila.ctacance = d.ctacance;
                     // En efectivo la fecha de pago es la de emisión (si no se puso otra)

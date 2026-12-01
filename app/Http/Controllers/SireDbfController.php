@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\Concar;
 use App\Support\Contabilidad\SireARegistro;
+use App\Support\Contabilidad\SireAsientos;
 use App\Support\Contabilidad\SireAuditoria;
 use App\Support\Contabilidad\SireDbf;
 use App\Support\Contabilidad\SireManuales;
@@ -99,6 +100,7 @@ class SireDbfController extends Controller
             'de_soles' => $c['de_soles'] ?? null, 'xml_dif' => $c['xml_dif'] ?? null,
             'ctacance' => $c['ctacance'] ?? null, 'mpago' => $c['mpago'] ?? null, 'fepago' => $c['fepago'] ?? null,
             'fpago' => $c['fpago'] ?? '01', 'ncheque' => $c['ncheque'] ?? null,
+            'asiento' => SireAsientos::paraPantalla($ruc, $d['libro'], $c),
             'totales' => SireDbf::totales($d['libro'], SireDbf::delPeriodo($ruc, $d['libro'], $d['periodo'])['comprobantes'])]);
     }
 
@@ -319,5 +321,43 @@ class SireDbfController extends Controller
             'Content-Type' => 'application/x-dbf',
             'Content-Disposition' => 'attachment; filename="'.$tabla.'_'.$ruc.'_'.$periodo.'.dbf"',
         ]);
+    }
+
+    /**
+     * Las tablas con los asientos, en un ZIP para el sistema contable: compras (almaingr + asiento) o ventas (tienfact +
+     * voucher con su .fpt + asiento5).
+     */
+    public function asientos(Request $request, string $libro)
+    {
+        $ruc = $this->autorizar();
+        abort_unless(isset(SireDbf::LIBROS[$libro]), 404);
+        $periodo = $this->periodo($request);
+        $comprobantes = SireDbf::delPeriodo($ruc, $libro, $periodo)['comprobantes'];
+        $totales = SireDbf::totales($libro, $comprobantes);
+        if (! $totales['registros']) {
+            return back()->with('error', 'No hay comprobantes para descargar en ese periodo.');
+        }
+        if ($totales['descuadrados']) {
+            return back()->with('error', "Hay {$totales['descuadrados']} comprobante(s) que no cuadran: revisa sus montos (están marcados en rojo) o no los lleves.");
+        }
+        if ($n = SireAsientos::conErrores($ruc, $libro, $comprobantes)) {
+            return back()->with('error', "Hay {$n} comprobante(s) con el asiento incompleto: ábrelos con «Ver asiento» y corrige lo que está en rojo.");
+        }
+        $archivos = $libro === 'compras'
+            ? ['almaingr.dbf' => SireDbf::almaingr($periodo, $comprobantes), 'asiento.dbf' => SireAsientos::asientoCompras($ruc, $periodo, $comprobantes)]
+            : (function () use ($ruc, $periodo, $comprobantes) {
+                $v = SireAsientos::ventas($ruc, $periodo, $comprobantes);
+
+                return ['tienfact.dbf' => SireDbf::tienfact($ruc, $periodo, $comprobantes), 'voucher.dbf' => $v['voucher'], 'voucher.fpt' => $v['fpt'], 'asiento5.dbf' => $v['asiento5']];
+            })();
+        $ruta = tempnam(sys_get_temp_dir(), 'asi');
+        $zip = new \ZipArchive;
+        $zip->open($ruta, \ZipArchive::OVERWRITE);
+        foreach ($archivos as $nombre => $contenido) {
+            $zip->addFromString($nombre, $contenido);
+        }
+        $zip->close();
+
+        return response()->download($ruta, "asientos_{$libro}_{$ruc}_{$periodo}.zip", ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }
 }

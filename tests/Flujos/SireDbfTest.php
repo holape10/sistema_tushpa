@@ -163,6 +163,86 @@ class SireDbfTest extends FlujoTestCase
         $this->assertSame(['02'], array_values(array_unique(array_column(SireDbf::delPeriodo($ruc, 'compras', '202606')['comprobantes'], 'fpago'))));
     }
 
+    /** @return array<string, mixed> archivo => sus registros (los .dbf del ZIP de asientos) o su contenido */
+    private function asientos(string $libro): array
+    {
+        $r = $this->get(route('sire.dbf.asientos', [$libro, 'periodo' => '202605']))->assertOk();
+        $zip = new \ZipArchive;
+        $zip->open($r->baseResponse->getFile()->getPathname());
+        $res = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $nombre = $zip->getNameIndex($i);
+            $res[$nombre] = str_ends_with($nombre, '.dbf') ? Dbf::leer($zip->getFromIndex($i)) : $zip->getFromIndex($i);
+        }
+        $zip->close();
+
+        return $res;
+    }
+
+    public function test_cada_compra_con_su_provision_su_pago_y_su_destino_en_asiento(): void
+    {
+        Storage::fake();
+        $this->propuesta(Sire::COMPRAS, self::RCE, [
+            $this->compra('22/05/2026', '01', 'F001', '134277', '20553510661', 'LLAMA PE SA', ['base_dg' => 150, 'igv_dg' => 27, 'total' => 177]),
+            $this->compra('26/05/2026', '01', 'FX02', '3444', '20603067534', 'INVERSIONES FU YUAN S.A.C.', ['ng' => 42, 'total' => 42]),
+        ]);
+        $guardar = fn (string $clave, array $datos) => $this->postJson(route('sire.dbf.guardar'), ['libro' => 'compras', 'periodo' => '202605', 'clave' => $clave] + $datos)->assertOk();
+        // Al contado por transferencia, gasto con centro de costo 94
+        $r = $guardar('20553510661|01|F001|134277', ['ctacargo' => '63691', 'ctaabono' => '42121', 'ccosto' => '94', 'mpago' => '03', 'ncheque' => 'OP-778899', 'ctacance' => '10411']);
+        $this->assertSame([], $r->json('asiento.errores'));
+        $this->assertSame(['13', '13', '13', '11', '11', '99', '99'], array_column($r->json('asiento.lineas'), 'tcomp'));
+        // La otra al crédito: solo su provisión y su destino (mercadería: 60 → 20 / 61)
+        $guardar('20603067534|01|FX02|3444', ['ctacargo' => '601111', 'ctaabono' => '421201', 'fpago' => '02']);
+
+        $zip = $this->asientos('compras');
+        $this->assertSame(['almaingr.dbf', 'asiento.dbf'], array_keys($zip));
+        $almaingr = collect($zip['almaingr.dbf'])->keyBy('SERIEDOC');
+        $asiento = collect($zip['asiento.dbf']);
+        // Cada compra se une al almaingr por su CODMOV (y su NORDEN va como NREG)
+        $factura = $asiento->where('CODMOV', $almaingr['F001']['CODMOV']);
+        // El IGV a la 40111 (o la de movimiento que empieza así en el plan contable, como la 401111 del PCGE)
+        $this->assertSame([['13', '63691', '1', 150.0, 94.0], ['13', '40111', '1', 27.0, null], ['13', '42121', '2', 177.0, null]],
+            $factura->where('TCOMP', '13')->map(fn ($l) => [$l['TCOMP'], substr($l['CTA'], 0, 5) === '40111' ? '40111' : $l['CTA'], $l['SIGNO'], $l['IMPORTE'], $l['CCOSTO'] ?: null])->values()->all());
+        $pago = $factura->where('TCOMP', '11')->values();
+        $this->assertSame([['42121', '1'], ['10411', '2']], $pago->map(fn ($l) => [$l['CTA'], $l['SIGNO']])->all(), 'Por banco: diario 11.');
+        $this->assertSame(['OP-778899', '03', $almaingr['F001']['NORDEN'], 'AU'], [$pago[0]['CHEQUE'], $pago[0]['MPAGO'], $pago[0]['NREG'], $pago[0]['ORIGEN']]);
+        $destino = $factura->where('TCOMP', '99')->values();
+        $this->assertTrue(str_starts_with($destino[0]['CTA'], '94') && str_starts_with($destino[1]['CTA'], '79'), 'El gasto a su centro de costo contra la 79.');
+        $credito = $asiento->where('CODMOV', $almaingr['FX02']['CODMOV']);
+        $this->assertSame(['13', '99'], $credito->pluck('TCOMP')->unique()->values()->all(), 'Al crédito no hay pago todavía.');
+        $this->assertTrue(str_starts_with($credito->where('TCOMP', '99')->firstWhere('SIGNO', '1')['CTA'], '20'));
+        // Cada asiento cuadra
+        foreach ($asiento->groupBy(fn ($l) => $l['CODMOV'].$l['TCOMP']) as $grupo) {
+            $this->assertEquals($grupo->where('SIGNO', '1')->sum('IMPORTE'), $grupo->where('SIGNO', '2')->sum('IMPORTE'));
+        }
+    }
+
+    public function test_las_ventas_del_mes_en_un_voucher_de_provision_y_otro_de_cobranza(): void
+    {
+        Storage::fake();
+        $ruc = $this->usuario->IdEmpresa;
+        $venta = fn (string $num, string $doc, string $cliente, string $grav, string $igv, string $total) => "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|01|F001|{$num}||6|{$doc}|{$cliente}|0.00|{$grav}|0.00|{$igv}|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|{$total}|PEN|1.000|||||||1";
+        $this->propuesta(Sire::VENTAS, self::RVIE, [
+            $venta('8067', '20100070970', 'CLIENTE LIMA SAC', '100.00', '18.00', '118.00'),
+            $venta('8068', '20607721956', 'SANTA MARIA CAPITAL S.A.C.', '50.00', '9.00', '59.00'),
+        ]);
+        $this->from(route('sire.ventas.detalle', ['periodo' => '202605']))
+            ->post(route('sire.dbf.aplicar'), ['libro' => 'ventas', 'periodo' => '202605', 'ctacargo' => '12131', 'ctaabono' => '70111'])->assertSessionHas('success');
+        $this->postJson(route('sire.dbf.guardar'), ['libro' => 'ventas', 'periodo' => '202605', 'clave' => '20607721956|01|F001|8068', 'fpago' => '02'])->assertOk();
+
+        $zip = $this->asientos('ventas');
+        $this->assertSame(['tienfact.dbf', 'voucher.dbf', 'voucher.fpt', 'asiento5.dbf'], array_keys($zip));
+        $vouchers = collect($zip['voucher.dbf'])->keyBy('TCOMP');
+        $this->assertSame(['0001', '052026', '052026', 177.0, 177.0], [$vouchers['12']['NCOMP'], $vouchers['12']['NORDEN'], $vouchers['12']['CODMOV'], $vouchers['12']['DEBE'], $vouchers['12']['HABER']]);
+        $this->assertSame(['CO052026', 118.0], [$vouchers['08']['CODMOV'], $vouchers['08']['DEBE']], 'Solo la venta al contado se cobra.');
+        $this->assertStringContainsString('VENTAS DEL MES 05/2026', $zip['voucher.fpt'], 'La glosa va en el .fpt del voucher.');
+
+        $lineas = collect($zip['asiento5.dbf']);
+        $this->assertSame([['12131', '1', 118.0], ['70111', '2', 100.0], ['40111', '2', 18.0]],
+            $lineas->where('TCOMP', '12')->where('NDOC', '000000008067')->map(fn ($l) => [substr($l['CTA'], 0, 5) === '40111' ? '40111' : $l['CTA'], $l['SIGNO'], $l['IMPORTE']])->values()->all());
+        $this->assertSame([['10101', '1'], ['12131', '2']], $lineas->where('TCOMP', '08')->map(fn ($l) => [$l['CTA'], $l['SIGNO']])->values()->all(), 'Cobranza: caja al Debe, cliente al Haber.');
+    }
+
     public function test_las_compras_en_dolares_van_en_dolares_con_su_tc_y_se_comparan_con_su_xml(): void
     {
         Storage::fake();

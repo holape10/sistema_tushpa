@@ -19,6 +19,8 @@
         'montos' => $m, 'diferencia' => $c['diferencia'], 'alerta' => $c['alerta'] ?? null, 'editado' => $c['editado'], 'redondeo' => $c['redondeo'],
         'xml' => (bool) $c['lineas'], 'sinCuenta' => $sinCuenta, 'moneda' => $c['moneda'], 'tipo' => $c['tipo'],
         'xml_dif' => $c['xml_dif'] ?? null,
+        // Su asiento contable (provisión, pago o cobranza y destino), como va a asiento / asiento5
+        'asiento' => \App\Support\Contabilidad\SireAsientos::paraPantalla((string) auth()->user()->IdEmpresa, $compras ? 'compras' : 'ventas', $c),
         'buscar' => mb_strtolower($c['serie'].'-'.$c['numero'].' '.$c['serie'].'-'.str_pad($c['numero'], 8, '0', STR_PAD_LEFT).' '.$c['numero'].' '.$c['ruc'].' '.$c['nombre'])];
     $soles = fn ($n) => number_format((float) $n, 2);
 @endphp
@@ -59,6 +61,9 @@
                 <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">sin XML</span>
             @endif
         @endif
+        <button type="button" x-show="fila.asiento.lineas.length || fila.asiento.errores.length" @click="verAsiento = !verAsiento" class="text-xs font-bold hover:underline"
+                :class="fila.asiento.errores.length ? 'text-rose-600' : 'text-indigo-700'"
+                x-text="verAsiento ? 'Ocultar asiento' : '📒 Ver asiento' + (fila.asiento.errores.length ? ' ⚠' : '')"></button>
         <span x-show="guardando" class="text-[11px] text-slate-400">Guardando…</span>
     </div>
 
@@ -126,6 +131,28 @@
                     <span class="ml-auto font-semibold text-emerald-800">Cancela {{ $c['moneda'] === 'USD' ? 'US$' : 'S/' }} <span x-text="dos(fila.montos.total)"></span></span>
             </div>
         </div>
+    {{-- El asiento contable del comprobante (cambia al momento si se cambian sus cuentas o su pago) --}}
+    <div x-show="verAsiento" x-cloak class="mx-4 mb-1 rounded-lg bg-indigo-50/50 ring-1 ring-indigo-100 overflow-x-auto">
+        <table class="w-full text-xs">
+            <thead class="text-[10px] uppercase text-slate-500">
+                <tr><th class="text-left px-3 py-1">Diario</th><th class="text-left px-2 py-1">Cuenta</th><th class="text-left px-2 py-1">Nombre</th>
+                    <th class="text-right px-2 py-1">Debe</th><th class="text-right px-3 py-1">Haber</th></tr>
+            </thead>
+            <tbody>
+                <template x-for="(l, i) in fila.asiento.lineas" :key="i">
+                    <tr class="border-t border-indigo-100" :class="l.tcomp === '99' ? 'text-slate-500' : 'text-slate-800'">
+                        <td class="px-3 py-1 whitespace-nowrap"><b x-text="l.tcomp"></b> <span x-text="l.diario"></span></td>
+                        <td class="px-2 py-1 font-mono" :class="l.haber ? 'pl-6' : ''" x-text="l.cta"></td>
+                        <td class="px-2 py-1" x-text="l.nombre + (l.ccosto ? ' · C. costo ' + l.ccosto : '')"></td>
+                        <td class="px-2 py-1 text-right font-semibold" x-text="l.debe ? dos(l.debe) : ''"></td>
+                        <td class="px-3 py-1 text-right font-semibold" x-text="l.haber ? dos(l.haber) : ''"></td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+        <p class="px-3 py-1 text-xs font-semibold border-t border-indigo-100" :class="fila.asiento.errores.length ? 'text-rose-600' : 'text-emerald-700'"
+           x-text="fila.asiento.errores.length ? '⚠ ' + fila.asiento.errores.join(' ') : '✔ Cuadra'"></p>
+    </div>
     <div x-show="Math.abs(fila.diferencia) >= 0.01 || fila.alerta || fila.editado || fila.redondeo || Math.abs(fila.xml_dif || 0) >= 0.01" class="flex flex-wrap items-center gap-3 px-4 pb-1 text-xs">
         @if (($c['xml_total'] ?? null) !== null)
             <span x-show="Math.abs(fila.xml_dif || 0) >= 0.01" class="font-bold text-orange-600"
