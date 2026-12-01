@@ -416,6 +416,10 @@ class SireDbfTest extends FlujoTestCase
             $this->assertEquals((float) $sumas->d, (float) $sumas->h);
         }
 
+        // Al contado (como viene del SIRE): también su pago, como en «Ver asiento»
+        $this->assertSame('CONTADO', $reg['134277']->condicion);
+        $this->assertTrue(DB::table('conta_asientos')->where('ref_tabla', 'conta_registros')->where('ref_id', $reg['134277']->id)->where('subdiario', '01')->exists());
+
         // Pasarlo otra vez no duplica nada
         $this->from(route('sire.dbf', ['periodo' => '202605']))->post(route('sire.dbf.registrar', ['compras', 'periodo' => '202605']))
             ->assertSessionHas('success', fn ($m) => str_contains($m, '3 ya estaban registrados'));

@@ -62,8 +62,36 @@ class SireARegistro
 
                 continue;
             }
+            // El mismo asiento que se ve en «Ver asiento» (cuentas, centro de costo, destino y, al contado, su pago o cobro)
+            $asiento = $venta ? SireAsientos::venta($ruc, $c) : SireAsientos::compra($ruc, $c);
+            $original = (string) ($venta ? $c['ctaabono'] : $c['ctacargo']);
+            $aLinea = fn (array $l) => ['cuenta' => $l['cta'] === $original ? $cuenta : $l['cta'], 'debe' => $l['signo'] === '1' ? $l['importe'] : 0, 'haber' => $l['signo'] === '2' ? $l['importe'] : 0,
+                'glosa' => SireAsientos::DIARIOS[$l['tcomp']] ?? '', 'anexo_doc' => $c['ruc'] ?: null, 'anexo_nombre' => $c['nombre'], 'documento' => $documento];
+            $esPago = fn (array $l) => in_array($l['tcomp'], ['09', '11', '08'], true);
+            // La Contabilidad del sistema tiene su propio plan: una cuenta del SIRE que no está ahí va a la equivalente de su
+            // configuración (proveedor o cliente, IGV, caja o banco); el destino sin sus cuentas no se lleva
+            $equivalente = [
+                (string) ($venta ? $c['ctacargo'] : $c['ctaabono']) => $venta ? $cfg->cta_por_cobrar : $cfg->cta_por_pagar,
+                SireAsientos::CTA_IGV => $venta ? $cfg->cta_igv : ($cfg->cta_igv_compras ?? $cfg->cta_igv),
+                (string) ($c['ctacance'] ?? '') => in_array(($c['mpago'] ?? null) ?: '08', SireDbf::EFECTIVO, true) ? $cfg->cta_caja : ($cfg->cta_banco ?? $cfg->cta_caja),
+            ];
+            $lineas = array_map(function (array $l) use ($imputables, $equivalente) {
+                if (! isset($imputables[$l['cta']])) {
+                    $l['cta'] = $equivalente[$l['cta']] ?? (str_starts_with($l['cta'], '4011') ? $equivalente[SireAsientos::CTA_IGV] : $l['cta']);
+                }
+
+                return $l;
+            }, $asiento['lineas']);
+            $destinoValido = collect($lineas)->where('tcomp', '99')->every(fn ($l) => isset($imputables[$l['cta']]));
+            $lineas = array_filter($lineas, fn ($l) => $l['tcomp'] !== '99' || $destinoValido);
+            $provision = array_values(array_map($aLinea, array_filter($lineas, fn ($l) => ! $esPago($l))));
+            $pago = array_values(array_map($aLinea, array_filter($lineas, $esPago)));
+            if ($pago) {
+                $d['condicion'] = 'CONTADO';
+                $d['cuenta_pago'] = $venta ? ($pago[0]['cuenta'] ?? null) : ($pago[1]['cuenta'] ?? null);
+            }
             try {
-                Registro::guardar($ruc, $d);
+                Registro::guardar($ruc, $d, $provision ?: null, null, $pago ?: null);
                 $r['nuevos']++;
             } catch (\RuntimeException $e) {
                 if (str_contains($e->getMessage(), 'ya está registrado')) {

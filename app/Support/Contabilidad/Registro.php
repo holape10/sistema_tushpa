@@ -115,13 +115,14 @@ class Registro
     }
 
     /**
-     * Guarda (o reemplaza) el comprobante y sus asientos. $lineas: el asiento cambiado a mano (null = el propuesto).
+     * Guarda (o reemplaza) el comprobante y sus asientos. $lineas: el asiento cambiado a mano (null = el propuesto);
+     * $lineasPago: el del pago o cobro, si viene armado (el del SIRE, con su cuenta de proveedor o cliente).
      * $d['fecha_registro'] (opcional): día en que se anota, si es de otro mes que el comprobante (una compra de agosto
      * que el SIRE trae en setiembre se registra en setiembre).
      */
-    public static function guardar(string $ruc, array $d, ?array $lineas = null, ?int $id = null): int
+    public static function guardar(string $ruc, array $d, ?array $lineas = null, ?int $id = null, ?array $lineasPago = null): int
     {
-        return DB::transaction(function () use ($ruc, $d, $lineas, $id) {
+        return DB::transaction(function () use ($ruc, $d, $lineas, $id, $lineasPago) {
             $cfg = Contabilidad::config($ruc);
             $imputables = Contabilidad::imputables($ruc);
             $fechaAsiento = $d['fecha_registro'] ?? $d['fecha'];
@@ -158,9 +159,9 @@ class Registro
 
             Contabilidad::crearAsiento($ruc, $cab + ['glosa' => $glosa, 'subdiario' => $d['tipo'] === 'VENTA' ? '05' : '11', 'origen' => self::ORIGEN[$d['tipo']]],
                 $lineas ?? $propuesta['provision'], $imputables);
-            if ($propuesta['pago']) {
+            if ($pago = $lineasPago ?? $propuesta['pago']) {
                 Contabilidad::crearAsiento($ruc, $cab + ['glosa' => ($d['tipo'] === 'VENTA' ? 'COBRO ' : 'PAGO ').$doc.' - '.$d['nombre'],
-                    'subdiario' => '01', 'origen' => self::ORIGEN_PAGO[$d['tipo']]], $propuesta['pago'], $imputables);
+                    'subdiario' => '01', 'origen' => self::ORIGEN_PAGO[$d['tipo']]], $pago, $imputables);
             }
 
             return $id;
