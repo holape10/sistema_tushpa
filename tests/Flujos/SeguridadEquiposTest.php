@@ -25,6 +25,7 @@ class SeguridadEquiposTest extends FlujoTestCase
     {
         parent::setUp();
         Dispositivos::$enPruebas = true;
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['control_equipos' => 1]);
         $this->miPc = str_repeat('A', 40);
         $this->otro = str_repeat('B', 40);
         DB::table('dispositivos')->where('IdUsuario', $this->usuario->IdUsuario)->delete();
@@ -45,6 +46,18 @@ class SeguridadEquiposTest extends FlujoTestCase
     private function entraConClave(string $token)
     {
         return $this->desde($token)->withSession([Dispositivos::INGRESO => true]);
+    }
+
+    public function test_apagado_en_la_empresa_no_se_controla_ni_se_avisa_nada(): void
+    {
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['control_equipos' => 0]);
+
+        $this->desde($this->miPc)->get(route('inicio'));
+        $this->entraConClave($this->otro)->get(route('inicio'))->assertOk();
+
+        $this->assertFalse(DB::table('dispositivos')->where('IdUsuario', $this->usuario->IdUsuario)->exists());
+        $this->assertTrue(Dispositivos::deConfianza(), 'Sin control, las acciones delicadas no se frenan.');
+        $this->get(route('seguridad.equipos'))->assertRedirect(route('empresas.edit', $this->usuario->IdEmpresa));
     }
 
     public function test_el_equipo_que_ya_estaba_conectado_sigue_trabajando_igual_sin_avisos(): void

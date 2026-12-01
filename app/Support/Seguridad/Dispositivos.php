@@ -8,6 +8,7 @@ use App\Support\Bitacora;
 use App\Support\GeoIp;
 use App\Support\Tenancy\ModoSoporte;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
  * avisa al dueño ("¿fuiste tú?"). Desde un equipo de confianza se confirma, se bloquea ("no fui yo": se cierran sus
  * sesiones y ya no puede entrar) o se le cierra la sesión. Las acciones delicadas (cambiar precios en masa, correlativos,
  * credenciales de SUNAT) solo se dejan hacer desde un equipo de confianza.
+ * Es una opción de la empresa (Mantenimiento › Empresa), apagada: sin activarla no se controla nada.
  */
 class Dispositivos
 {
@@ -38,7 +40,18 @@ class Dispositivos
         static $hay = [];
         $base = DB::connection()->getDatabaseName();
 
-        return $hay[$base] ??= Schema::hasTable('dispositivos') && Schema::hasTable('dispositivo_sesiones');
+        return ($hay[$base] ??= Schema::hasTable('dispositivos') && Schema::hasTable('dispositivo_sesiones')) && self::activo();
+    }
+
+    /** ¿La empresa del usuario activó el control de equipos? (apagado si no lo activó) */
+    public static function activo(?string $empresa = null): bool
+    {
+        $empresa ??= (string) (Auth::user()->IdEmpresa ?? '');
+        if ($empresa === '' || ! Schema::hasColumn('empresa', 'control_equipos')) {
+            return false;
+        }
+
+        return (bool) DB::table('empresa')->where('IdEmpresa', $empresa)->value('control_equipos');
     }
 
     /**

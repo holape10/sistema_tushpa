@@ -24,9 +24,13 @@ class SeguridadController extends Controller
         abort_unless(Dispositivos::disponible(), 404);
     }
 
-    public function index(): View
+    public function index(): View|RedirectResponse
     {
-        $this->autorizar();
+        abort_unless(Auth::user()->esAdmin(), 403, 'Solo el administrador ve la seguridad de los equipos.');
+        if (! Dispositivos::disponible()) {
+            return redirect()->route('empresas.edit', Auth::user()->IdEmpresa)
+                ->with('success', 'El control de equipos está apagado. Actívalo aquí, en «Controlar los equipos nuevos».');
+        }
         $empresa = Auth::user()->IdEmpresa;
         $vigencia = now()->subMinutes((int) config('session.lifetime', 120))->timestamp;
         $abiertas = DB::table('dispositivo_sesiones as ds')->join('sessions as s', 's.id', '=', 'ds.session_id')

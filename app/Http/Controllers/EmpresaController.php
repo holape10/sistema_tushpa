@@ -182,6 +182,9 @@ class EmpresaController extends Controller
         if ($request->has('usa_contingencia') && Schema::hasColumn('empresa', 'usa_contingencia')) {
             $empresa->usa_contingencia = $request->boolean('usa_contingencia');
         }
+        if ($request->has('control_equipos') && Schema::hasColumn('empresa', 'control_equipos')) {
+            $empresa->control_equipos = $request->boolean('control_equipos');
+        }
         // Cuentas bancarias del A4: solo las que tienen banco y número o CCI
         if ($request->has('cuentas')) {
             $cuentas = collect($request->input('cuentas', []))->map(fn ($c) => [

@@ -186,6 +186,14 @@
                                 <span class="block text-xs text-gray-500">Si a veces emiten boletas o facturas en papel (sin luz ni internet), el Punto Venta muestra la casilla
                                     «Comprobante en papel» para pasarlas al sistema después. Si no la usan, déjala apagada y no les aparece.</span></span>
                         </label>
+                        {{-- Control de equipos: apagado; solo quien lo activa recibe los avisos de equipos nuevos --}}
+                        <label class="sm:col-span-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 cursor-pointer">
+                            <input type="hidden" name="control_equipos" value="0">
+                            <input type="checkbox" name="control_equipos" value="1" @checked(old('control_equipos', $empresa->control_equipos ?? false)) class="mt-0.5 rounded text-indigo-600">
+                            <span class="text-sm"><span class="font-semibold text-gray-800">🔐 Controlar los equipos nuevos</span>
+                                <span class="block text-xs text-gray-500">Avisa cuando un usuario entra desde una PC o celular nuevo y permite bloquearlo.
+                                    Cambiar precios en masa, series o credenciales SUNAT solo se deja hacer desde un equipo confirmado.</span></span>
+                        </label>
                     </div>
                 </section>
 

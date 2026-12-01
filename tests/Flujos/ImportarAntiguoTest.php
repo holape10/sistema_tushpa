@@ -522,6 +522,7 @@ class ImportarAntiguoTest extends FlujoTestCase
     public function test_las_credenciales_se_revisan_al_lanzar_desde_un_equipo_de_confianza_y_va_una_importacion_a_la_vez(): void
     {
         Dispositivos::$enPruebas = true;
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['control_equipos' => 1]);
         try {
             $datos = ['bd' => $this->base, 'mapa' => [20 => $this->sucursal], 'dia0' => 'domingo'];
             $this->withCookie(Dispositivos::COOKIE, str_repeat('A', 40))->get(route('inicio'));   // el equipo de siempre (de confianza)

@@ -118,6 +118,7 @@ class SoporteClienteTest extends FlujoTestCase
     public function test_soporte_con_permiso_de_cambios_cuenta_como_equipo_de_confianza(): void
     {
         Dispositivos::$enPruebas = true;
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['control_equipos' => 1]);
         try {
             $this->app['request']->setLaravelSession($sesion = $this->app['session.store']);
             $sesion->put(ModoSoporte::SESION, ['id' => 1, 'nombre' => 'GABY', 'usuario' => 'ADMIN', 'modo' => 'mirar', 'hasta' => now()->addHour()->timestamp]);
