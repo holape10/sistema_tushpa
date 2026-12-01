@@ -699,6 +699,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/kardex/inventario', [KardexController::class, 'inventario'])->name('kardex.inventario');
     Route::get('/series', [SerieController::class, 'index'])->name('series.index');
     Route::get('/kardex/inventario/excel', [KardexController::class, 'inventarioExcel'])->name('kardex.inventario.excel');
+    Route::post('/kardex/inventario/costos-raros', [KardexController::class, 'corregirCostos'])->name('kardex.costos_raros');
     Route::get('/kardex/movimiento', [KardexController::class, 'movimiento'])->name('kardex.movimiento');
     Route::post('/kardex/movimiento', [KardexController::class, 'guardarMovimiento'])->name('kardex.guardar_movimiento');
     // Ajustar stock: se escribe el stock real y se registra la diferencia (ingreso o salida)

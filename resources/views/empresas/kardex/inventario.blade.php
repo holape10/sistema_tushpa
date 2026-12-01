@@ -54,6 +54,31 @@
         </div>
     </form>
 
+    @if ($costosRaros->isNotEmpty())
+        <div x-data="{ ver: false }" class="rounded-2xl bg-red-50 ring-1 ring-red-200 p-4 mb-4 print:hidden">
+            <div class="flex flex-wrap items-center gap-3">
+                <p class="flex-1 text-sm text-red-800"><b>⚠ {{ $costosRaros->count() }} producto(s) con costos absurdos en el kardex</b>
+                    (por ejemplo {{ $costosRaros->first()->pronom }}: S/ {{ number_format($costosRaros->first()->mayor, 2) }}). Inflan el costo promedio.</p>
+                <button type="button" @click="ver = !ver" class="h-9 px-3 rounded-xl bg-white text-red-700 text-sm font-bold ring-1 ring-red-200" x-text="ver ? 'Ocultar' : 'Ver cuáles'"></button>
+                <form method="POST" action="{{ route('kardex.costos_raros') }}" onsubmit="return confirm('Cada costo absurdo tomará el último costo normal de su producto. ¿Corregir?')">
+                    @csrf
+                    <button class="h-9 px-3 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700">Corregir costos</button>
+                </form>
+            </div>
+            <table x-show="ver" x-cloak class="mt-3 w-full text-sm bg-white rounded-xl overflow-hidden">
+                <thead class="text-xs uppercase text-gray-500 bg-gray-50"><tr><th class="px-3 py-2 text-left">Código</th><th class="px-3 py-2 text-left">Producto</th>
+                    <th class="px-3 py-2 text-right">Precio venta</th><th class="px-3 py-2 text-right">Costo más alto</th><th class="px-3 py-2 text-right">Movimientos</th></tr></thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach ($costosRaros as $r)
+                        <tr><td class="px-3 py-1.5 text-gray-500">{{ $r->procod }}</td><td class="px-3 py-1.5">{{ $r->pronom }}</td>
+                            <td class="px-3 py-1.5 text-right">{{ number_format($r->propun, 2) }}</td><td class="px-3 py-1.5 text-right font-bold text-red-700">{{ number_format($r->mayor, 2) }}</td>
+                            <td class="px-3 py-1.5 text-right">{{ $r->movimientos }}</td></tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     {{-- Resumen --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div class="rounded-2xl p-4 text-white bg-gradient-to-br from-indigo-600 to-violet-600 shadow-sm col-span-2 lg:col-span-1">

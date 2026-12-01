@@ -134,6 +134,7 @@ class KardexValorizado
     private static function aplicar(array &$saldo, string $tipo, float $cantidad, float $costo, float $respaldo): array
     {
         $promedio = $saldo['cantidad'] > 0.000001 ? $saldo['valor'] / $saldo['cantidad'] : null;
+        $veniaNegativo = $saldo['cantidad'] < -0.000001;
 
         if ($tipo === 'I') {
             $unitario = $costo > 0 ? $costo : ($promedio ?? $respaldo);
@@ -152,6 +153,9 @@ class KardexValorizado
             $saldo['cantidad'] = 0.0;
             $saldo['valor'] = 0.0;
         } elseif ($saldo['cantidad'] < 0) {
+            $saldo['valor'] = $saldo['cantidad'] * $unitario;
+        } elseif ($veniaNegativo && $tipo === 'I') {
+            // Una compra que saca el stock de negativo: lo que queda vale a su costo (el negativo no arrastra otro precio)
             $saldo['valor'] = $saldo['cantidad'] * $unitario;
         }
 

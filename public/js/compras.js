@@ -181,7 +181,7 @@ document.addEventListener('alpine:init', () => {
                     presentacion: pres?.id ?? null, factor: pres?.factor ?? 1,
                     presentacion_nombre: pres ? pres.nombre + ' x' + this.num(pres.factor) + ' ' + (p.unidad || '') : null,
                     cantidad: r2(cantidad), costo: confirmado ? r4(costoElegido) : r4(p.costo * (pres?.factor ?? 1)), flete: 0, lote: '', vencimiento: '', control_lote: !!p.control_lote,
-                    control_serie: !!p.control_serie, series: '', flash: false });
+                    control_serie: !!p.control_serie, series: '', flash: false, venta: Number(p.venta) || 0 });
                 it = this.items[this.items.length - 1];
             }
             it.flash = true;
@@ -347,6 +347,10 @@ document.addEventListener('alpine:init', () => {
             if (error) { this.aviso(error, 'error'); return; }
             if (this.pendientes.length && !confirm(`Quedan ${this.pendientes.length} línea(s) del comprobante sin pasar a la compra. ¿Guardar igual?`)) return;
             if (this.items.some(it => !(it.costo > 0)) && !confirm('Hay productos con costo 0 (por ejemplo, bonificaciones). ¿Guardar igual?')) return;
+            // Costo absurdo (por ejemplo, un código de barras escrito en el precio): malogra el kardex
+            const raros = this.items.filter(it => it.venta > 0 && it.costo / (it.factor || 1) >= 100 && it.costo / (it.factor || 1) > it.venta * 20);
+            if (raros.length && !confirm('Revisa el costo de:\n' + raros.map(it => `• ${it.nombre}: costo ${this.num(it.costo)}, se vende a ${this.num(it.venta)}`).join('\n')
+                + '\n\n¿Seguro que el costo está bien?')) return;
 
             const body = {
                 ...this.doc,

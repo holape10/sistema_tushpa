@@ -6,6 +6,7 @@ use App\Models\Almacen;
 use App\Models\Producto;
 use App\Support\Bitacora;
 use App\Support\Buscar;
+use App\Support\CostosRaros;
 use App\Support\Excel;
 use App\Support\Kardex;
 use App\Support\KardexValorizado;
@@ -198,7 +199,18 @@ class KardexController extends Controller
         return view('empresas.kardex.inventario', $filtros + [
             'almacenes' => $this->almacenes(), 'categorias' => DB::table('categorias')->where('id_empresa_negocio', Auth::user()->id_empresa_negocio)->orderBy('cat_nom')->pluck('cat_nom', 'cat_id'),
             'filas' => $paginas, 'resumen' => $resumen, 'porCategoria' => $porCategoria,
+            'costosRaros' => CostosRaros::productos((int) Auth::user()->id_empresa_negocio),
         ]);
+    }
+
+    /** Corrige los costos absurdos del kardex con el último costo normal de cada producto */
+    public function corregirCostos(Request $request)
+    {
+        $r = CostosRaros::corregir((int) Auth::user()->id_empresa_negocio);
+        Bitacora::registrar('kardex.costos_raros', "Corrigió costos absurdos del kardex: {$r['movimientos']} movimiento(s) y {$r['productos']} producto(s) tomaron su último costo normal",
+            null, ['alerta' => true]);
+
+        return back()->with('success', "Listo: {$r['movimientos']} movimiento(s) corregidos.");
     }
 
     public function inventarioExcel(Request $request)

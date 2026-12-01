@@ -382,7 +382,7 @@ class CompraController extends Controller
                 $w->orderByRaw('productos.procod = ? DESC, productos.pronom LIKE ? DESC', [$q, $q.'%']);
             })
             ->orderBy('productos.pronom')->limit($codigo !== '' ? 1 : 20)
-            ->get(['productos.IdProducto', 'productos.procod', 'productos.pronom', 'productos.umecod', 'productos.costo', 'productos.promocion', 'productos.control_lote', 'productos.control_serie', 'producto_stock.stock']);
+            ->get(['productos.IdProducto', 'productos.procod', 'productos.pronom', 'productos.umecod', 'productos.costo', 'productos.propun', 'productos.promocion', 'productos.control_lote', 'productos.control_serie', 'producto_stock.stock']);
         $presentaciones = Precios::presentaciones($productos->pluck('IdProducto'));
         $unidades = UnidadMedida::pluck('umenom', 'umecod');
         // El proveedor que lo vende más barato (si se le compró a más de uno)
@@ -391,7 +391,7 @@ class CompraController extends Controller
         return response()->json($productos->map(fn ($p) => [
             'mejor' => $mejores[(int) $p->IdProducto] ?? null,
             'id' => $p->IdProducto, 'codigo' => $p->procod, 'nombre' => $p->pronom,
-            'costo' => (float) $p->costo, 'stock' => (float) ($p->stock ?? 0), 'insumo' => (int) $p->promocion === 4,
+            'costo' => (float) $p->costo, 'venta' => (float) $p->propun, 'stock' => (float) ($p->stock ?? 0), 'insumo' => (int) $p->promocion === 4,
             'control_lote' => (bool) $p->control_lote, 'control_serie' => (bool) $p->control_serie, 'unidad' => $unidades[$p->umecod] ?? $p->umecod,
             'presentaciones' => $presentaciones[$p->IdProducto] ?? [],
             'presentacion' => $presCodigo && (int) $presCodigo->IdProducto === (int) $p->IdProducto ? (int) $presCodigo->id_presentacion : null,
