@@ -142,7 +142,7 @@
                 <template x-for="(l, i) in fila.asiento.lineas" :key="i">
                     <tr class="border-t border-indigo-100" :class="l.tcomp === '99' ? 'text-slate-500' : 'text-slate-800'">
                         <td class="px-3 py-1 whitespace-nowrap"><b x-text="l.tcomp"></b> <span x-text="l.diario"></span></td>
-                        <td class="px-2 py-1 font-mono" :class="l.haber ? 'pl-6' : ''" x-text="l.cta"></td>
+                        <td class="px-2 py-1 font-mono" x-text="l.cta"></td>
                         <td class="px-2 py-1" x-text="l.nombre + (l.ccosto ? ' · C. costo ' + l.ccosto : '')"></td>
                         <td class="px-2 py-1 text-right font-semibold" x-text="l.debe ? dos(l.debe) : ''"></td>
                         <td class="px-3 py-1 text-right font-semibold" x-text="l.haber ? dos(l.haber) : ''"></td>
