@@ -29,6 +29,27 @@ class PanelDueno
         return (bool) DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->value('atiende_de_noche') ? Reportes::CORTE_JORNADA : 0;
     }
 
+    /**
+     * Meta de venta de cada noche (o día) de la semana: 1 = lunes … 7 = domingo. Vacío = sin meta ese día.
+     *
+     * @return array<int, float>
+     */
+    public static function metasNoche(int $suc): array
+    {
+        if (! Schema::hasColumn('empresa_negocios', 'metas_noche')) {
+            return [];
+        }
+        $metas = json_decode((string) DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->value('metas_noche'), true) ?: [];
+
+        return collect($metas)->mapWithKeys(fn ($v, $d) => [(int) $d => (float) $v])->filter(fn ($v, $d) => $d >= 1 && $d <= 7 && $v > 0)->all();
+    }
+
+    /** La meta de esa noche (o ese día), según su día de la semana */
+    public static function metaNoche(int $suc, Carbon $fecha): ?float
+    {
+        return self::metasNoche($suc)[$fecha->dayOfWeekIso] ?? null;
+    }
+
     /** Inicio y fin de un rango de fechas: días normales (00:00 a 23:59) o noches (mediodía a mediodía del día siguiente) */
     public static function limites(int $suc, string $desde, string $hasta): array
     {
@@ -107,6 +128,9 @@ class PanelDueno
             'proyeccion' => $proyeccion, 'varProyeccion' => self::variacion($proyeccion, $mesPasado->total), 'diasMes' => $diasMes, 'diaActual' => $negocio->day,
             'nocturno' => $corte > 0, 'inicioHoy' => $inicioHoy,
             'meta' => $meta, 'avanceMeta' => $meta > 0 ? round($mes->total / $meta * 100, 1) : null,
+            // La meta de esta noche (o de hoy), según el día de la semana
+            'metaNoche' => $metaNoche = self::metaNoche($suc, $negocio),
+            'avanceNoche' => $metaNoche ? round($hoy->total / $metaNoche * 100, 1) : null,
             'faltaPorDia' => $meta > 0 ? round(max(0, $meta - $mes->total) / max(1, $diasMes - $negocio->day + 1), 2) : null,
             'margen' => $margen !== null ? round($margen * 100, 1) : null, 'gananciaBruta' => $fc->ganancia,
             'gastosFijos' => $gastosFijos, 'gastosSugeridos' => $gastosSugeridos,
@@ -418,6 +442,10 @@ class PanelDueno
         $desde = $fecha->toDateString();
         $lineas = ["📊 *{$negocio}* · resumen de".($corte ? ' la noche del ' : 'l ').$fecha->locale('es')->translatedFormat('l d/m'),
             '', "💰 Vendiste *{$soles($dia->total)}* en {$dia->tickets} ventas (ticket promedio {$soles($dia->promedio)})"];
+        if ($metaNoche = self::metaNoche($suc, $fecha)) {
+            $avance = round($dia->total / $metaNoche * 100, 1);
+            $lineas[] = '🎯 Meta '.($corte ? 'de la noche' : 'del día').": {$soles($metaNoche)} · ".($avance >= 100 ? "¡cumplida! ({$avance}%)" : "{$avance}% (faltó ".$soles($metaNoche - $dia->total).')');
+        }
         if ($var !== null) {
             $lineas[] = ($var >= 0 ? '📈 ' : '📉 ').($var >= 0 ? '+' : '').$var.'% vs. el '.$fecha->copy()->subWeek()->locale('es')->translatedFormat('l').' pasado ('.$soles($antes->total).')';
         }

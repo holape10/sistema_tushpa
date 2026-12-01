@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 /**
@@ -66,6 +67,7 @@ class PanelDuenoController extends Controller
             'equipo' => $ver === 'equipo' ? PanelDueno::equipo($suc, $desde, $hasta) : null,
             'turno' => $ver === 'turno' ? $this->ventasDelTurno($request, $suc) : null,
             'config' => DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->first(['meta_mensual', 'gastos_fijos_mes', 'whatsapp_dueno', 'atiende_de_noche']),
+            'metasNoche' => PanelDueno::metasNoche($suc),
             // Vende mucho de madrugada y aún cuenta por días: se le sugiere contar por noches
             'sugerirNoche' => $ver === 'panel' && ! PanelDueno::corte($suc) && $this->vendeDeMadrugada($suc),
             // Resumen del día y deudas por Telegram: los administradores de la empresa
@@ -283,12 +285,16 @@ class PanelDuenoController extends Controller
                 }
             }],
             'atiende_de_noche' => 'nullable|boolean',
-        ], [], ['meta_mensual' => 'meta', 'gastos_fijos_mes' => 'gastos fijos']);
+            'metas_noche' => 'nullable|array', 'metas_noche.*' => 'nullable|numeric|min:0|max:99999999',
+        ], [], ['meta_mensual' => 'meta', 'gastos_fijos_mes' => 'gastos fijos', 'metas_noche.*' => 'meta de la noche']);
+        // Meta de cada noche de la semana (1 = lunes … 7 = domingo); las vacías no se guardan
+        $metasNoche = collect($d['metas_noche'] ?? [])->mapWithKeys(fn ($v, $dia) => [(int) $dia => round((float) $v, 2)])
+            ->filter(fn ($v, $dia) => $dia >= 1 && $dia <= 7 && $v > 0)->all();
         DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->update([
             'meta_mensual' => $d['meta_mensual'] ?? null, 'gastos_fijos_mes' => $d['gastos_fijos_mes'] ?? null,
             'whatsapp_dueno' => implode(',', PanelDueno::whatsapps($d['whatsapp_dueno'] ?? '')) ?: null,
             'atiende_de_noche' => (bool) ($d['atiende_de_noche'] ?? false),
-        ]);
+        ] + (Schema::hasColumn('empresa_negocios', 'metas_noche') ? ['metas_noche' => $metasNoche ? json_encode($metasNoche) : null] : []));
 
         return response()->json(['ok' => true, 'mensaje' => 'Guardado.']);
     }

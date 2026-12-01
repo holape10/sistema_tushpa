@@ -3,12 +3,13 @@
 @section('content')
     @php
         $s = fn ($n) => 'S/ '.number_format((float) $n, 2);
-        $hoy = now()->toDateString();
+        // De noche, "hoy" es la noche que va (lo de las 3 am cuenta en la noche anterior)
+        $base = \Carbon\Carbon::parse($hoy);
         $rangos = [
-            'Hoy' => [$hoy, $hoy],
-            'Ayer' => [now()->subDay()->toDateString(), now()->subDay()->toDateString()],
-            'Últimos 7 días' => [now()->subDays(6)->toDateString(), $hoy],
-            'Este mes' => [now()->startOfMonth()->toDateString(), $hoy],
+            ($noche ? 'Esta noche' : 'Hoy') => [$hoy, $hoy],
+            ($noche ? 'Noche anterior' : 'Ayer') => [$base->copy()->subDay()->toDateString(), $base->copy()->subDay()->toDateString()],
+            'Últimos 7 días' => [$base->copy()->subDays(6)->toDateString(), $hoy],
+            'Este mes' => [$base->copy()->startOfMonth()->toDateString(), $hoy],
         ];
         $filtro = fn (array $extra) => route('promotores.index', array_filter(array_merge(['desde' => $desde, 'hasta' => $hasta, 'promotor' => $elegido], $extra)));
         $maximo = max(1, (float) ($ranking->max('total') ?? 1));
@@ -33,7 +34,7 @@
                     <button type="button" onclick="window.print()" class="no-print px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-semibold">🖨 Imprimir</button>
                 </div>
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
-                    @foreach ([['Total vendido', $s($total)], ['Ventas', $documentos], ['Ticket promedio', $s($ticket)], ['Por cobrar ahora', $s($porCobrar)]] as [$titulo, $valor])
+                    @foreach ([['Total vendido', $s($total)], ['Ventas', $documentos], $porcentajes ? ['Comisión', $s($comision)] : ['Ticket promedio', $s($ticket)], ['Por cobrar ahora', $s($porCobrar)]] as [$titulo, $valor])
                         <div class="rounded-2xl bg-white/10 backdrop-blur px-4 py-3 ring-1 ring-white/15">
                             <p class="text-xs text-indigo-100">{{ $titulo }}</p>
                             <p class="text-2xl font-black">{{ $valor }}</p>
@@ -103,6 +104,36 @@
 
             <div class="space-y-5">
                 {{-- Ranking (solo administrador / caja viendo a todos) --}}
+                {{-- Comisión de cada promotor: su % sobre lo que consumen sus mesas (solo el administrador) --}}
+                @if (! $esPromotor && auth()->user()->esAdmin() && $promotores->isNotEmpty())
+                    <section class="no-print bg-white rounded-2xl shadow-sm p-5" x-data="comisionesPromotores()">
+                        <h2 class="font-bold text-gray-800">💸 Comisión de cada promotor</h2>
+                        <p class="text-xs text-gray-500 mb-3">% sobre lo que consumen sus mesas. Vacío = sin comisión.</p>
+                        <div class="space-y-1.5">
+                            @foreach ($promotores as $p)
+                                <label class="flex items-center gap-2 text-sm">
+                                    <span class="flex-1 truncate">{{ $p->nombre }}</span>
+                                    <input type="number" step="0.5" min="0" max="100" value="{{ $porcentajes[(int) $p->IdUsuario] ?? '' }}" placeholder="—"
+                                           @change="guardar(@js(route('promotores.comision', $p->IdUsuario)), $event.target.value)"
+                                           class="w-20 h-8 rounded-lg border-gray-300 text-right text-sm"><span class="text-gray-400">%</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <p x-show="aviso" x-text="aviso" class="mt-2 text-xs font-semibold text-emerald-700"></p>
+                    </section>
+                    <script>
+                        function comisionesPromotores() {
+                            return {
+                                aviso: '',
+                                async guardar(url, valor) {
+                                    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                                        body: JSON.stringify({ porcentaje: valor === '' ? null : valor }) });
+                                    this.aviso = r.ok ? 'Guardado. Actualiza la página para ver las comisiones.' : 'Revisa el %.';
+                                },
+                            };
+                        }
+                    </script>
+                @endif
                 @if (! $elegido && $ranking->isNotEmpty())
                     <section class="bg-white rounded-2xl shadow-sm p-5">
                         <h2 class="font-bold text-gray-800 mb-3">🏆 Ranking</h2>
@@ -117,7 +148,8 @@
                                     <div class="ml-8 mt-1 h-2 rounded-full bg-gray-100 overflow-hidden">
                                         <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-fuchsia-500" style="width: {{ max(3, round($r->total / $maximo * 100)) }}%"></div>
                                     </div>
-                                    <p class="ml-8 text-[11px] text-gray-400 mt-0.5">{{ $r->ventas }} venta(s)</p>
+                                    <p class="ml-8 text-[11px] text-gray-400 mt-0.5">{{ $r->ventas }} venta(s)
+                                        @if ($r->porcentaje) · <b class="text-emerald-700">comisión {{ $s($r->comision) }}</b> ({{ rtrim(rtrim(number_format($r->porcentaje, 2), '0'), '.') }}%)@endif</p>
                                 </div>
                             @endforeach
                         </div>

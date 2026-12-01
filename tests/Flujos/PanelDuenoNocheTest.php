@@ -39,6 +39,20 @@ class PanelDuenoNocheTest extends FlujoTestCase
         $this->assertSame(30.0, PanelDueno::resumen($this->sucursal, $ahora)['hoy']->total, 'Sin modo noche, "Hoy" empieza a las 12 am.');
     }
 
+    public function test_cada_noche_tiene_su_meta_segun_el_dia(): void
+    {
+        $this->vendidoA('2026-10-30 23:00:00', 50);   // viernes 11 pm
+        $this->vendidoA('2026-10-31 02:00:00', 30);   // la misma noche, 2 am
+        $this->deNoche(true);
+        // Meta del viernes S/ 100 y del sábado S/ 500; el miércoles sin meta
+        $this->postJson(route('dueno.configuracion'), ['atiende_de_noche' => true, 'metas_noche' => [5 => 100, 6 => 500, 3 => '']])->assertOk();
+        $this->assertSame([5 => 100.0, 6 => 500.0], PanelDueno::metasNoche($this->sucursal));
+
+        $r = PanelDueno::resumen($this->sucursal, Carbon::parse('2026-10-31 03:00:00'));
+        $this->assertSame([100.0, 80.0], [$r['metaNoche'], $r['avanceNoche']], 'A las 3 am del sábado todavía es la noche del viernes: su meta es la del viernes.');
+        $this->assertStringContainsString('Meta de la noche', PanelDueno::mensajeDia($this->sucursal, Carbon::parse('2026-10-30')));
+    }
+
     public function test_el_panel_dice_esta_noche_en_vez_de_hoy(): void
     {
         $this->vendidoA('2026-10-30 23:00:00', 50);

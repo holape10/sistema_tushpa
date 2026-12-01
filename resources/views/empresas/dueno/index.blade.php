@@ -72,7 +72,13 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-white rounded-2xl shadow-sm p-4"><p class="text-xs font-semibold text-gray-500">{{ $noche ? '🌙 Esta noche ('.$nombreDia.')' : 'Hoy' }}</p>
                 <p class="text-2xl font-black text-gray-800">{{ $soles($r['hoy']->total) }}</p>
-                <p class="text-xs text-gray-500">{!! $var($r['varHoy']) !!} vs. {{ $noche ? 'la noche del' : 'el' }} {{ $nombreDia }} pasado a esta hora ({{ $solesCorto($r['semanaPasada']->total) }})</p></div>
+                <p class="text-xs text-gray-500">{!! $var($r['varHoy']) !!} vs. {{ $noche ? 'la noche del' : 'el' }} {{ $nombreDia }} pasado a esta hora ({{ $solesCorto($r['semanaPasada']->total) }})</p>
+                {{-- Meta de esta noche (la de su día de la semana) --}}
+                @if ($r['metaNoche'])
+                    <div class="mt-2 h-2.5 rounded-full bg-gray-100 overflow-hidden"><div class="h-2.5 rounded-full {{ $r['avanceNoche'] >= 100 ? 'bg-emerald-500' : 'bg-indigo-500' }}" style="width: {{ min(100, $r['avanceNoche']) }}%"></div></div>
+                    <p class="text-xs mt-1 {{ $r['avanceNoche'] >= 100 ? 'text-emerald-600 font-bold' : 'text-gray-600' }}">
+                        🎯 Meta {{ $solesCorto($r['metaNoche']) }} · {{ $r['avanceNoche'] >= 100 ? '¡cumplida!' : $r['avanceNoche'].'% · faltan '.$solesCorto($r['metaNoche'] - $r['hoy']->total) }}</p>
+                @endif</div>
             <div class="bg-white rounded-2xl shadow-sm p-4"><p class="text-xs font-semibold text-gray-500">En el mes ({{ $noche ? 'a la noche' : 'al día' }} {{ $r['diaActual'] }})</p>
                 <p class="text-2xl font-black text-gray-800">{{ $soles($r['mes']->total) }}</p>
                 <p class="text-xs text-gray-500">{!! $var($r['varMes']) !!} vs. el mismo tramo del mes pasado</p></div>
@@ -476,6 +482,14 @@
                 @if ($resumen && $resumen['gastosSugeridos'] > 0)
                     <button type="button" @click="form.gastos_fijos_mes = {{ $resumen['gastosSugeridos'] }}" class="mt-1 text-xs text-indigo-600 font-semibold">Usar lo registrado el mes pasado: {{ $soles($resumen['gastosSugeridos']) }}</button>
                 @endif</label>
+            {{-- Meta de cada noche: el sábado no vende lo mismo que el miércoles --}}
+            <div class="font-semibold text-gray-600">🌙 Meta de cada {{ ($config->atiende_de_noche ?? false) ? 'noche' : 'día' }} (S/) <span class="font-normal text-xs text-gray-400">vacío = sin meta</span>
+                <div class="mt-1 grid grid-cols-7 gap-1">
+                    @foreach ([1 => 'Lun', 2 => 'Mar', 3 => 'Mié', 4 => 'Jue', 5 => 'Vie', 6 => 'Sáb', 7 => 'Dom'] as $dia => $corto)
+                        <label class="text-center text-[11px] text-gray-500">{{ $corto }}
+                            <input type="number" step="any" min="0" x-model="form.metas_noche[{{ $dia }}]" class="mt-0.5 w-full rounded-lg border-gray-300 px-1 text-center text-xs"></label>
+                    @endforeach
+                </div></div>
             <label class="flex items-start gap-2 rounded-xl bg-indigo-50 p-3 font-semibold text-gray-700">
                 <input type="checkbox" x-model="form.atiende_de_noche" class="mt-0.5 rounded text-indigo-600">
                 <span>🌙 Mi negocio atiende de noche (discoteca, bar)
@@ -600,7 +614,8 @@
         return {
             resumen: false, config: false, texto: '', enlaces: [], copiado: false, error: '', fecha: @js(request('fecha', now()->toDateString())),
             tieneNumero: @js((bool) ($config->whatsapp_dueno ?? null)),
-            form: { meta_mensual: @js($config->meta_mensual ?? ''), gastos_fijos_mes: @js($config->gastos_fijos_mes ?? ''), whatsapp_dueno: @js($config->whatsapp_dueno ?? ''), atiende_de_noche: @js((bool) ($config->atiende_de_noche ?? false)) },
+            form: { meta_mensual: @js($config->meta_mensual ?? ''), gastos_fijos_mes: @js($config->gastos_fijos_mes ?? ''), whatsapp_dueno: @js($config->whatsapp_dueno ?? ''), atiende_de_noche: @js((bool) ($config->atiende_de_noche ?? false)),
+                metas_noche: Object.assign({ 1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '' }, @js((object) ($metasNoche ?? []))) },
             abrirResumen() { this.resumen = true; this.cargarResumen(); },
             async cargarResumen() {
                 this.texto = ''; this.copiado = false;

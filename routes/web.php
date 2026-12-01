@@ -194,6 +194,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/comandas/promotor', [ComandasController::class, 'asignarPromotor'])->name('comandas.promotor');
     Route::post('/comandas/mozo', [ComandasController::class, 'asignarMozo'])->name('comandas.mozo');
     Route::get('/promotores', [PromotorController::class, 'index'])->name('promotores.index');
+    Route::post('/promotores/{usuario}/comision', [PromotorController::class, 'comision'])->whereNumber('usuario')->name('promotores.comision');
     Route::get('/reportes/descuentos-cortesias', [DescuentosCortesiasController::class, 'index'])->name('descuentos.reporte');
     Route::get('/reportes/consumo-cajas', [ConsumoCajasController::class, 'index'])->name('consumo_cajas.index');
     Route::get('/reportes/propinas', [PropinaController::class, 'index'])->name('propinas.reporte');
