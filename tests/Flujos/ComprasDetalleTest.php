@@ -107,7 +107,7 @@ class ComprasDetalleTest extends FlujoTestCase
         // Con la propuesta de SUNAT: se ve qué factura tiene detalle y cuál falta
         $this->propuesta();
         $this->get(route('sire.detalle', ['periodo' => '202607']))->assertOk()
-            ->assertSee('INTERNET DEDICADO JULIO 2026')->assertSee('ROUTER WIFI')->assertSee('sin XML')->assertSee('SUPERMERCADOS SA')->assertSee('Descargar almaingr.dbf');
+            ->assertSee('INTERNET DEDICADO JULIO 2026')->assertSee('ROUTER WIFI')->assertSee('sin XML')->assertSee('SUPERMERCADOS SA')->assertSee('⬇ almaingr.dbf');
 
         $propuesta = SireCuadre::comprasPropuesta(Sire::leerZip(Storage::path("sire/{$ruc}/080000/202607-1.zip")));
         $periodo = ComprasDetalle::delPeriodo($ruc, '202607', $propuesta);

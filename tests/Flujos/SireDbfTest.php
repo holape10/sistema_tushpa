@@ -241,6 +241,12 @@ class SireDbfTest extends FlujoTestCase
         $this->assertSame([['12131', '1', 118.0], ['70111', '2', 100.0], ['40111', '2', 18.0]],
             $lineas->where('TCOMP', '12')->where('NDOC', '000000008067')->map(fn ($l) => [substr($l['CTA'], 0, 5) === '40111' ? '40111' : $l['CTA'], $l['SIGNO'], $l['IMPORTE']])->values()->all());
         $this->assertSame([['10101', '1'], ['12131', '2']], $lineas->where('TCOMP', '08')->map(fn ($l) => [$l['CTA'], $l['SIGNO']])->values()->all(), 'Cobranza: caja al Debe, cliente al Haber.');
+
+        // Cada archivo también se baja suelto, igual al del ZIP
+        $suelto = $this->get(route('sire.dbf.asientos', ['ventas', 'periodo' => '202605', 'archivo' => 'asiento5.dbf']))->assertOk()
+            ->assertDownload('asiento5.dbf');
+        $this->assertEquals($zip['asiento5.dbf'], Dbf::leer($suelto->streamedContent()));
+        $this->get(route('sire.dbf.asientos', ['ventas', 'periodo' => '202605', 'archivo' => 'otro.dbf']))->assertNotFound();
     }
 
     public function test_las_compras_en_dolares_van_en_dolares_con_su_tc_y_se_comparan_con_su_xml(): void
@@ -370,7 +376,7 @@ class SireDbfTest extends FlujoTestCase
             UploadedFile::fake()->createWithContent('venta.xml', $propia), UploadedFile::fake()->createWithContent('compra.xml', CompraXmlTest::factura($ruc)),
         ]])->assertSessionHas('success', fn ($m) => str_contains($m, '1 venta(s)') && str_contains($m, '1 no los emitió'));
         $this->get(route('sire.ventas.detalle', ['periodo' => '202605']))->assertOk()
-            ->assertSee('SERVICIO DE INSTALACION')->assertSee('CLIENTE LIMA SAC')->assertSee('Descargar tienfact.dbf');
+            ->assertSee('SERVICIO DE INSTALACION')->assertSee('CLIENTE LIMA SAC')->assertSee('⬇ tienfact.dbf')->assertSee('⬇ voucher.dbf')->assertSee('⬇ asiento5.dbf');
         $this->get(route('sire.ventas.pdf', DB::table('ventas_xml')->value('id')))->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         // Los montos de una venta se editan; el IGV tiene que ir con su base gravada

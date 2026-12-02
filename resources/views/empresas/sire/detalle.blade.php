@@ -25,59 +25,63 @@
     </div>
 
     {{-- Periodo, subir XML y descargas --}}
-    <section class="bg-white rounded-2xl shadow-sm p-4 grid gap-4 lg:grid-cols-[auto_1fr] xl:grid-cols-[auto_1fr_auto] lg:items-end">
-        <form method="GET">
-            <label class="text-xs font-semibold text-slate-500">Periodo
-                <input type="month" value="{{ substr($periodo, 0, 4) }}-{{ substr($periodo, 4, 2) }}"
-                       onchange="this.form.periodo.value = this.value.replace('-', ''); this.form.submit()" class="block mt-1 h-10 rounded-xl border-slate-300 text-sm">
-                <input type="hidden" name="periodo" value="{{ $periodo }}">
-            </label>
-        </form>
-
-        <form method="POST" action="{{ route('sire.detalle.subir', ['periodo' => $periodo]) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-2"
-              @submit="subiendo = true">
-            @csrf
-            <label class="flex-1 min-w-[220px] text-xs font-semibold text-slate-500">XML de tus compras (sueltos o en un .zip)
-                <input type="file" name="archivos[]" multiple accept=".xml,.zip" required
-                       class="block w-full mt-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700">
-            </label>
-            <button class="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:opacity-50" :disabled="subiendo">
-                <span x-text="subiendo ? 'Leyendo XML…' : 'Subir XML'"></span>
-            </button>
-        </form>
-
-        <div class="flex flex-wrap gap-2 lg:justify-end">
-            @if ($propuesta)
-                <a href="{{ route('sire.dbf.imprimir', ['compras', 'periodo' => $periodo]) }}" target="_blank"
-                   class="h-10 px-4 inline-flex items-center rounded-xl bg-white border border-slate-400 text-slate-700 hover:bg-slate-50 text-sm font-bold">🖨 Imprimir</a>
-                <a href="{{ route('sire.dbf.excel', ['compras', 'periodo' => $periodo]) }}"
-                   class="h-10 px-4 inline-flex items-center rounded-xl bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-sm font-bold">⬇ Excel (DBF)</a>
-                <a href="{{ route('sire.dbf.descargar', ['compras', 'periodo' => $periodo]) }}"
-                   @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran o tienen el IGV en otra casilla: corrígelos o no los lleves.', false); }"
-                   class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">⬇ Descargar almaingr.dbf</a>
-                <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo]) }}"
-                   class="h-10 px-4 inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold" title="almaingr + asiento">📒 Descargar asientos (ZIP)</a>
-                @if (\App\Http\Controllers\SireDbfController::puedeRegistrar('compras'))
-                    {{-- Lo revisado pasa a la Contabilidad del sistema, con el mismo asiento de «Ver asiento» (lo ya registrado no se repite) --}}
-                    <form method="POST" action="{{ route('sire.dbf.registrar', ['compras', 'periodo' => $periodo]) }}" class="flex"
-                          onsubmit="return confirm('¿Pasar los comprobantes revisados al Registro de Compras de tu Contabilidad, con su asiento? Los que ya están registrados no se repiten.')">
-                        @csrf
-                        <button class="h-10 px-4 inline-flex items-center rounded-xl bg-white border border-indigo-600 text-indigo-700 hover:bg-indigo-50 text-sm font-bold"
-                                @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran: corrígelos o no los lleves.', false); }">📒 Pasar a mi Contabilidad</button>
-                    </form>
-                @endif
-            @endif
-            <a href="{{ route('sire.detalle.excel', ['periodo' => $periodo]) }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-bold">Excel con detalle</a>
+    <section class="bg-white rounded-2xl shadow-sm p-3 space-y-3">
+        <div class="flex flex-wrap items-end gap-3">
+            <form method="GET">
+                <label class="text-xs font-semibold text-slate-500">Periodo
+                    <input type="month" value="{{ substr($periodo, 0, 4) }}-{{ substr($periodo, 4, 2) }}"
+                           onchange="this.form.periodo.value = this.value.replace('-', ''); this.form.submit()" class="block mt-1 h-9 rounded-lg border-slate-300 text-sm">
+                    <input type="hidden" name="periodo" value="{{ $periodo }}">
+                </label>
+            </form>
+            <form method="POST" action="{{ route('sire.detalle.subir', ['periodo' => $periodo]) }}" enctype="multipart/form-data" class="flex flex-1 flex-wrap items-end gap-2 min-w-[280px]"
+                  @submit="subiendo = true">
+                @csrf
+                <label class="flex-1 min-w-[240px] text-xs font-semibold text-slate-500">XML de tus compras (sueltos o en un .zip)
+                    <input type="file" name="archivos[]" multiple accept=".xml,.zip" required
+                           class="block w-full mt-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700">
+                </label>
+                <button class="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:opacity-50" :disabled="subiendo">
+                    <span x-text="subiendo ? 'Leyendo XML…' : 'Subir XML'"></span>
+                </button>
+            </form>
             <form method="GET" action="{{ route('sire.detalle.concar') }}" class="flex">
                 <input type="hidden" name="periodo" value="{{ $periodo }}">
                 {{-- Subdiario de compras de CONCAR (el de la empresa: se guarda al exportar si se cambia) --}}
-                <label class="flex items-center h-10 px-2 rounded-l-xl border border-r-0 border-slate-300 bg-slate-50 text-xs font-semibold text-slate-500" title="Subdiario de compras en CONCAR (se guarda para la próxima)">Subdiario
+                <label class="flex items-center h-9 px-2 rounded-l-lg border border-r-0 border-slate-300 bg-slate-50 text-xs font-semibold text-slate-500" title="Subdiario de compras en CONCAR (se guarda para la próxima)">Subdiario
                     <input name="subdiario" value="{{ $cfg['subdiario_compras'] }}" maxlength="4" pattern="[0-9A-Za-z]+" required
-                           class="ml-1 w-12 h-8 rounded-lg border-slate-300 text-sm font-mono text-center"></label>
+                           class="ml-1 w-12 h-7 rounded-md border-slate-300 text-sm font-mono text-center"></label>
                 <input type="number" name="desde" min="1" max="9999" placeholder="Desde 1" title="Número del primer asiento"
-                       class="w-24 h-10 border-slate-300 text-sm">
-                <button class="h-10 px-4 rounded-r-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold">CONCAR con detalle</button>
+                       class="w-24 h-9 border-slate-300 text-sm">
+                <button class="h-9 px-3 rounded-r-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">CONCAR con detalle</button>
             </form>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            @if ($propuesta)
+                <a href="{{ route('sire.dbf.descargar', ['compras', 'periodo' => $periodo]) }}"
+                   @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran o tienen el IGV en otra casilla: corrígelos o no los lleves.', false); }"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">⬇ almaingr.dbf</a>
+                <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo, 'archivo' => 'asiento.dbf']) }}"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100">⬇ asiento.dbf</a>
+                <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo]) }}"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white" title="almaingr + asiento">📒 Todo en ZIP</a>
+                <span class="hidden sm:block w-px h-6 bg-slate-200"></span>
+                <a href="{{ route('sire.dbf.excel', ['compras', 'periodo' => $periodo]) }}"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50">⬇ Excel (DBF)</a>
+                <a href="{{ route('sire.dbf.imprimir', ['compras', 'periodo' => $periodo]) }}" target="_blank"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-slate-400 text-slate-700 hover:bg-slate-50">🖨 Imprimir</a>
+            @endif
+            <a href="{{ route('sire.detalle.excel', ['periodo' => $periodo]) }}" class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">Excel con detalle</a>
+            @if ($propuesta && \App\Http\Controllers\SireDbfController::puedeRegistrar('compras'))
+                    {{-- Lo revisado pasa a la Contabilidad del sistema, con el mismo asiento de «Ver asiento» (lo ya registrado no se repite) --}}
+                    <form method="POST" action="{{ route('sire.dbf.registrar', ['compras', 'periodo' => $periodo]) }}" class="flex sm:ml-auto"
+                          onsubmit="return confirm('¿Pasar los comprobantes revisados al Registro de Compras de tu Contabilidad, con su asiento? Los que ya están registrados no se repiten.')">
+                        @csrf
+                        <button class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-indigo-600 text-indigo-700 hover:bg-indigo-50"
+                                @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran: corrígelos o no los lleves.', false); }">📒 Pasar a mi Contabilidad</button>
+                    </form>
+            @endif
         </div>
     </section>
 
@@ -89,22 +93,22 @@
         </div>
     @endunless
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button type="button" @click="filtro = 'todos'" class="text-left bg-white rounded-2xl shadow-sm p-4 ring-2" :class="filtro === 'todos' ? 'ring-indigo-500' : 'ring-transparent'">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <button type="button" @click="filtro = 'todos'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'todos' ? 'ring-indigo-500' : 'ring-transparent'">
             <p class="text-xs font-semibold text-slate-500">{{ $propuesta ? 'Comprobantes en SUNAT' : 'Comprobantes con XML' }}</p>
-            <p class="text-2xl font-extrabold">{{ $total }}</p>
+            <p class="text-xl font-extrabold leading-tight">{{ $total }}</p>
         </button>
-        <div class="bg-white rounded-2xl shadow-sm p-4">
+        <div class="bg-white rounded-xl shadow-sm px-3 py-2">
             <p class="text-xs font-semibold text-slate-500">Con detalle</p>
-            <p class="text-2xl font-extrabold text-emerald-600">{{ $conDetalle }}</p>
+            <p class="text-xl font-extrabold leading-tight text-emerald-600">{{ $conDetalle }}</p>
         </div>
-        <button type="button" @click="filtro = 'sinxml'" class="text-left bg-white rounded-2xl shadow-sm p-4 ring-2" :class="filtro === 'sinxml' ? 'ring-amber-500' : 'ring-transparent'">
+        <button type="button" @click="filtro = 'sinxml'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'sinxml' ? 'ring-amber-500' : 'ring-transparent'">
             <p class="text-xs font-semibold text-slate-500">Falta su XML</p>
-            <p class="text-2xl font-extrabold {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
+            <p class="text-xl font-extrabold leading-tight {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
         </button>
-        <button type="button" @click="filtro = 'sincuenta'" class="text-left bg-white rounded-2xl shadow-sm p-4 ring-2" :class="filtro === 'sincuenta' ? 'ring-rose-500' : 'ring-transparent'">
+        <button type="button" @click="filtro = 'sincuenta'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'sincuenta' ? 'ring-rose-500' : 'ring-transparent'">
             <p class="text-xs font-semibold text-slate-500">Sin Cta. cargo</p>
-            <p class="text-2xl font-extrabold" :class="totales.sin_cta_cargo ? 'text-rose-600' : 'text-emerald-600'" x-text="totales.sin_cta_cargo">{{ $totales['sin_cta_cargo'] }}</p>
+            <p class="text-xl font-extrabold leading-tight" :class="totales.sin_cta_cargo ? 'text-rose-600' : 'text-emerald-600'" x-text="totales.sin_cta_cargo">{{ $totales['sin_cta_cargo'] }}</p>
             <p class="text-[11px] text-slate-400">Comprobantes que nadie ha revisado: van a la {{ $cfg['cta_compras'] }}</p>
         </button>
     </div>
