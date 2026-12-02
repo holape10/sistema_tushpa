@@ -66,6 +66,6 @@ class ResumenTelegramTest extends FlujoTestCase
         DB::table('movimientos_productos')->insert(['IdProducto' => $agua->IdProducto, 'id_almacen' => $this->almacen, 'id_empresa_negocio' => $this->sucursal,
             'cantidad' => 70, 'mov_tip' => 'E', 'fecha_mov' => now()->subDay()->toDateString()]);
 
-        $this->get('/inicio')->assertOk()->assertSeeText('Por acabarse (1)')->assertSeeText('AGUA CHICA')->assertSeeText('comprar 17');
+        $this->get('/inicio')->assertOk()->assertSeeText('1 producto(s) por acabarse')->assertSeeText('AGUA CHICA · comprar 17');
     }
 }

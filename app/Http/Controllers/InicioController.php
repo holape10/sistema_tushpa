@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Support\Campanas;
 use App\Support\Kardex;
-use App\Support\Notas;
 use App\Support\PreciosCompra;
 use App\Support\Recetas;
 use App\Support\Requerimientos;
 use App\Support\Rubros;
 use App\Support\Separados;
+use App\Support\TableroInicio;
 use App\View\Composers\MenuComposer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
- * Pantalla de Inicio: un mosaico con los accesos del menú del usuario que ingresa (solo lo que tiene asignado).
+ * Pantalla de Inicio: cómo va el día, lo que hay que atender, lo que el sistema descubrió y los accesos que más usa
+ * cada usuario. Todas sus opciones del menú siguen abajo, plegadas.
  */
 class InicioController extends Controller
 {
@@ -132,16 +133,33 @@ class InicioController extends Controller
             'nombre' => trim(preg_replace('/^Reporte:?\s*/i', '', $m->mod_nom)), 'url' => url($m->mod_url),
         ]);
 
+        $suc = (int) $user->id_empresa_negocio;
+        $porAcabarse = $user->esAdminOCaja() ? $this->porAcabarse($suc) : null;
+        // Separados pendientes: cuánto falta cobrar, cuáles vencieron y cuáles ya se pueden entregar
+        $separados = $user->puedeCobrar() ? Separados::resumen($suc) : null;
+        // Los productos que ganan menos porque subió su costo
+        $preciosCosto = $user->esAdmin() || $user->tieneModulo('/productos') ? PreciosCompra::sugerencias($suc)->count() : 0;
+        // La próxima campaña (Navidad, escolar…) va con lo que el sistema descubrió
+        $campana = $user->esAdmin() || $user->tieneModulo('/compras') ? $this->campana($suc) : null;
+        $descubrimientos = $user->esAdmin() ? TableroInicio::descubrimientos($suc) : [];
+        if ($campana) {
+            array_unshift($descubrimientos, ['icono' => $campana['icono'], 'url' => route('campanas.index', ['campana' => $campana['clave']]),
+                'texto' => $campana['nombre'].($campana['dias'] > 0 ? ' empieza en '.$campana['dias'].' día(s). ' : ' ya empezó. ')
+                    .($campana['vendido_pasado'] > 0 ? 'El año pasado vendiste S/ '.number_format($campana['vendido_pasado'], 2).' en esas fechas. ' : '').'Mira qué conviene comprar.']);
+        }
+
         return view('empresas.inicio', [
             'grupos' => $grupos,
             'reportes' => $reportes,
-            'resumen' => $user->esAdminOCaja() ? $this->resumenDeHoy((int) $user->id_empresa_negocio) : null,
-            'porAcabarse' => $user->esAdminOCaja() ? $this->porAcabarse((int) $user->id_empresa_negocio) : null,
-            // Separados pendientes: cuánto falta cobrar, cuáles vencieron y cuáles ya se pueden entregar
-            'separados' => $user->puedeCobrar() ? Separados::resumen((int) $user->id_empresa_negocio) : null,
-            // La próxima campaña (Navidad, escolar…) y los productos que ganan menos porque subió su costo
-            'campana' => $user->esAdmin() || $user->tieneModulo('/compras') ? $this->campana((int) $user->id_empresa_negocio) : null,
-            'preciosCosto' => $user->esAdmin() || $user->tieneModulo('/productos') ? PreciosCompra::sugerencias((int) $user->id_empresa_negocio)->count() : 0,
+            // Cómo va el día (administrador y caja), lo que hay que atender y los accesos que más usa
+            'dia' => $user->esAdminOCaja() ? TableroInicio::dia($suc) : null,
+            'pendientesSunat' => $user->esAdminOCaja() ? (int) MenuComposer::pendientesSunat($user)['total'] : 0,
+            'pendientes' => $user->esAdminOCaja() ? TableroInicio::pendientes($user, $porAcabarse, $preciosCosto, $separados) : [],
+            'descubrimientos' => array_slice($descubrimientos, 0, 3),
+            'rapidos' => TableroInicio::rapidos($user, $grupos->flatten(1)->values()),
+            'caja' => $user->esAdminOCaja() && ! $user->esAdmin() ? TableroInicio::caja($user) : null,
+            'vendedor' => $user->esVendedor() ? TableroInicio::vendedor($user) : null,
+            'contador' => $user->esContador(),
             // Lo que pidió cocina o almacén, para salir a comprarlo
             'requerimientos' => Requerimientos::atiende($user) ? DB::table('requerimientos as r')->leftJoin('users as u', 'u.IdUsuario', '=', 'r.IdUsuario')
                 // Por atender (lo de mi sede que se compra, o lo que otra sede me pide) y lo que viene en camino a mi sede
@@ -173,9 +191,6 @@ class InicioController extends Controller
         ];
     }
 
-    /**
-     * @return array{total: float, comprobantes: int, pendientes: int}
-     */
     /**
      * Qué comprar: los productos que se acabaron, llegaron a su stock mínimo o no alcanzan para los próximos días según lo
      * que se vende por día (aunque no tengan stock mínimo), con cuánto conviene comprar; y los insumos de recetas sin stock.
@@ -219,17 +234,5 @@ class InicioController extends Controller
 
         return ['clave' => $c['clave'], 'nombre' => Campanas::LISTA[$c['clave']][0], 'icono' => Campanas::LISTA[$c['clave']][1],
             'dias' => max((int) now()->startOfDay()->diffInDays($c['inicio'], false), 0), 'vendido_pasado' => $pasado];
-    }
-
-    private function resumenDeHoy(int $sucursal): array
-    {
-        $hoy = DB::table('cpe_cabecera as c')->where('c.id_empresa_negocio', $sucursal)->whereNull('c.ccabaj')
-            ->where('c.ccafem', now()->toDateString());
-
-        return [
-            'total' => (float) (clone $hoy)->sum(DB::raw(Notas::SIGNO_SQL.' * c.ccaitv')),
-            'comprobantes' => (clone $hoy)->count(),
-            'pendientes' => (int) MenuComposer::pendientesSunat(Auth::user())['total'],
-        ];
     }
 }

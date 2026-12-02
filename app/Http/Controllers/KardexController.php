@@ -11,11 +11,13 @@ use App\Support\Excel;
 use App\Support\Kardex;
 use App\Support\KardexValorizado;
 use App\Support\Series;
+use App\Support\TableroInicio;
 use App\Support\Unidades;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -207,6 +209,7 @@ class KardexController extends Controller
     public function corregirCostos(Request $request)
     {
         $r = CostosRaros::corregir((int) Auth::user()->id_empresa_negocio);
+        Cache::forget(TableroInicio::claveCostosRaros((int) Auth::user()->id_empresa_negocio));
         Bitacora::registrar('kardex.costos_raros', "Corrigió costos absurdos del kardex: {$r['movimientos']} movimiento(s) y {$r['productos']} producto(s) tomaron su último costo normal",
             null, ['alerta' => true]);
 
