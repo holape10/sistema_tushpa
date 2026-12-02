@@ -10,6 +10,7 @@
             ⚡ <span x-text="precios.length ? precios.length : '+'"></span>
         </button>
     </div>
+    <p x-show="presentaciones.some(x => Number(x.precio) > 0) && !(Number(precio) > 0)" x-cloak class="text-xs mt-1 text-sky-700">Se vende por sus presentaciones: el precio de la unidad puede quedar en 0.</p>
     <p class="text-xs mt-1" :class="precios.length ? 'text-emerald-700 font-medium' : 'text-gray-400'"
        x-text="precios.length ? precios.length + (precios.length === 1 ? ' precio dinámico configurado' : ' precios dinámicos configurados') : 'Con ⚡ defines precios especiales por día y hora (happy hour, fin de semana…).'"></p>
 

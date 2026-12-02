@@ -104,6 +104,16 @@ class ProductoController extends Controller
         return ['mayor_desde' => $desde];
     }
 
+    /**
+     * Sin precio de venta propio: insumos (no se venden) y lo que se vende solo por sus presentaciones (caja, pack,
+     * unidad…), como los productos que llegan con precio 0 y sus presentaciones con precio.
+     */
+    private function sinPrecioVenta(Request $request, int $tipo): bool
+    {
+        return in_array($tipo, [4, 8], true)
+            || collect($request->presentaciones ?? [])->contains(fn ($x) => is_array($x) && (float) ($x['precio'] ?? 0) > 0);
+    }
+
     private function reglas(bool $sinPrecioVenta, bool $esInsumo = false): array
     {
         return [
@@ -337,7 +347,7 @@ class ProductoController extends Controller
         $request->validate(['promocion' => ['required', Rule::in(array_merge(Rubros::tiposProducto(), [8]))],
             // Stock inicial (opcional, solo al crear): entra como inventario inicial en el kardex
             'stock_inicial' => 'nullable|numeric|min:0|max:99999999', 'almacen_inicial' => 'nullable|integer']
-            + $this->reglas(in_array((int) $request->promocion, [4, 8], true), (int) $request->promocion === 4), ['promocion.in' => 'Ese tipo no se usa en este tipo de negocio.'] + self::MENSAJE_COSTO,
+            + $this->reglas($this->sinPrecioVenta($request, (int) $request->promocion), (int) $request->promocion === 4), ['promocion.in' => 'Ese tipo no se usa en este tipo de negocio.'] + self::MENSAJE_COSTO,
             self::NOMBRES + ['stock_inicial' => 'stock inicial']);
 
         if ($request->promocion == 6 && empty(array_filter((array) $request->combo_items))) {
@@ -359,7 +369,7 @@ class ProductoController extends Controller
                 'descripcion' => trim((string) $request->descripcion) ?: null,
                 'umecod' => $request->umecod ?: 'NIU',
                 'costo' => $request->costo ?: 0,
-                'propun' => in_array($tipo, [4, 8], true) ? ($request->propun ?: 0) : $request->propun,
+                'propun' => $this->sinPrecioVenta($request, $tipo) ? ($request->propun ?: 0) : $request->propun,
                 'promocion' => $tipo,
                 'precio2' => self::precioExtra($request->precio2, $tipo),
                 'precio3' => self::precioExtra($request->precio3, $tipo),
@@ -471,7 +481,7 @@ class ProductoController extends Controller
         // El tipo se puede corregir (ej. un plato que se registró como Producto)
         $tipo = $request->filled('promocion') ? (int) $request->promocion : $anterior;
         $request->validate(['promocion' => ['nullable', Rule::in(array_merge(Rubros::tiposProducto(), [8, $anterior]))]]
-            + $this->reglas(in_array($tipo, [4, 8], true), $tipo === 4), ['promocion.in' => 'Ese tipo no se usa en este tipo de negocio.'] + self::MENSAJE_COSTO, self::NOMBRES);
+            + $this->reglas($this->sinPrecioVenta($request, $tipo), $tipo === 4), ['promocion.in' => 'Ese tipo no se usa en este tipo de negocio.'] + self::MENSAJE_COSTO, self::NOMBRES);
         if ($tipo !== $anterior && ($error = $this->errorCambioTipo($producto, $tipo))) {
             return back()->withInput()->withErrors(['promocion' => $error]);
         }
@@ -499,7 +509,7 @@ class ProductoController extends Controller
                 $campos[$campo] = $campos[$campo] ?: $cero;
             }
             $producto->update($campos
-                + ['propun' => in_array($tipo, [4, 8], true) ? ($request->propun ?: 0) : $request->propun,
+                + ['propun' => $this->sinPrecioVenta($request, $tipo) ? ($request->propun ?: 0) : $request->propun,
                     'precio2' => self::precioExtra($request->precio2, $tipo), 'precio3' => self::precioExtra($request->precio3, $tipo),
                     'codigo_barra' => trim((string) $request->codigo_barra) ?: null,
                     ...self::mayorDesde($request, $tipo),
