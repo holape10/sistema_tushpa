@@ -9,46 +9,43 @@
     </style>
 
     @php
-        $hora = (int) now()->format('G');
-        $saludo = $hora < 12 ? 'Buenos días' : ($hora < 19 ? 'Buenas tardes' : 'Buenas noches');
         // Sin el RUC/DNI delante (el usuario administrador se llama "RUC RAZÓN SOCIAL")
         $nombre = trim(preg_replace(['/^\d{8,11}\s+/', '/[\s.]+$/'], '', auth()->user()->apeusu ?: auth()->user()->name)) ?: auth()->user()->name;
-        $totalAccesos = $grupos->flatten(1)->count();
     @endphp
 
     <div x-data="{ q: '', todos: @js($grupos->flatten(1)->map(fn ($a) => $a['nombre'].' '.$a['grupo'])->merge($reportes->map(fn ($r) => 'reporte '.$r['nombre']))->values()), ver(t) { const n = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return !this.q.trim() || n(t).includes(n(this.q.trim())); } }">
-        {{-- Bienvenida --}}
-        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 text-white p-6 md:p-8 mb-6 shadow-lg isolate">
+        {{-- Cabecera compacta: fecha y empresa, lo de hoy y el buscador en una sola franja --}}
+        <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 text-white px-4 py-3 mb-4 shadow-lg isolate">
             <x-kene-adorno />
-            <div class="relative flex flex-wrap items-end justify-between gap-5">
-                <div>
-                    <p class="text-indigo-200 text-sm font-medium" x-data="{ t: '' }" x-init="const f = () => t = new Date().toLocaleString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); f(); setInterval(f, 30000)" x-text="t"></p>
-                    <h1 class="text-2xl md:text-3xl font-extrabold mt-1">{{ $saludo }}, {{ $nombre }} 👋</h1>
-                    <p class="text-indigo-100 mt-1 text-sm">Tienes {{ $totalAccesos }} {{ $totalAccesos === 1 ? 'opción' : 'opciones' }} en tu menú. ¿A dónde vamos hoy?</p>
+            <div class="relative flex flex-wrap items-center gap-3">
+                <div class="min-w-0 mr-auto">
+                    <p class="text-indigo-200 text-xs font-medium" x-data="{ t: '' }" x-init="const f = () => t = new Date().toLocaleString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); f(); setInterval(f, 30000)" x-text="t"></p>
+                    <h1 class="text-lg md:text-xl font-extrabold leading-tight truncate">{{ $nombre }}</h1>
                 </div>
-                <label class="relative w-full sm:w-72">
-                    <i class="fas fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-indigo-300"></i>
+
+                @if ($resumen)
+                    <div class="order-last lg:order-none w-full lg:w-auto grid grid-cols-3 gap-2">
+                        <a href="{{ url('/ventas') }}" class="rounded-xl bg-white/10 hover:bg-white/20 transition px-3 py-1.5 flex items-center gap-2">
+                            <span class="hidden sm:flex w-8 h-8 rounded-lg bg-emerald-400/90 items-center justify-center"><i class="fas fa-sack-dollar"></i></span>
+                            <span><span class="block text-[11px] text-indigo-200 leading-tight">Vendido hoy</span><span class="block text-base font-extrabold whitespace-nowrap leading-tight">S/ {{ number_format($resumen['total'], 2) }}</span></span>
+                        </a>
+                        <a href="{{ url('/ventas') }}" class="rounded-xl bg-white/10 hover:bg-white/20 transition px-3 py-1.5 flex items-center gap-2">
+                            <span class="hidden sm:flex w-8 h-8 rounded-lg bg-sky-400/90 items-center justify-center"><i class="fas fa-receipt"></i></span>
+                            <span><span class="block text-[11px] text-indigo-200 leading-tight">Comprobantes hoy</span><span class="block text-base font-extrabold whitespace-nowrap leading-tight">{{ $resumen['comprobantes'] }}</span></span>
+                        </a>
+                        <a href="{{ url('/sunat/envios') }}" class="rounded-xl bg-white/10 hover:bg-white/20 transition px-3 py-1.5 flex items-center gap-2">
+                            <span class="hidden sm:flex w-8 h-8 rounded-lg {{ $resumen['pendientes'] ? 'bg-amber-400' : 'bg-white/25' }} items-center justify-center"><i class="fas fa-cloud-arrow-up"></i></span>
+                            <span><span class="block text-[11px] text-indigo-200 leading-tight">Pendientes SUNAT</span><span class="block text-base font-extrabold whitespace-nowrap leading-tight">{{ $resumen['pendientes'] ?: 'Al día ✔' }}</span></span>
+                        </a>
+                    </div>
+                @endif
+
+                <label class="relative w-full sm:w-60">
+                    <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-indigo-300 text-sm"></i>
                     <input x-model="q" type="search" placeholder="Buscar opción…"
-                           class="w-full rounded-xl border-0 bg-white/15 placeholder-indigo-200 text-white pl-10 py-2.5 focus:ring-2 focus:ring-white/60 focus:bg-white/20">
+                           class="w-full h-9 rounded-xl border-0 bg-white/15 placeholder-indigo-200 text-white text-sm pl-9 focus:ring-2 focus:ring-white/60 focus:bg-white/20">
                 </label>
             </div>
-
-            @if ($resumen)
-                <div class="relative grid grid-cols-3 gap-2 sm:gap-3 mt-6">
-                    <a href="{{ url('/ventas') }}" class="rounded-2xl bg-white/10 hover:bg-white/20 transition p-3 sm:p-4 flex items-center gap-3">
-                        <span class="hidden sm:flex w-11 h-11 rounded-xl bg-emerald-400/90 flex items-center justify-center"><i class="fas fa-sack-dollar text-lg"></i></span>
-                        <span><span class="block text-[11px] sm:text-xs text-indigo-200 leading-tight">Vendido hoy</span><span class="block text-base sm:text-xl font-extrabold whitespace-nowrap">S/ {{ number_format($resumen['total'], 2) }}</span></span>
-                    </a>
-                    <a href="{{ url('/ventas') }}" class="rounded-2xl bg-white/10 hover:bg-white/20 transition p-3 sm:p-4 flex items-center gap-3">
-                        <span class="hidden sm:flex w-11 h-11 rounded-xl bg-sky-400/90 flex items-center justify-center"><i class="fas fa-receipt text-lg"></i></span>
-                        <span><span class="block text-[11px] sm:text-xs text-indigo-200 leading-tight">Comprobantes de hoy</span><span class="block text-base sm:text-xl font-extrabold whitespace-nowrap">{{ $resumen['comprobantes'] }}</span></span>
-                    </a>
-                    <a href="{{ url('/sunat/envios') }}" class="rounded-2xl bg-white/10 hover:bg-white/20 transition p-3 sm:p-4 flex items-center gap-3">
-                        <span class="hidden sm:flex w-11 h-11 rounded-xl {{ $resumen['pendientes'] ? 'bg-amber-400' : 'bg-white/25' }} flex items-center justify-center"><i class="fas fa-cloud-arrow-up text-lg"></i></span>
-                        <span><span class="block text-[11px] sm:text-xs text-indigo-200 leading-tight">Pendientes SUNAT</span><span class="block text-base sm:text-xl font-extrabold whitespace-nowrap">{{ $resumen['pendientes'] ?: 'Al día ✔' }}</span></span>
-                    </a>
-                </div>
-            @endif
         </div>
 
         @if ($requerimientos->isNotEmpty())
