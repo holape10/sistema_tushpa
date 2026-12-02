@@ -187,6 +187,9 @@
                 <input x-model="nombre" maxlength="150" :placeholder="tdocod === '01' ? 'Razón social' : 'Nombres y apellidos'"
                        :class="faltaDoc && doc.trim() ? 'border-rose-400 ring-2 ring-rose-200' : 'border-slate-200'"
                        class="w-full h-11 rounded-xl text-sm uppercase select-text">
+                {{-- Dirección del cliente: sale sola con el RUC (SUNAT o la guardada) y va impresa en la factura --}}
+                <input x-show="doc.trim().length === 11 || direccion" x-model="direccion" maxlength="150" placeholder="Dirección"
+                       class="w-full h-11 rounded-xl border-slate-200 text-sm uppercase select-text">
                 <p x-show="tdocod === '03' && !doc.trim()" class="text-[11px] text-slate-500 -mt-1">Sin DNI la boleta sale a <b>VENTA AL PORTADOR</b> (SUNAT lo permite hasta S/ 699.99).</p>
             </div>
 

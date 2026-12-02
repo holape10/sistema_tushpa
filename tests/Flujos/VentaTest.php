@@ -264,6 +264,23 @@ class VentaTest extends FlujoTestCase
             (float) DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->value('ccaitv')]);
     }
 
+    public function test_la_factura_del_pv_tactil_lleva_la_direccion_del_cliente(): void
+    {
+        $cemento = $this->producto('CEMENTO SOL', 32, 50);
+        $direccion = fn (int $id) => DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->value('direccion');
+
+        // La dirección que manda la pantalla (la trajo la búsqueda del RUC) va en la factura y queda guardada
+        $datos = $this->venta([[$cemento, 1]], '01');
+        $id = (int) $this->postJson(route('pv.tactil.registrar'), ['clidir' => 'AV. LOS INCAS 123 - LIMA'] + $datos)->assertJson(['estado' => 'success'])->json('id');
+        $this->assertSame('AV. LOS INCAS 123 - LIMA', $direccion($id));
+
+        // Si una pantalla no la manda, va la guardada del cliente (antes salía sin dirección)
+        $sinDireccion = $this->venta([[$cemento, 1]], '01');
+        unset($sinDireccion['clidir']);
+        $id = (int) $this->postJson(route('pv.tactil.registrar'), $sinDireccion)->assertJson(['estado' => 'success'])->json('id');
+        $this->assertSame('AV. LOS INCAS 123 - LIMA', $direccion($id));
+    }
+
     public function test_sunat_recibe_el_distrito_oficial_del_ubigeo_aunque_la_sucursal_lo_tenga_mal_escrito(): void
     {
         DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['ubigeo' => '160113',

@@ -531,7 +531,8 @@ class Comprobante
 
         return [
             'tdicod' => $datos['tdicod'], 'ccandi' => trim($datos['clinum']), 'ccanom' => strtoupper(trim($datos['clinom'])),
-            'direccion' => ($datos['clidir'] ?? null) ?: '--', 'clicod' => $cliente->clicod,
+            // Si la pantalla no mandó la dirección, va la guardada del cliente (una factura sin dirección se ve mal)
+            'direccion' => trim((string) ($datos['clidir'] ?? '')) ?: (($cliente->clidir ?? '') ?: '--'), 'clicod' => $cliente->clicod,
             'clicorcli' => $datos['clicor'] ?? null, 'telefono_cliente' => $datos['telefono'] ?? null,
             'ccatvg' => $totales['ccatvg'], 'ccaigv' => $totales['ccaigv'], 'por_igv' => $gravado ? round(($factorIgv - 1) * 100, 2) : null,
             'ccatexo' => $totales['ccatexo'], 'ccaitv' => $total,

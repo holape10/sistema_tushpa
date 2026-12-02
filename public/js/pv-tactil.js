@@ -21,7 +21,7 @@ document.addEventListener('alpine:init', () => {
         tdocod: CFG.comprobantes.some(c => c.tdocod === CFG.tdocodPred) ? CFG.tdocodPred : (CFG.comprobantes[0]?.tdocod || '13'),
         nombre: '',
         paga: null,
-        doc: '', docNombre: '', docOk: false, docTdicod: '1', buscandoDoc: false, _ultimoDoc: '',
+        doc: '', docNombre: '', docOk: false, docTdicod: '1', buscandoDoc: false, _ultimoDoc: '', direccion: '',
         medio: CFG.medios[0]?.id ?? null,
         pedidoAbierto: false,
         teclado: null,
@@ -237,6 +237,7 @@ document.addEventListener('alpine:init', () => {
             this.docNombre = '';
             if (!/^(\d{8}|\d{11})$/.test(d) || d === this._ultimoDoc) return;
             this.nombre = '';
+            this.direccion = '';
             this._ultimoDoc = d;
             this.docTdicod = d.length === 11 ? '6' : '1';
             if (d.length === 11 && this.tdocod !== '01' && CFG.comprobantes.some(c => c.tdocod === '01')) this.tdocod = '01';
@@ -246,6 +247,8 @@ document.addEventListener('alpine:init', () => {
                 if (this.doc.trim() !== d) return;
                 if (r.error) { this.docNombre = 'No encontrado: escribe el nombre'; return; }
                 this.docNombre = r.nom; this.nombre = r.nom; this.docOk = true;
+                // La dirección (de SUNAT o la guardada del cliente) va en la factura
+                this.direccion = r.dir && r.dir !== '--' && r.dir !== '-' ? r.dir : '';
                 if (r.tdicod) this.docTdicod = r.tdicod;
             } catch (e) { this.docNombre = 'Sin conexión'; } finally { this.buscandoDoc = false; }
         },
@@ -282,6 +285,7 @@ document.addEventListener('alpine:init', () => {
                 tdicod: conDoc ? (this.doc.trim().length === 11 ? '6' : '1') : '1',
                 clinum: conDoc ? this.doc.trim() : '00000000',
                 clinom: conDoc ? this.nombre.trim().toUpperCase() : 'VENTA AL PORTADOR',
+                clidir: conDoc ? this.direccion.trim().toUpperCase() : '',
                 paga,
                 // Monto sin recargo: el servidor calcula y suma la comisión del medio
                 id_med_pag: [this.medio],
@@ -336,6 +340,7 @@ document.addEventListener('alpine:init', () => {
                         origen: 'TACTIL', items: this.itemsParaEnviar(),
                         tdicod: conDoc ? (this.doc.trim().length === 11 ? '6' : '1') : '1', clinum: conDoc ? this.doc.trim() : '00000000',
                         clinom: conDoc ? this.nombre.trim().toUpperCase() : 'VENTA AL PORTADOR',
+                        clidir: conDoc ? this.direccion.trim().toUpperCase() : '',
                     }),
                 });
                 if (r.status === 419) { this.aviso('La sesión expiró. Recarga la página (el pedido se conserva).', 'error'); return; }
@@ -359,7 +364,7 @@ document.addEventListener('alpine:init', () => {
         nuevaVenta() {
             clearTimeout(this._cierre);
             this.venta = null;
-            this.nombre = ''; this.paga = null; this.doc = ''; this.docNombre = ''; this.docOk = false; this._ultimoDoc = '';
+            this.nombre = ''; this.paga = null; this.doc = ''; this.docNombre = ''; this.docOk = false; this._ultimoDoc = ''; this.direccion = '';
             this.intento = false;
             this.partes = false; this.aCuenta = null;
             this.medio = CFG.medios[0]?.id ?? null;
