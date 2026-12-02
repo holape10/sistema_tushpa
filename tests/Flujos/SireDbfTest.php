@@ -244,7 +244,7 @@ class SireDbfTest extends FlujoTestCase
 
         // Cada archivo también se baja suelto, igual al del ZIP
         $suelto = $this->get(route('sire.dbf.asientos', ['ventas', 'periodo' => '202605', 'archivo' => 'asiento5.dbf']))->assertOk()
-            ->assertDownload('asiento5.dbf');
+            ->assertDownload("asiento5_{$ruc}_202605.dbf");
         $this->assertEquals($zip['asiento5.dbf'], Dbf::leer($suelto->streamedContent()));
         $this->get(route('sire.dbf.asientos', ['ventas', 'periodo' => '202605', 'archivo' => 'otro.dbf']))->assertNotFound();
     }

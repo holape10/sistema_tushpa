@@ -350,14 +350,16 @@ class SireDbfController extends Controller
 
                 return ['tienfact.dbf' => SireDbf::tienfact($ruc, $periodo, $comprobantes), 'voucher.dbf' => $v['voucher'], 'voucher.fpt' => $v['fpt'], 'asiento5.dbf' => $v['asiento5']];
             })();
-        // Un solo archivo (asiento.dbf, voucher.dbf, voucher.fpt o asiento5.dbf) en vez del ZIP
+        // Un solo archivo (asiento.dbf, voucher.dbf, voucher.fpt o asiento5.dbf) en vez del ZIP, con el RUC y el periodo
+        // en el nombre como almaingr y tienfact (asiento_RUC_PERIODO.dbf; voucher .dbf y .fpt con el mismo nombre)
         if ($archivo = $request->get('archivo')) {
             abort_unless(isset($archivos[$archivo]), 404);
             $contenido = $archivos[$archivo];
+            $nombre = pathinfo($archivo, PATHINFO_FILENAME)."_{$ruc}_{$periodo}.".pathinfo($archivo, PATHINFO_EXTENSION);
 
             return response()->streamDownload(function () use ($contenido) {
                 echo $contenido;
-            }, $archivo, ['Content-Type' => 'application/octet-stream']);
+            }, $nombre, ['Content-Type' => 'application/octet-stream']);
         }
         $ruta = tempnam(sys_get_temp_dir(), 'asi');
         $zip = new \ZipArchive;
