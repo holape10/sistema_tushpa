@@ -93,24 +93,28 @@
         </div>
     @endunless
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <button type="button" @click="filtro = 'todos'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'todos' ? 'ring-indigo-500' : 'ring-transparent'">
-            <p class="text-xs font-semibold text-slate-500">{{ $propuesta ? 'Comprobantes en SUNAT' : 'Comprobantes con XML' }}</p>
-            <p class="text-xl font-extrabold leading-tight">{{ $total }}</p>
+    {{-- Todo el resumen en una franja: cuántos hay, con detalle, sin XML, sin cuenta y lo que va al .dbf --}}
+    <div class="bg-white rounded-xl shadow-sm flex flex-wrap divide-x divide-slate-100 overflow-hidden">
+        <button type="button" @click="filtro = 'todos'" title="Comprobantes de la propuesta de SUNAT · clic para ver todos" class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" :class="filtro === 'todos' ? 'bg-indigo-50 shadow-[inset_0_-3px_0_#6366f1]' : 'hover:bg-slate-50'">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">{{ $propuesta ? 'En SUNAT' : 'Con XML' }}</p>
+            <p class="text-lg font-extrabold leading-tight ">{{ $total }}</p>
         </button>
-        <div class="bg-white rounded-xl shadow-sm px-3 py-2">
-            <p class="text-xs font-semibold text-slate-500">Con detalle</p>
-            <p class="text-xl font-extrabold leading-tight text-emerald-600">{{ $conDetalle }}</p>
+        <div class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" title="Tienen su XML con el detalle de lo comprado">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">Con detalle</p>
+            <p class="text-lg font-extrabold leading-tight text-emerald-600">{{ $conDetalle }}</p>
         </div>
-        <button type="button" @click="filtro = 'sinxml'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'sinxml' ? 'ring-amber-500' : 'ring-transparent'">
-            <p class="text-xs font-semibold text-slate-500">Falta su XML</p>
-            <p class="text-xl font-extrabold leading-tight {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
+        <button type="button" @click="filtro = 'sinxml'" title="Comprobantes sin su XML · clic para verlos" class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" :class="filtro === 'sinxml' ? 'bg-indigo-50 shadow-[inset_0_-3px_0_#6366f1]' : 'hover:bg-slate-50'">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">Falta XML</p>
+            <p class="text-lg font-extrabold leading-tight {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
         </button>
-        <button type="button" @click="filtro = 'sincuenta'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'sincuenta' ? 'ring-rose-500' : 'ring-transparent'">
-            <p class="text-xs font-semibold text-slate-500">Sin Cta. cargo</p>
-            <p class="text-xl font-extrabold leading-tight" :class="totales.sin_cta_cargo ? 'text-rose-600' : 'text-emerald-600'" x-text="totales.sin_cta_cargo">{{ $totales['sin_cta_cargo'] }}</p>
-            <p class="text-[11px] text-slate-400">Comprobantes que nadie ha revisado: van a la {{ $cfg['cta_compras'] }}</p>
+        <button type="button" @click="filtro = 'sincuenta'" title="Comprobantes que nadie ha revisado: van a la {{ $cfg['cta_compras'] }} · clic para verlos" class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" :class="filtro === 'sincuenta' ? 'bg-indigo-50 shadow-[inset_0_-3px_0_#6366f1]' : 'hover:bg-slate-50'">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">Sin Cta. cargo</p>
+            <p class="text-lg font-extrabold leading-tight" :class="totales.sin_cta_cargo ? 'text-rose-600' : 'text-emerald-600'" x-text="totales.sin_cta_cargo">{{ $totales['sin_cta_cargo'] }}</p>
+            <p class="text-[10px] leading-tight text-slate-400">van a la {{ $cfg['cta_compras'] }}</p>
         </button>
+        @if ($propuesta)
+            @include('empresas.sire.partials.dbf_resumen', ['comprobantes' => $dbf, 'enLinea' => true])
+        @endif
     </div>
 
     @if ($faltan)
@@ -148,7 +152,6 @@
     </div>
 
     @if ($propuesta)
-        @include('empresas.sire.partials.dbf_resumen', ['comprobantes' => $dbf])
         @include('empresas.sire.partials.dbf_cuentas_todos')
 
         @include('empresas.sire.partials.auditoria')

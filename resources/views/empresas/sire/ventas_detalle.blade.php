@@ -83,23 +83,23 @@
             <a href="{{ route('sire.index', ['ventas', 'periodo' => $periodo]) }}" class="font-bold underline">Ir a Ventas (RVIE)</a>
         </div>
     @else
-        <div class="grid grid-cols-3 gap-2">
-            <button type="button" @click="filtro = 'todos'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'todos' ? 'ring-indigo-500' : 'ring-transparent'">
-                <p class="text-xs font-semibold text-slate-500">Comprobantes en SUNAT</p>
-                <p class="text-xl font-extrabold leading-tight">{{ $total }}</p>
-            </button>
-            <div class="bg-white rounded-xl shadow-sm px-3 py-2">
-                <p class="text-xs font-semibold text-slate-500">Con detalle (XML)</p>
-                <p class="text-xl font-extrabold leading-tight text-emerald-600">{{ $conDetalle }}</p>
-            </div>
-            <button type="button" @click="filtro = 'sinxml'" class="text-left bg-white rounded-xl shadow-sm px-3 py-2 ring-2" :class="filtro === 'sinxml' ? 'ring-amber-500' : 'ring-transparent'">
-                <p class="text-xs font-semibold text-slate-500">Sin su XML</p>
-                <p class="text-xl font-extrabold leading-tight {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
-                <p class="text-[11px] text-slate-400">No es obligatorio: sirve para ver qué se vendió</p>
-            </button>
+        {{-- Todo el resumen en una franja: cuántos hay, con detalle, sin XML y lo que va al .dbf --}}
+        <div class="bg-white rounded-xl shadow-sm flex flex-wrap divide-x divide-slate-100 overflow-hidden">
+            <button type="button" @click="filtro = 'todos'" title="Comprobantes de la propuesta de SUNAT · clic para ver todos" class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" :class="filtro === 'todos' ? 'bg-indigo-50 shadow-[inset_0_-3px_0_#6366f1]' : 'hover:bg-slate-50'">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">En SUNAT</p>
+            <p class="text-lg font-extrabold leading-tight ">{{ $total }}</p>
+        </button>
+            <div class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" title="Tienen su XML con el detalle de lo vendido">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">Con detalle</p>
+            <p class="text-lg font-extrabold leading-tight text-emerald-600">{{ $conDetalle }}</p>
         </div>
-
-        @include('empresas.sire.partials.dbf_resumen', ['comprobantes' => $dbf])
+            <button type="button" @click="filtro = 'sinxml'" title="No es obligatorio: el XML sirve para ver qué se vendió · clic para verlos" class="flex-1 min-w-[7.5rem] px-3 py-1.5 text-left" :class="filtro === 'sinxml' ? 'bg-indigo-50 shadow-[inset_0_-3px_0_#6366f1]' : 'hover:bg-slate-50'">
+            <p class="text-[11px] font-semibold text-slate-500 leading-tight">Sin XML</p>
+            <p class="text-lg font-extrabold leading-tight {{ $faltan ? 'text-amber-600' : 'text-emerald-600' }}">{{ $faltan }}</p>
+            <p class="text-[10px] leading-tight text-slate-400">no obligatorio</p>
+        </button>
+            @include('empresas.sire.partials.dbf_resumen', ['comprobantes' => $dbf, 'enLinea' => true])
+        </div>
         @include('empresas.sire.partials.correlativos_faltantes', ['comprobantes' => $dbf])
         @include('empresas.sire.partials.dbf_cuentas_todos')
 

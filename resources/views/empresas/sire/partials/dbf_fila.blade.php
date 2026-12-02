@@ -98,7 +98,7 @@
             <label class="font-semibold text-slate-500"><span class="lg:hidden">C. costo</span>
                 <select x-model="fila.ccosto" @change="guardar({ ccosto: fila.ccosto })" :disabled="!requiereCC(fila.ctacargo)" data-corto
                         :class="!requiereCC(fila.ctacargo) ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : (fila.ccosto ? '' : 'bg-rose-50 border-rose-300')"
-                        class="block mt-0.5 lg:mt-0 w-full h-8 rounded-lg border-slate-300 pl-2 pr-6 text-sm">
+                        class="block mt-0.5 lg:mt-0 w-full h-8 rounded-lg border-slate-300 pl-1 pr-4 text-sm text-center [text-align-last:center] [background-position:right_0.1rem_center]">
                     <option value="" data-corto="—" data-largo="—">—</option>
                     @foreach ($centros as $codigo => $nombre)<option value="{{ $codigo }}" data-corto="{{ $codigo }}" data-largo="{{ $codigo }} {{ $nombre }}">{{ $codigo }}</option>@endforeach
                 </select></label>
