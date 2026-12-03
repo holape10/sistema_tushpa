@@ -54,6 +54,34 @@ class EnviadoEnBetaTest extends FlujoTestCase
         EnviadoEnBeta::devolverAPendiente(DB::table('cpe_cabecera')->where('IdCpe_cabecera', $beta->IdCpe_cabecera)->first(), 'SOPORTE');
     }
 
+    public function test_consulta_primero_en_json_pe_y_si_falla_en_apiperu(): void
+    {
+        $beta = $this->aceptada('01');
+        config(['services.jsonpe.token' => 'tokenjson', 'services.jsonpe.url' => 'https://jsonpe.test/api',
+            'services.apiperu.token' => 'token', 'services.apiperu.url' => 'https://apiperu.test/api']);
+        $sinCreditos = false;
+        Http::fake([
+            'jsonpe.test/*' => function () use (&$sinCreditos) {
+                return $sinCreditos ? Http::response(['success' => false, 'message' => 'Sin créditos'], 402)
+                    : Http::response(['success' => true, 'message' => 'NO EXISTE', 'data' => ['comprobante_estado_codigo' => '0', 'comprobante_estado_descripcion' => 'NO EXISTE']]);
+            },
+            'apiperu.test/*' => Http::response(['success' => true, 'data' => ['comprobante_estado_descripcion' => 'ACEPTADO']]),
+        ]);
+
+        EnviadoEnBeta::devolverAPendiente($beta, 'SOPORTE');
+
+        $this->assertSame('PENDIENTE', DB::table('cpe_cabecera')->where('IdCpe_cabecera', $beta->IdCpe_cabecera)->value('est_sunat'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'jsonpe.test/api/cpe') && $r['fecha_de_emision'] === now()->format('d/m/Y')
+            && $r->hasHeader('Authorization', 'Bearer tokenjson'));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'apiperu.test'));
+
+        // json.pe sin créditos: responde apiperu.dev
+        $otra = $this->aceptada('01');
+        $sinCreditos = true;
+        $this->expectExceptionMessage('sí lo tiene');
+        EnviadoEnBeta::devolverAPendiente($otra, 'SOPORTE');
+    }
+
     public function test_desde_ventas_se_consulta_en_sunat_y_avisa_si_parece_enviado_en_beta(): void
     {
         $beta = $this->aceptada('01');

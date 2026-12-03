@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
  *  - RUC: el padrón de SUNAT cargado en el sistema (PadronRuc) y, de respaldo, apiperu.dev.
  *  - DNI: el padrón (RUC 10) y, si no lo encuentra, apiperu.dev (token APIPERU_TOKEN en .env).
  *  - Tipo de cambio SUNAT: apiperu.dev, guardado en la tabla tipo_cambio para no gastar consultas del plan.
+ *  - Estado de un comprobante en SUNAT: json.pe (si hay token JSONPE_TOKEN; tiene más créditos) y, de respaldo, apiperu.dev.
  */
 class ConsultaPeru
 {
@@ -32,23 +33,61 @@ class ConsultaPeru
     }
 
     /**
-     * Estado de un comprobante en SUNAT (apiperu.dev /cpe). Gasta 1 consulta del plan.
+     * Pregunta a SUNAT por un comprobante: primero json.pe (si hay token) y, si no responde o no tiene créditos,
+     * apiperu.dev. Gasta 1 consulta del que respondió. Devuelve la respuesta del servicio (o la última que falló).
+     *
+     * @param  array{ruc_emisor: string, codigo_tipo_documento: string, serie_documento: string, numero_documento: string, fecha_de_emision: string, total: float}  $datos
+     * @return array{json: array, status: int, servicio: string}|null null = sin ningún token
+     */
+    private static function consultarCpe(array $datos, int $espera = 15): ?array
+    {
+        $servicios = array_filter([
+            'json.pe' => config('services.jsonpe.token') ? [config('services.jsonpe.token'), rtrim((string) config('services.jsonpe.url'), '/').'/cpe'] : null,
+            'apiperu.dev' => config('services.apiperu.token') ? [config('services.apiperu.token'), rtrim((string) config('services.apiperu.url'), '/').'/cpe'] : null,
+        ]);
+        $ultima = null;
+        foreach ($servicios as $servicio => [$token, $url]) {
+            // json.pe pide la fecha como dd/mm/yyyy y los datos como texto
+            $cuerpo = $servicio === 'json.pe' ? array_map('strval', ['fecha_de_emision' => self::fechaDmy($datos['fecha_de_emision'])] + $datos) : $datos;
+            try {
+                $r = Http::timeout($espera)->withOptions(['verify' => false])->acceptJson()->withToken($token)->post($url, $cuerpo);
+                $ultima = ['json' => $r->json() ?? [], 'status' => $r->status(), 'servicio' => $servicio];
+            } catch (\Throwable) {
+                $ultima = ['json' => [], 'status' => 0, 'servicio' => $servicio];
+            }
+            if (! empty($ultima['json']['success']) && isset($ultima['json']['data']['comprobante_estado_descripcion'])) {
+                return $ultima;
+            }
+        }
+
+        return $ultima;
+    }
+
+    /** 2026-11-30 → 30/11/2026 (si ya viene así, igual) */
+    private static function fechaDmy(string $fecha): string
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $fecha, $m) ? "{$m[3]}/{$m[2]}/{$m[1]}" : $fecha;
+    }
+
+    /**
+     * Estado de un comprobante en SUNAT (json.pe o apiperu.dev). Gasta 1 consulta.
      *
      * @return array{estado: string, codigo: string, empresa_estado: ?string, empresa_condicion: ?string}|null null = sin token o sin respuesta
      */
     public static function estadoCpe(string $ruc, string $tipo, string $serie, string $numero, string $fecha, float $total): ?array
     {
-        $d = self::apiperu('cpe', ['ruc_emisor' => $ruc, 'codigo_tipo_documento' => $tipo, 'serie_documento' => $serie,
-            'numero_documento' => $numero, 'fecha_de_emision' => $fecha, 'total' => round($total, 2)]);
+        $r = self::consultarCpe(['ruc_emisor' => $ruc, 'codigo_tipo_documento' => $tipo, 'serie_documento' => $serie,
+            'numero_documento' => $numero, 'fecha_de_emision' => $fecha, 'total' => round($total, 2)], 10);
+        $d = $r && ! empty($r['json']['success']) ? ($r['json']['data'] ?? null) : null;
 
         return $d && isset($d['comprobante_estado_descripcion']) ? [
             'estado' => mb_strtoupper((string) $d['comprobante_estado_descripcion']), 'codigo' => (string) ($d['comprobante_estado_codigo'] ?? ''),
-            'empresa_estado' => $d['empresa_estado_descripcion'] ?? null, 'empresa_condicion' => $d['empresa_condicion_descripcion'] ?? null,
+            'empresa_estado' => $d['empresa_estado_descripcion'] ?? $d['empresa_estado_description'] ?? null, 'empresa_condicion' => $d['empresa_condicion_descripcion'] ?? null,
         ] : null;
     }
 
     /**
-     * Valida un comprobante en SUNAT (apiperu.dev /cpe) y explica el resultado, también cuando no se pudo consultar.
+     * Valida un comprobante en SUNAT (json.pe o apiperu.dev) y explica el resultado, también cuando no se pudo consultar.
      * Se guarda 10 minutos para no gastar consultas del plan si se pulsa otra vez.
      *
      * @return array{ok: bool, estado: ?string, color: string, mensaje: string, empresa_estado: ?string, empresa_condicion: ?string, observaciones: array<int, string>}
@@ -57,9 +96,8 @@ class ConsultaPeru
     {
         $falla = fn (string $mensaje) => ['ok' => false, 'estado' => null, 'color' => 'slate', 'mensaje' => $mensaje,
             'empresa_estado' => null, 'empresa_condicion' => null, 'observaciones' => []];
-        $token = config('services.apiperu.token');
-        if (! $token) {
-            return $falla('Falta el token de apiperu.dev (APIPERU_TOKEN en el archivo .env).');
+        if (! config('services.jsonpe.token') && ! config('services.apiperu.token')) {
+            return $falla('Falta el token de json.pe o de apiperu.dev (JSONPE_TOKEN o APIPERU_TOKEN en el archivo .env).');
         }
         $datos = ['ruc_emisor' => $ruc, 'codigo_tipo_documento' => $tipo, 'serie_documento' => mb_strtoupper(trim($serie)),
             'numero_documento' => (string) (int) $numero, 'fecha_de_emision' => $fecha, 'total' => round($total, 2)];
@@ -68,19 +106,18 @@ class ConsultaPeru
         if ($guardado = Cache::get($llave)) {
             return $guardado;
         }
-        $resultado = (function () use ($datos, $token, $falla) {
-            try {
-                $r = Http::timeout(15)->withOptions(['verify' => false])->acceptJson()->withToken($token)
-                    ->post(rtrim(config('services.apiperu.url'), '/').'/cpe', $datos);
-            } catch (\Throwable $e) {
+        $resultado = (function () use ($datos, $falla) {
+            $r = self::consultarCpe($datos);
+            if (! $r || $r['status'] === 0) {
                 return $falla('No hubo conexión con el servicio de consulta. Intenta en unos segundos.');
             }
-            $j = $r->json() ?? [];
+            $j = $r['json'];
+            $status = $r['status'];
             if (empty($j['success']) || ! isset($j['data']['comprobante_estado_descripcion'])) {
                 return $falla(match (true) {
-                    $r->status() === 401 || $r->status() === 403 => 'El token de apiperu.dev no es válido o se acabaron las consultas del plan.',
-                    ! empty($j['retryable']) || $r->status() >= 500 => 'SUNAT no responde en este momento. Intenta en unos segundos.',
-                    ($j['code'] ?? '') === 'invalid_input' || $r->status() === 400 => 'SUNAT no acepta esos datos: revisa el RUC, la serie, el número, la fecha y el total.',
+                    $status === 401 || $status === 402 || $status === 403 => "El token de {$r['servicio']} no es válido o se acabaron sus créditos.",
+                    ! empty($j['retryable']) || $status >= 500 => 'SUNAT no responde en este momento. Intenta en unos segundos.',
+                    ($j['code'] ?? '') === 'invalid_input' || $status === 400 => 'SUNAT no acepta esos datos: revisa el RUC, la serie, el número, la fecha y el total.',
                     default => $j['message'] ?? 'No se pudo consultar.',
                 });
             }
@@ -95,7 +132,7 @@ class ConsultaPeru
             };
 
             return ['ok' => true, 'estado' => $estado, 'color' => $color, 'mensaje' => $mensaje,
-                'empresa_estado' => $d['empresa_estado_descripcion'] ?? null, 'empresa_condicion' => $d['empresa_condicion_descripcion'] ?? null,
+                'empresa_estado' => $d['empresa_estado_descripcion'] ?? $d['empresa_estado_description'] ?? null, 'empresa_condicion' => $d['empresa_condicion_descripcion'] ?? null,
                 'observaciones' => array_values(array_filter((array) ($d['observaciones'] ?? []), 'is_string'))];
         })();
         // Solo se guarda una respuesta de SUNAT (un error de conexión se vuelve a intentar)
