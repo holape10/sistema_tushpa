@@ -21,6 +21,9 @@ use Illuminate\Support\Facades\Storage;
  */
 class BuzonSol
 {
+    /** Los dos buzones de SUNAT: lo legal y los avisos */
+    public const BUZONES = ['NOTIFICACIONES' => 'Notificaciones', 'MENSAJES' => 'Mensajes'];
+
     /** Lo que vuelve el lector cuando SUNAT confirmó la lista (con mensajes o vacía) */
     public const LEIDO = ['OK', 'VACIO'];
 
@@ -90,9 +93,11 @@ class BuzonSol
     {
         $cred = self::credenciales($empresa, $cliente);
         $r = $cred
-            ? self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave']])
+            ? self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave'], 'timeout_ms' => 160000])
             : ['estado' => 'SIN_CLAVE', 'mensaje' => 'Escribe la clave SOL de la empresa (o un usuario secundario para el buzón).', 'mensajes' => []];
         $estado = isset(self::ESTADOS[$r['estado'] ?? '']) ? $r['estado'] : 'ERROR';
+        // Los buzones que todavía no tenían nada guardado: lo que llega la primera vez no se avisa una por una
+        $conAntes = DB::table('buzon_sunat')->where('IdEmpresa', $empresa->IdEmpresa)->distinct()->pluck('buzon')->all();
         $nuevas = in_array($estado, self::LEIDO, true) ? self::guardar((string) $empresa->IdEmpresa, $r['mensajes'] ?? []) : collect();
 
         $antes = DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->orderByDesc('id')->value('estado');
@@ -100,7 +105,7 @@ class BuzonSol
         DB::table('buzon_sunat_revisiones')->insert(['IdEmpresa' => $empresa->IdEmpresa, 'estado' => $estado,
             'mensaje' => isset($r['mensaje']) ? mb_substr((string) $r['mensaje'], 0, 255) : null,
             'total' => isset($r['total']) ? (int) $r['total'] : null, 'nuevas' => $nuevas->count(), 'created_at' => now()]);
-        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura);
+        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura, $conAntes);
 
         return ['estado' => $estado, 'mensaje' => $r['mensaje'] ?? null, 'nuevas' => $nuevas->count(), 'total' => isset($r['total']) ? (int) $r['total'] : null];
     }
@@ -124,7 +129,7 @@ class BuzonSol
         $carpeta = self::carpeta($n);
         Storage::disk('local')->makeDirectory($carpeta);
         $r = self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave'],
-            'leer' => ['fecha' => Carbon::parse($n->fecha)->format('d/m/Y H:i'), 'numero' => $n->numero], 'carpeta' => Storage::disk('local')->path($carpeta),
+            'leer' => ['fecha' => Carbon::parse($n->fecha)->format('d/m/Y H:i'), 'numero' => $n->numero, 'buzon' => $n->buzon ?? 'NOTIFICACIONES'], 'carpeta' => Storage::disk('local')->path($carpeta),
             'timeout_ms' => 180000]);
         if (($r['estado'] ?? '') !== 'LEIDO') {
             return self::anotarLectura($id, (string) ($r['estado'] ?? 'ERROR'), $r['mensaje'] ?? null);
@@ -165,7 +170,7 @@ class BuzonSol
         // En el servidor, con pantalla virtual (Xvfb o Xvnc, según lo que tenga): ver deploy/buzon-sol/pantalla.sh
         $comando = PHP_OS_FAMILY === 'Windows' ? ['node', $script] : ['bash', base_path('deploy/buzon-sol/pantalla.sh'), 'node', $script];
         $datos['login_url'] = config('services.sunat_buzon.login_url');
-        $proceso = Process::timeout(isset($datos['leer']) ? 240 : 150)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
+        $proceso = Process::timeout(isset($datos['leer']) ? 240 : 210)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
         $salida = json_decode(trim($proceso->output()), true);
         if (! is_array($salida)) {
             return ['estado' => 'ERROR', 'mensaje' => 'El lector del buzón no respondió: '.mb_substr(trim($proceso->errorOutput()) ?: 'sin respuesta', 0, 200), 'mensajes' => []];
@@ -193,11 +198,12 @@ class BuzonSol
             if ($asunto === '' || ! $fecha) {
                 continue;
             }
-            $datos = self::datos($ruc, $asunto, $fecha);
+            $buzon = isset(self::BUZONES[$m['buzon'] ?? '']) ? $m['buzon'] : 'NOTIFICACIONES';
+            $datos = self::datos($ruc, $asunto, $fecha, $buzon);
             if (DB::table('buzon_sunat')->where('IdEmpresa', $ruc)->where('huella', $datos['huella'])->exists()) {
                 continue;
             }
-            $fila = ['IdEmpresa' => $ruc, 'asunto' => mb_substr($asunto, 0, 500), 'fecha' => $fecha,
+            $fila = ['IdEmpresa' => $ruc, 'buzon' => $buzon, 'asunto' => mb_substr($asunto, 0, 500), 'fecha' => $fecha,
                 'etiqueta' => mb_substr(self::reparar(trim((string) ($m['etiqueta'] ?? ''))), 0, 80) ?: null,
                 'created_at' => now(), 'updated_at' => now()] + $datos;
             $fila['id'] = DB::table('buzon_sunat')->insertGetId($fila);
@@ -212,11 +218,11 @@ class BuzonSol
      *
      * @return array{huella: string, tipo: ?string, numero: ?string, urgente: bool}
      */
-    public static function datos(string $ruc, string $asunto, Carbon $fecha): array
+    public static function datos(string $ruc, string $asunto, Carbon $fecha, string $buzon = 'NOTIFICACIONES'): array
     {
         preg_match('/Notificaci[oó]n\s+(?:de\s+)?(?<tipo>.+?)\s+N\s*\.?\s*[°º]\s*(?<num>\d[\dA-Z-]{5,})/iu', $asunto, $t);
 
-        return ['huella' => sha1($ruc.'|'.$fecha->format('Y-m-d H:i:s').'|'.mb_strtoupper($asunto)),
+        return ['huella' => sha1($ruc.'|'.$fecha->format('Y-m-d H:i:s').'|'.mb_strtoupper($asunto).($buzon === 'NOTIFICACIONES' ? '' : '|'.$buzon)),
             'tipo' => isset($t['tipo']) ? mb_substr(mb_strtoupper(trim($t['tipo'])), 0, 80) : null, 'numero' => $t['num'] ?? null,
             'urgente' => (bool) preg_match(self::URGENTES, $asunto)];
     }
@@ -238,19 +244,25 @@ class BuzonSol
      * Telegram: cada notificación nueva; y si deja de poder entrar (una sola vez, hasta que vuelva a funcionar). La primera
      * vez que se lee un buzón no se avisa una por una (todo lo de antes saldría "nuevo"): va un solo resumen.
      */
-    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje, bool $primeraLectura = false): void
+    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje, bool $primeraLectura = false, array $conAntes = []): void
     {
         $destinos = [(string) $empresa->IdEmpresa, (string) Estudio::ruc()];
         $nombre = $empresa->NomEmpresa.' ('.$empresa->IdEmpresa.')';
-        if ($primeraLectura && $nuevas->isNotEmpty()) {
-            $urgentes = $nuevas->where('urgente', true)->count();
-            AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', "📩 Buzón SUNAT conectado\n{$nombre}\n\nHay {$nuevas->count()} notificación(es) en tu buzón"
-                .($urgentes ? ", {$urgentes} urgente(s)" : '').'. Desde ahora te aviso cada nueva.');
-            $nuevas = collect();
-        }
-        foreach ($nuevas->sortBy('fecha') as $n) {
-            AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($n->urgente ? '🔴 ' : '📩 ')."SUNAT te dejó una notificación\n{$nombre}\n\n{$n->asunto}\n🗓 "
-                .Carbon::parse($n->fecha)->format('d/m/Y H:i')."\n\nRevísala en tu Buzón SOL: el sistema solo lee la lista, no la abre.");
+        foreach ($nuevas->groupBy('buzon') as $buzon => $grupo) {
+            $esMensaje = $buzon === 'MENSAJES';
+            // La primera vez que se lee un buzón, todo lo de antes saldría "nuevo": va un solo resumen
+            if (($primeraLectura || ! in_array($buzon, $conAntes, true)) && $grupo->count() > 1) {
+                $urgentes = $grupo->where('urgente', true)->count();
+                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', "📩 Buzón SUNAT conectado\n{$nombre}\n\nHay {$grupo->count()} ".($esMensaje ? 'mensaje(s) en tu Buzón Mensajes' : 'notificación(es) en tu buzón')
+                    .($urgentes ? ", {$urgentes} urgente(s)" : '').'. Desde ahora te aviso cada nueva.');
+
+                continue;
+            }
+            foreach ($grupo->sortBy('fecha') as $n) {
+                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($n->urgente ? '🔴 ' : ($esMensaje ? '📨 ' : '📩 '))
+                    .($esMensaje ? 'SUNAT te dejó un mensaje' : 'SUNAT te dejó una notificación')."\n{$nombre}\n\n{$n->asunto}\n🗓 "
+                    .Carbon::parse($n->fecha)->format('d/m/Y H:i')."\n\nLéela en el sistema (SUNAT › Buzón SUNAT) o en tu Buzón SOL.");
+            }
         }
         $fallo = ! in_array($estado, self::LEIDO, true);
         $antesFallo = $antes !== null && ! in_array($antes, self::LEIDO, true);

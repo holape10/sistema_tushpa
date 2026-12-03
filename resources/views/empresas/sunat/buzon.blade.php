@@ -18,7 +18,7 @@
                     @foreach ($empresas as $e)<option value="{{ $e->ruc }}" @selected($ruc === $e->ruc)>{{ $e->nombre }}</option>@endforeach
                 </select>
             @endif
-            @foreach (['todas' => 'Todas', 'nuevas' => 'Sin ver', 'urgentes' => 'Urgentes'] as $v => $t)
+            @foreach (['todas' => 'Todas', 'notificaciones' => 'Notificaciones', 'mensajes' => 'Mensajes', 'nuevas' => 'Sin ver', 'urgentes' => 'Urgentes'] as $v => $t)
                 <button name="ver" value="{{ $v }}" class="h-9 px-3 rounded-lg text-sm font-bold {{ $filtro === $v ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600' }}">{{ $t }}</button>
             @endforeach
         </form>
@@ -81,11 +81,12 @@
     <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
         @forelse ($notificaciones as $n)
             <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }" :class="visto ? 'opacity-60' : ''">
-                <span class="text-xl">{{ $n->urgente ? '🔴' : '📩' }}</span>
+                <span class="text-xl">{{ $n->urgente ? '🔴' : (($n->buzon ?? '') === 'MENSAJES' ? '📨' : '📩') }}</span>
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-slate-800 leading-snug">{{ $n->asunto }}</p>
                     <p class="text-xs text-slate-500 mt-0.5">{{ \Carbon\Carbon::parse($n->fecha)->format('d/m/Y H:i') }}
                         @if ($variasEmpresas && ! $ruc) · {{ $n->NomEmpresa }}@endif
+                        @if (($n->buzon ?? '') === 'MENSAJES') · <span class="font-bold text-slate-600">MENSAJE</span>@endif
                         @if ($n->etiqueta) · <span class="font-bold">{{ $n->etiqueta }}</span>@endif
                         @if ($n->leido_at) · <span class="text-sky-700">abierta el {{ \Carbon\Carbon::parse($n->leido_at)->format('d/m H:i') }}</span>@endif</p>
                     @if ($n->lectura && $n->lectura !== 'EN_COLA' && ! $n->leido_at)<p class="text-xs text-rose-600 mt-0.5">{{ $n->lectura }}</p>@endif

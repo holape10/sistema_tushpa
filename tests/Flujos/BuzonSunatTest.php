@@ -98,13 +98,41 @@ class BuzonSunatTest extends FlujoTestCase
         };
         $this->postJson(route('sunat.buzon.leer', $id))->assertOk()->assertJson(['estado' => 'LEIDO']);
 
-        $this->assertSame(['fecha' => '02/12/2026 08:00', 'numero' => '0230030998877'], end($this->pedidos)['leer']);
+        $this->assertSame(['fecha' => '02/12/2026 08:00', 'numero' => '0230030998877', 'buzon' => 'NOTIFICACIONES'], end($this->pedidos)['leer']);
         $n = DB::table('buzon_sunat')->where('id', $id)->first();
         $this->assertNotNull($n->leido_at);
         $this->assertSame(['OP_0230030998877.pdf', 'captura.png'], json_decode($n->archivos, true), 'Solo lo que de verdad está en su carpeta.');
         $this->get(route('sunat.buzon'))->assertOk()->assertSee('Importe: S/ 1,250.00')->assertSee('📄 Ver');
         $this->get(route('sunat.buzon.archivo', [$id, 'OP_0230030998877.pdf']))->assertOk();
         $this->get(route('sunat.buzon.archivo', [$id, 'otro.pdf']))->assertNotFound();
+    }
+
+    public function test_lee_los_dos_buzones_de_sunat_notificaciones_y_mensajes(): void
+    {
+        $empresa = $this->empresa();
+        $this->lectorDevuelve(['estado' => 'OK', 'mensajes' => [
+            ['asunto' => 'Notificación Carta N° 000185820267M0300', 'fecha' => '06/03/2026 16:32:00', 'buzon' => 'NOTIFICACIONES'],
+            ['asunto' => 'Constancia de presentación PDT 621', 'fecha' => '20/11/2026 18:00:00', 'buzon' => 'MENSAJES'],
+            ['asunto' => 'Recuerda tu fecha de vencimiento', 'fecha' => '25/11/2026 09:00:00', 'buzon' => 'MENSAJES'],
+        ]]);
+
+        $this->assertSame(3, BuzonSol::revisar($empresa, null)['nuevas']);
+
+        $this->assertSame(['MENSAJES' => 2, 'NOTIFICACIONES' => 1], DB::table('buzon_sunat')->groupBy('buzon')->orderBy('buzon')
+            ->selectRaw('buzon, COUNT(*) as n')->pluck('n', 'buzon')->map(fn ($n) => (int) $n)->all());
+        $this->get(route('sunat.buzon', ['ver' => 'mensajes']))->assertOk()->assertSee('Recuerda tu fecha de vencimiento')->assertDontSee('000185820267M0300');
+        // El Inicio avisa solo las notificaciones (lo legal), no los mensajes
+        $this->get(route('inicio'))->assertOk()->assertSee('1 notificación(es) de SUNAT sin ver');
+
+        // Al abrir un mensaje, el lector va al Buzón Mensajes
+        $id = (int) DB::table('buzon_sunat')->where('asunto', 'Recuerda tu fecha de vencimiento')->value('id');
+        BuzonSol::$lector = function (array $datos) {
+            $this->pedidos[] = $datos;
+
+            return ['estado' => 'NO_ENCONTRADA', 'mensaje' => 'No se encontró esa notificación en el buzón.'];
+        };
+        $this->postJson(route('sunat.buzon.leer', $id));
+        $this->assertSame('MENSAJES', end($this->pedidos)['leer']['buzon']);
     }
 
     public function test_si_no_pudo_leer_la_lista_no_lo_da_por_vacio(): void

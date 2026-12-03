@@ -52,6 +52,7 @@ class BuzonSunatController extends Controller
             ->whereIn('b.IdEmpresa', $ruc ? [$ruc] : $rucs)
             ->when($filtro === 'nuevas', fn ($q) => $q->whereNull('b.visto_at'))
             ->when($filtro === 'urgentes', fn ($q) => $q->where('b.urgente', true))
+            ->when(in_array($filtro, ['notificaciones', 'mensajes'], true), fn ($q) => $q->where('b.buzon', mb_strtoupper($filtro)))
             ->orderByDesc('b.fecha')->orderByDesc('b.id')
             ->select('b.*', 'e.NomEmpresa')->paginate(50)->withQueryString();
 

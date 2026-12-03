@@ -212,6 +212,7 @@ class TableroInicio
         if (($user->esAdmin() || $user->tieneModulo('/sunat/buzon')) && BuzonSol::disponible()) {
             $rucs = Estudio::activo() ? Estudio::empresas($user)->pluck('IdEmpresa')->all() : [(string) $user->IdEmpresa];
             $buzon = DB::table('buzon_sunat')->whereIn('IdEmpresa', $rucs)->whereNull('visto_at')
+                ->when(Schema::hasColumn('buzon_sunat', 'buzon'), fn ($q) => $q->where('buzon', 'NOTIFICACIONES'))
                 ->selectRaw('COUNT(*) as n, COALESCE(SUM(urgente), 0) as urgentes')->first();
             if ($buzon->n) {
                 $lista[] = ['icono' => $buzon->urgentes ? '🔴' : '📩', 'nivel' => $buzon->urgentes ? 'alto' : 'medio',

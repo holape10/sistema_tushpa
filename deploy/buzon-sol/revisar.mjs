@@ -219,6 +219,51 @@ async function guardarAdjuntos(page, contexto, carpeta) {
     return archivos;
 }
 
+/** Baja hasta el final de las listas (SUNAT carga más tarjetas al bajar) */
+async function bajarListas(page) {
+    for (const frame of page.frames()) {
+        await frame.evaluate(() => {
+            for (const e of document.querySelectorAll('*')) {
+                const st = getComputedStyle(e);
+                if (e.scrollHeight > e.clientHeight + 20 && /auto|scroll/.test(st.overflowY)) e.scrollTop = e.scrollHeight;
+            }
+            window.scrollTo(0, document.body ? document.body.scrollHeight : 0);
+        }).catch(() => {});
+    }
+}
+
+/** Sigue bajando hasta tener todas (según el contador "1-25 de 40") o hasta que ya no aparezcan más */
+async function completarLista(page, pantalla, hasta) {
+    let quietas = 0;
+    for (let i = 0; i < 20 && Date.now() < hasta; i++) {
+        if (pantalla.total !== null && pantalla.mensajes.length >= pantalla.total) break;
+        await bajarListas(page);
+        await pausa(1500);
+        const otra = await leerPantalla(page);
+        if (otra.mensajes.length > pantalla.mensajes.length) { pantalla = otra; quietas = 0; } else if (++quietas >= 2) break;
+    }
+    return pantalla;
+}
+
+/** Abre otra carpeta del buzón (ej. "Buzón Mensajes") y espera a que cambie la lista */
+async function abrirCarpeta(page, nombre, hasta) {
+    const firma = async () => { const p = await leerPantalla(page); return (p.mensajes[0] ? p.mensajes[0].asunto + p.mensajes[0].fecha : '') + '|' + p.total; };
+    const antes = await firma();
+    let clic = false;
+    for (const frame of page.frames()) {
+        const el = frame.locator('a, li, span, div').filter({ hasText: nombre }).last();
+        try {
+            if (await el.isVisible({ timeout: 500 })) { await el.click({ timeout: 5000 }); clic = true; break; }
+        } catch { /* sigue con el siguiente marco */ }
+    }
+    if (!clic) return false;
+    for (let i = 0; i < 15 && Date.now() < hasta; i++) {
+        await pausa(1000);
+        if ((await firma()) !== antes) return true;
+    }
+    return true;   // pudo ser la misma lista (o vacía): igual se lee
+}
+
 async function main() {
     const d = await leerEntrada();
     const hasta = Date.now() + (Number(d.timeout_ms) || 90000);
@@ -243,6 +288,7 @@ async function main() {
         if (ingreso.estado !== 'OK') return salir({ ...ingreso, mensajes: [] });
 
         if (!page.url().includes('exe=buzon')) await page.goto(URL_BUZON, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        // 1) Buzón Notificaciones (el que abre SUNAT): la lista entera, bajando hasta el final si hay más de una página
         let pantalla = { mensajes: [], total: null };
         while (Date.now() < hasta) {
             await pausa(1200);
@@ -250,7 +296,13 @@ async function main() {
             if (pantalla.mensajes.length || (pantalla.total === 0 && lista.status === 200)) break;
             if (lista.json && desdeJson(lista.json).mensajes.length) break;
         }
+        if (pantalla.mensajes.length) pantalla = await completarLista(page, pantalla, hasta);
+
         if (d.leer) {
+            // La que se abre puede estar en el Buzón Mensajes
+            if (d.leer.buzon === 'MENSAJES' && !(await abrirCarpeta(page, /Buz[oó]n\s+Mensajes/i, hasta))) {
+                return salir({ estado: 'NO_ENCONTRADA', mensaje: 'No se pudo abrir el Buzón Mensajes.', mensajes: [] });
+            }
             const antes = await textos(page);
             if (!(await abrirTarjeta(page, d.leer))) return salir({ estado: 'NO_ENCONTRADA', mensaje: 'No se encontró esa notificación en el buzón.', mensajes: [] });
             await pausa(5000);
@@ -264,11 +316,34 @@ async function main() {
             return salir({ estado: 'LEIDO', mensaje: null, detalle, archivos, mensajes: [] });
         }
         const porJson = lista.json ? desdeJson(lista.json) : { mensajes: [], llaves: [] };
-        const mensajes = pantalla.mensajes.length >= porJson.mensajes.length ? pantalla.mensajes : porJson.mensajes;
+        const notificaciones = (pantalla.mensajes.length >= porJson.mensajes.length ? pantalla.mensajes : porJson.mensajes)
+            .map(m => ({ ...m, buzon: 'NOTIFICACIONES' }));
         const origen = pantalla.mensajes.length >= porJson.mensajes.length ? 'pantalla' : 'json';
-        if (mensajes.length) return salir({ estado: 'OK', mensaje: null, total: pantalla.total ?? mensajes.length, origen, mensajes, llaves: porJson.llaves });
+        const vacio = !notificaciones.length && pantalla.total === 0 && lista.status === 200;
+
+        // 2) Buzón Mensajes (avisos de SUNAT). Si no se pudo abrir, lo de Notificaciones vale igual
+        let mensajes = [];
+        let mensajesError = null;
+        if (notificaciones.length || vacio) {
+            if (await abrirCarpeta(page, /Buz[oó]n\s+Mensajes/i, hasta)) {
+                let carpeta = { mensajes: [], total: null };
+                for (let i = 0; i < 12 && Date.now() < hasta; i++) {
+                    await pausa(1200);
+                    carpeta = await leerPantalla(page);
+                    if (carpeta.mensajes.length || carpeta.total === 0) break;
+                }
+                if (carpeta.mensajes.length) carpeta = await completarLista(page, carpeta, hasta);
+                mensajes = carpeta.mensajes.map(m => ({ ...m, buzon: 'MENSAJES' }));
+            } else {
+                mensajesError = 'No se pudo abrir el Buzón Mensajes.';
+            }
+        }
+
+        if (notificaciones.length || mensajes.length) {
+            return salir({ estado: 'OK', mensaje: mensajesError, total: pantalla.total ?? notificaciones.length, origen, mensajes: [...notificaciones, ...mensajes], llaves: porJson.llaves });
+        }
         // Vacío solo si SUNAT lo confirma: contador en 0 y la lista respondió bien
-        if (pantalla.total === 0 && lista.status === 200) return salir({ estado: 'VACIO', mensaje: null, total: 0, origen: 'pantalla', mensajes: [] });
+        if (vacio) return salir({ estado: 'VACIO', mensaje: mensajesError, total: 0, origen: 'pantalla', mensajes: [] });
         return salir({ estado: 'SIN_CONFIRMAR', mensaje: 'Entró al buzón pero no pudo leer la lista.', total: pantalla.total, mensajes: [], llaves: porJson.llaves });
     } catch (e) {
         return salir({ estado: 'ERROR', mensaje: String(e && e.message || e).slice(0, 250), mensajes: [] });
