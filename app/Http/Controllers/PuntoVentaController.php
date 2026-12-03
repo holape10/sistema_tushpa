@@ -8,6 +8,7 @@ use App\Models\Turno;
 use App\Support\Acciones;
 use App\Support\CatalogoVenta;
 use App\Support\Clinica;
+use App\Support\CreditoExcedido;
 use App\Support\EdicionVenta;
 use App\Support\Lotes;
 use App\Support\PausasCaja;
@@ -290,7 +291,8 @@ class PuntoVentaController extends Controller
         } catch (\RuntimeException $e) {
             $llave && Cache::forget($llave);
 
-            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]);
+            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]
+                + ($e instanceof CreditoExcedido && Auth::user()->esAdmin() ? ['credito_excedido' => true] : []));
         } catch (\Throwable $e) {
             $llave && Cache::forget($llave);
             report($e);

@@ -551,6 +551,11 @@
                 <datalist id="pv_dirs_cliente"><template x-for="d in (cliente.dirs || [])" :key="d"><option :value="d"></option></template></datalist>
                 <p x-show="cliente.dirs && cliente.dirs.length > 1" x-cloak class="mt-0.5 text-[11px] text-indigo-600" x-text="'🏢 ' + cliente.dirs.length + ' direcciones: toca el campo para elegir la sucursal'"></p>
                 <p x-show="msgCliente.texto" x-cloak class="text-xs" :class="msgCliente.ok ? 'text-emerald-600' : 'text-rose-600'" x-text="msgCliente.texto"></p>
+                {{-- Lo que debe el cliente y su límite de crédito --}}
+                <p x-show="cliente.credito && (cliente.credito.deuda > 0 || cliente.credito.limite > 0)" x-cloak class="text-xs font-semibold"
+                   :class="cliente.credito && (cliente.credito.vencido > 0 || (cliente.credito.limite > 0 && cliente.credito.deuda + total > cliente.credito.limite)) ? 'text-rose-600' : 'text-slate-500'"
+                   x-text="cliente.credito ? ('Debe ' + soles(cliente.credito.deuda) + (cliente.credito.vencido > 0 ? ' · vencido ' + soles(cliente.credito.vencido) : '')
+                        + (cliente.credito.limite > 0 ? ' · límite ' + soles(cliente.credito.limite) + ' · disponible ' + soles(cliente.credito.disponible) : '')) : ''"></p>
             </section>
 
             <section class="bg-white rounded-2xl shadow-sm p-4">

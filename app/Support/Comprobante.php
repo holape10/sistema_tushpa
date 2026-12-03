@@ -153,6 +153,10 @@ class Comprobante
 
         $fecEmi = $datos['fecEmi'];
         $fecVen = self::vencimiento($datos, $fecEmi, $esContado);
+        // Al crédito: el cliente no puede pasar su límite ni tener deudas vencidas (salvo que el administrador lo autorice)
+        if (! $esContado) {
+            Creditos::revisar($user, trim((string) $datos['clinum']), round($total - (float) ($datos['a_cuenta'] ?? 0), 2), ! empty($datos['forzar_credito']));
+        }
         // Detracción (factura de un bien o servicio sujeto): al crédito, las cuotas suman el total menos la detracción
         $detraccion = Detracciones::calcular($datos, $tdocod, $total, Empresa::find($user->IdEmpresa));
         $montoDetraccion = (float) ($detraccion['detraccion_monto'] ?? 0);

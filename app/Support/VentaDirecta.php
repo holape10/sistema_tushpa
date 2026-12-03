@@ -31,6 +31,8 @@ class VentaDirecta
         'clidir' => 'nullable|string|max:150',
         // Factura con detracción: código del catálogo 54 (vacío = sin detracción; sin enviarlo, lo decide la empresa)
         'detraccion_codigo' => 'nullable|string|max:3',
+        // El administrador vende al crédito aunque el cliente pase su límite (la caja se lo pregunta)
+        'forzar_credito' => 'nullable|boolean',
         'observaciones' => 'nullable|string|max:100',
         // Contacto y cumpleaños del cliente; "por consumo" = el comprobante sale con una sola línea POR CONSUMO
         'clicor' => 'nullable|string|max:100',
@@ -245,7 +247,7 @@ class VentaDirecta
                 $pres = ! empty($l['presentacion']) ? ($presentaciones[$l['presentacion']] ?? null) : null;
                 $lista = $pres ? ((float) $pres->precio > 0 ? (float) $pres->precio : round($base * (float) $pres->factor, 2)) : $base;
                 // El precio 2 o 3 del producto también es de lista (la caja lo elige)
-                $alternos = $pres ? [] : array_column(CatalogoVenta::preciosExtra($productos[$l['IdProducto']] ?? (object) []), 'precio');
+                $alternos = array_column(CatalogoVenta::preciosExtra($pres ?? $productos[$l['IdProducto']] ?? (object) []), 'precio');
                 $esAlterno = collect($alternos)->contains(fn ($a) => abs((float) $l['precio'] - $a) < 0.01);
                 $diferencia = $mayores ? (float) $l['precio'] - $lista : $lista - (float) $l['precio'];
                 if ($lista > 0 && ! $esAlterno && $diferencia >= 0.01) {

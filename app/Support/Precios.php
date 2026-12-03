@@ -97,7 +97,7 @@ class Precios
      *
      * @return Collection [IdProducto => [['id', 'nombre', 'umecod', 'factor', 'precio', 'codigo_barra'], ...]]
      */
-    public static function presentaciones(iterable $ids): Collection
+    public static function presentaciones(iterable $ids, bool $conCosto = false): Collection
     {
         $ids = collect($ids)->filter()->unique()->values();
         if ($ids->isEmpty()) {
@@ -110,6 +110,9 @@ class Precios
             ->map(fn ($g) => $g->map(fn ($x) => [
                 'id' => $x->id_presentacion, 'nombre' => $x->nombre, 'umecod' => $x->umecod,
                 'factor' => (float) $x->factor, 'precio' => (float) $x->precio, 'codigo_barra' => $x->codigo_barra,
-            ])->values());
+                // Precio x Mayor y Especial de la presentación (lista del cliente)
+                'precio2' => (float) $x->precio2 > 0 ? round((float) $x->precio2, 2) : null,
+                'precio3' => (float) $x->precio3 > 0 ? round((float) $x->precio3, 2) : null,
+            ] + ($conCosto ? ['costo' => (float) $x->costo > 0 ? (float) $x->costo : null] : []))->values());
     }
 }

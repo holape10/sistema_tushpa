@@ -240,7 +240,7 @@ document.addEventListener('alpine:init', () => {
             return { id: p.id, codigo: p.codigo, nombre: p.nombre, precio, precioBase: precio, precioUnidad: p.precio,
                 dinamico: !!p.dinamico, unidad: p.unidad || 'Unidad', presentaciones: p.presentaciones || [],
                 presentacion: pres?.id ?? null, factor: pres?.factor ?? 1, imagen: p.imagen || null,
-                mayor: pres ? null : (p.mayor || null), precio2: pres ? null : (p.precio2 ?? null), precio3: pres ? null : (p.precio3 ?? null),
+                mayor: pres ? null : (p.mayor || null), precio2: pres ? (pres.precio2 ?? null) : (p.precio2 ?? null), precio3: pres ? (pres.precio3 ?? null) : (p.precio3 ?? null),
                 mayorAuto: false, listaAuto: false, autoPrecio: null, autoValor: null,
                 stock: p.stock, cantidad: 1, flash: false, ...extra };
         },

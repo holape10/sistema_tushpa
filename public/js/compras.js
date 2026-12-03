@@ -180,7 +180,7 @@ document.addEventListener('alpine:init', () => {
                 this.items.push({ key: this._key++, id: p.id, codigo: p.codigo, nombre: p.nombre, tip_igv: CFG.tipIgvPred,
                     presentacion: pres?.id ?? null, factor: pres?.factor ?? 1,
                     presentacion_nombre: pres ? pres.nombre + ' x' + this.num(pres.factor) + ' ' + (p.unidad || '') : null,
-                    cantidad: r2(cantidad), costo: confirmado ? r4(costoElegido) : r4(p.costo * (pres?.factor ?? 1)), flete: 0, lote: '', vencimiento: '', control_lote: !!p.control_lote,
+                    cantidad: r2(cantidad), costo: confirmado ? r4(costoElegido) : this.costoSugerido(p, pres), flete: 0, lote: '', vencimiento: '', control_lote: !!p.control_lote,
                     control_serie: !!p.control_serie, series: '', flash: false, venta: Number(p.venta) || 0 });
                 it = this.items[this.items.length - 1];
             }
@@ -243,9 +243,13 @@ document.addEventListener('alpine:init', () => {
 
         // ---------- Modal: cantidad y costo antes de pasar al detalle ----------
         pedir: null,
+        /** Costo de la presentación si lo tiene; si no, el costo unitario x factor */
+        costoSugerido(p, pres) {
+            return pres && Number(pres.costo) > 0 ? r4(pres.costo) : r4(p.costo * (pres?.factor ?? 1));
+        },
         abrirPedir(p, pres) {
             const pend = this.pendienteActivo !== null ? this.pendientes[this.pendienteActivo] : null;
-            this.pedir = { p, pres, cantidad: pend ? pend.cantidad : 1, costo: pend ? r4(pend.costo) : r4(p.costo * (pres?.factor ?? 1)),
+            this.pedir = { p, pres, cantidad: pend ? pend.cantidad : 1, costo: pend ? r4(pend.costo) : this.costoSugerido(p, pres),
                            detalle: pres ? pres.nombre + ' x' + this.num(pres.factor) + ' ' + (p.unidad || '') : (p.unidad || 'Unidad') };
             this.busqueda = ''; this.resultados = []; this.resultadosAbiertos = false;
             this.enfocar('pedir-cantidad');

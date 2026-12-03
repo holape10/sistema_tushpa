@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\ConsultaPeru;
+use App\Support\Creditos;
 use App\Support\Excel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,6 +47,7 @@ class ContactoController extends Controller
                 ->select('x.clicod as id', 'x.tdicod', 'x.clinum as doc', 'x.clinom as nombre', 'x.clidir as direccion', 'x.clicor as correo', 'x.telefono',
                     DB::raw("'' as contacto"), DB::raw("x.cliest = 'Activo' as activo"), 'x.mensual', 'x.comprobante', 'x.monto',
                     Schema::hasColumn('cliente', 'lista_precio') ? 'x.lista_precio' : DB::raw('NULL as lista_precio'),
+                    Creditos::disponible() ? 'x.limite_credito' : DB::raw('NULL as limite_credito'),
                     DB::raw('COALESCE(v.operaciones, 0) as operaciones'), DB::raw('COALESCE(v.total, 0) as total'), 'v.ultima', DB::raw('COALESCE(s.saldo, 0) as saldo'));
         }
 
@@ -95,6 +97,7 @@ class ContactoController extends Controller
             'contacto' => 'nullable|string|max:100', 'activo' => 'boolean',
             'mensual' => 'boolean', 'comprobante' => 'nullable|in:01,03,13', 'monto' => 'nullable|numeric|min:0|max:999999',
             'lista_precio' => 'nullable|in:mayor,especial',
+            'limite_credito' => 'nullable|numeric|min:0|max:9999999',
         ], [], ['tdicod' => 'tipo de documento', 'doc' => 'número de documento', 'nombre' => 'nombre o razón social']);
         $d['doc'] = preg_replace('/\s+/', '', $d['doc']);
         if ($d['tdicod'] === '1' && ! preg_match('/^\d{8}$/', $d['doc'])) {
@@ -130,7 +133,9 @@ class ContactoController extends Controller
                 // Facturación mensual (Venta Masiva)
                 'mensual' => $request->boolean('mensual'), 'comprobante' => $d['comprobante'] ?? null, 'monto' => round((float) ($d['monto'] ?? 0), 2)]
                 // Lista de precios: la caja le cobra el Precio x Mayor o el Especial sola
-                + (Schema::hasColumn('cliente', 'lista_precio') ? ['lista_precio' => $d['lista_precio'] ?? null] : []);
+                + (Schema::hasColumn('cliente', 'lista_precio') ? ['lista_precio' => $d['lista_precio'] ?? null] : [])
+                // Límite de crédito: vacío o 0 = sin límite
+                + (Creditos::disponible() ? ['limite_credito' => ((float) ($d['limite_credito'] ?? 0)) > 0 ? round((float) $d['limite_credito'], 2) : null] : []);
             if ($datos['mensual'] && $datos['comprobante'] === '01' && $d['tdicod'] !== '6') {
                 throw ValidationException::withMessages(['comprobante' => 'La factura mensual necesita un cliente con RUC.']);
             }

@@ -545,7 +545,7 @@ document.addEventListener('alpine:init', () => {
                      precio: pres ? pres.precio : p.precio, precioBase: pres ? pres.precio : p.precio, precioUnidad: p.precio,
                      dinamico: !!p.dinamico, unidad: p.unidad || 'Unidad', presentaciones: p.presentaciones || [],
                      presentacion: pres?.id ?? null, factor: pres?.factor ?? 1,
-                     mayor: pres ? null : (p.mayor || null), precio2: pres ? null : (p.precio2 ?? null), precio3: pres ? null : (p.precio3 ?? null),
+                     mayor: pres ? null : (p.mayor || null), precio2: pres ? (pres.precio2 ?? null) : (p.precio2 ?? null), precio3: pres ? (pres.precio3 ?? null) : (p.precio3 ?? null),
                      mayorAuto: false, listaAuto: false, autoPrecio: null, autoValor: null,
                      stock: p.stock, flash: false,
                      lotes: p.lotes || [], sin_lote: p.sin_lote || 0, control_lote: !!p.control_lote, lote: '',
@@ -876,7 +876,7 @@ document.addEventListener('alpine:init', () => {
 
         usarCliente(c) {
             this.cliente = { tdicod: c.tdicod || (String(c.num).length === 11 ? '6' : '1'), num: c.num, nom: c.nom || '', dir: c.dir && c.dir !== '--' ? c.dir : '',
-                             dirs: Array.isArray(c.dirs) ? c.dirs : [], lista: c.lista || null };
+                             dirs: Array.isArray(c.dirs) ? c.dirs : [], lista: c.lista || null, credito: c.credito || null };
             if (this.cliente.lista) this.aviso(this.cliente.lista === 'mayor' ? '📦 Cliente por mayor: se cobra con el Precio x Mayor.' : '⭐ Cliente especial: se cobra con el Precio Especial.', 'ok');
             this._ultimoDoc = c.num;
             this.sugerencias = [];
@@ -984,6 +984,7 @@ document.addEventListener('alpine:init', () => {
                 fecVen: this.esContado ? null : this.fecVen,
                 ...(!this.esContado && this.cuotas.length ? { cuotas: this.cuotas.map(c => ({ fecha: c.fecha, monto: Number(c.monto) })) } : {}),
                 ...(this.contingencia.activa ? { contingencia: { serie: String(this.contingencia.serie).trim(), numero: Number(this.contingencia.numero) } } : {}),
+                ...(this._forzarCredito ? { forzar_credito: true } : {}),
                 // Factura: con o sin detracción, lo que decidió el cajero ('' = sin)
                 ...(this.tdocod === '01' && CFG.detraccion ? { detraccion_codigo: this.detrUsar ? this.detr.codigo : '' } : {}),
                 tdicod: this.cliente.tdicod,
@@ -1015,10 +1016,17 @@ document.addEventListener('alpine:init', () => {
                 if (r.status === 401) { window.location.reload(); return; }
                 const d = await r.json();
                 if (r.status === 422) { this.sonido(false); this.aviso(Object.values(d.errors)[0][0], 'error'); return; }
+                // Cliente pasado de su límite de crédito: el administrador puede venderle igual
+                if (d.credito_excedido && !body.forzar_credito && confirm(d.mensaje + '\n\n¿Venderle al crédito igual?')) {
+                    this.procesando = false;
+                    this._forzarCredito = true;
+                    return this.registrar(imprimir);
+                }
                 if (d.estado !== 'success') { this.sonido(false); this.aviso(d.mensaje || 'No se pudo registrar la venta.', 'error'); return; }
 
                 this.ultima = d;
                 this._claveVenta = null;
+                this._forzarCredito = false;
                 BUSQUEDAS.clear(); // el stock cambió
                 this.sonido(true);
                 if (this.edicion) {

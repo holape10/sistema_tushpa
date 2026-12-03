@@ -421,7 +421,7 @@ class CompraController extends Controller
             })
             ->orderBy('productos.pronom')->limit($codigo !== '' ? 1 : 20)
             ->get(['productos.IdProducto', 'productos.procod', 'productos.pronom', 'productos.umecod', 'productos.costo', 'productos.propun', 'productos.promocion', 'productos.control_lote', 'productos.control_serie', 'producto_stock.stock']);
-        $presentaciones = Precios::presentaciones($productos->pluck('IdProducto'));
+        $presentaciones = Precios::presentaciones($productos->pluck('IdProducto'), true);
         $unidades = UnidadMedida::pluck('umenom', 'umecod');
         // El proveedor que lo vende más barato (si se le compró a más de uno)
         $mejores = ProveedoresPrecios::mejores((int) $user->id_empresa_negocio, $productos->pluck('IdProducto')->map(fn ($id) => (int) $id)->all());

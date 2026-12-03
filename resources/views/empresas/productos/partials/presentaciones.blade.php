@@ -43,6 +43,18 @@
                         <button type="button" @click="presentaciones.splice(i, 1)" class="px-3 rounded-r-lg bg-rose-50 text-rose-600 hover:bg-rose-100" title="Quitar presentación" aria-label="Quitar presentación">✕</button>
                     </div>
                 </label>
+                <label class="col-span-1 sm:col-span-2 text-xs text-gray-500">Precio x Mayor
+                    <input type="number" step="0.01" min="0" :name="`presentaciones[${i}][precio2]`" x-model="pr.precio2" :disabled="tipo != '0'" placeholder="—"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm text-right focus:border-indigo-500 focus:ring-indigo-500">
+                </label>
+                <label class="col-span-1 sm:col-span-2 text-xs text-gray-500">Precio Especial
+                    <input type="number" step="0.01" min="0" :name="`presentaciones[${i}][precio3]`" x-model="pr.precio3" :disabled="tipo != '0'" placeholder="—"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm text-right focus:border-indigo-500 focus:ring-indigo-500">
+                </label>
+                <label class="col-span-1 sm:col-span-2 text-xs text-gray-500">Costo S/
+                    <input type="number" step="0.0001" min="0" :name="`presentaciones[${i}][costo]`" x-model="pr.costo" :disabled="tipo != '0'" placeholder="—"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm text-right focus:border-indigo-500 focus:ring-indigo-500">
+                </label>
                 <p class="col-span-2 sm:col-span-12 text-xs text-gray-500" x-show="pr.factor > 0">
                     1 <span x-text="pr.nombre || nombreUnidad(pr.umecod)"></span> = <strong x-text="pr.factor"></strong> <span x-text="nombreUnidad(umecod)"></span>
                     · descuenta <span x-text="pr.factor"></span> del stock por cada una vendida

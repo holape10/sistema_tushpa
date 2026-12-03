@@ -15,6 +15,7 @@
         'presentaciones' => array_values(old('presentaciones', $p ? $p->presentaciones->map(fn($x) => [
             'id' => $x->id_presentacion, 'umecod' => $x->umecod, 'nombre' => $x->nombre,
             'factor' => (float) $x->factor, 'precio' => (float) $x->precio, 'codigo_barra' => $x->codigo_barra,
+            'precio2' => (float) $x->precio2 ?: '', 'precio3' => (float) $x->precio3 ?: '', 'costo' => (float) $x->costo ?: '',
         ])->all() : [])),
         'precios' => array_values(old('precios', $p ? $p->preciosDinamicos->map(fn($r) => [
             'dia' => (int) $r->dia, 'hora_inicio' => $hora($r->hora_inicio), 'hora_fin' => $hora($r->hora_fin),
@@ -38,7 +39,8 @@
             quitarExtra: [],
             modalPrecios: false,
             presentaciones: ini.presentaciones.map(x => ({ key: key++, id: x.id ?? null, umecod: x.umecod || 'NIU', nombre: x.nombre || '',
-                factor: x.factor ?? '', precio: x.precio ?? '', codigo_barra: x.codigo_barra || '' })),
+                factor: x.factor ?? '', precio: x.precio ?? '', codigo_barra: x.codigo_barra || '',
+                precio2: x.precio2 || '', precio3: x.precio3 || '', costo: x.costo || '' })),
             precios: ini.precios.map(r => ({ key: key++, dia: String(r.dia ?? 0), hora_inicio: r.hora_inicio || '', hora_fin: r.hora_fin || '',
                 precio: r.precio ?? '', activo: r.activo === undefined ? true : (r.activo === true || r.activo === '1' || r.activo === 1) })),
 
@@ -101,7 +103,7 @@
             },
 
             agregarPresentacion() {
-                this.presentaciones.push({ key: key++, id: null, umecod: 'BX', nombre: '', factor: '', precio: '', codigo_barra: '' });
+                this.presentaciones.push({ key: key++, id: null, umecod: 'BX', nombre: '', factor: '', precio: '', codigo_barra: '', precio2: '', precio3: '', costo: '' });
             },
             sugerido(pr) {
                 const s = (Number(pr.factor) || 0) * (Number(this.precio) || 0);

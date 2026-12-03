@@ -145,6 +145,9 @@ class ProductoController extends Controller
             'presentaciones.*.nombre' => 'nullable|string|max:60',
             'presentaciones.*.factor' => 'required|numeric|min:0.001|max:999999',
             'presentaciones.*.precio' => 'required|numeric|min:0.01|max:999999',
+            'presentaciones.*.precio2' => 'nullable|numeric|min:0|max:999999',
+            'presentaciones.*.precio3' => 'nullable|numeric|min:0|max:999999',
+            'presentaciones.*.costo' => 'nullable|numeric|min:0|max:999999',
             'presentaciones.*.codigo_barra' => 'nullable|string|max:50',
             'precios' => 'nullable|array|max:50',
             'precios.*.dia' => 'required|integer|between:0,7',
@@ -286,6 +289,9 @@ class ProductoController extends Controller
         $vigentes = [];
         if ($tipo === 0) {
             $unidades = UnidadMedida::pluck('umenom', 'umecod');
+            $conPrecios = Schema::hasColumn('producto_presentacion', 'precio2');
+            // Vacío o 0 = no tiene (se usa el de la unidad x factor)
+            $monto = fn ($v, int $decimales) => (float) ($v ?? 0) > 0 ? round((float) $v, $decimales) : null;
             foreach ($request->presentaciones ?? [] as $p) {
                 $nombre = trim((string) ($p['nombre'] ?? '')) ?: ($unidades[$p['umecod']] ?? $p['umecod']);
                 $datos = [
@@ -295,7 +301,11 @@ class ProductoController extends Controller
                     'precio' => round((float) $p['precio'], 2),
                     'codigo_barra' => trim((string) ($p['codigo_barra'] ?? '')) ?: null,
                     'estado' => true,
-                ];
+                ] + ($conPrecios ? [
+                    'precio2' => $monto($p['precio2'] ?? null, 2),
+                    'precio3' => $monto($p['precio3'] ?? null, 2),
+                    'costo' => $monto($p['costo'] ?? null, 4),
+                ] : []);
                 $existente = ! empty($p['id'])
                     ? ProductoPresentacion::where('id_presentacion', $p['id'])->where('IdProducto', $producto->IdProducto)->first()
                     : null;

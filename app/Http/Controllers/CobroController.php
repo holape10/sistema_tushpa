@@ -18,6 +18,7 @@ use App\Support\Clinica;
 use App\Support\Cocina;
 use App\Support\Comprobante;
 use App\Support\ConsultaPeru;
+use App\Support\Creditos;
 use App\Support\Cupones;
 use App\Support\Descuentos;
 use App\Support\Fidelizacion;
@@ -374,6 +375,8 @@ class CobroController extends Controller
             return response()->json([
                 'nom' => $cli->clinom, 'dir' => $cli->clidir, 'tdicod' => $cli->tdicod,
                 'cor' => $cli->clicor, 'tel' => $cli->telefono, 'nac' => $cli->fecha_nac, 'lista' => $cli->lista_precio ?? null,
+                // Lo que debe y su límite de crédito (la caja lo muestra si debe algo o tiene límite)
+                'credito' => Creditos::estado((string) $user->IdEmpresa, (string) $cli->clinum),
                 // Todas sus direcciones (cliente con varias sucursales) para elegir en el comprobante
                 'dirs' => ClienteDirecciones::de($cli->clicod, $cli->clidir),
             ]);

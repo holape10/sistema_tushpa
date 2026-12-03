@@ -4,7 +4,8 @@
  *     Precio x Mayor o el Precio Especial del producto (si lo tiene).
  *  2. Precio x Mayor por cantidad: desde N unidades (Productos › "Cobrar el Precio x Mayor solo desde N"), la línea pasa
  *     al Precio x Mayor; si baja de N vuelve a su precio.
- * Solo en la unidad base (sin presentación) y sin importe fijo. Si el cajero cambia el precio a mano, se respeta.
+ * La lista del cliente también va en las presentaciones (con su propio x Mayor / Especial); por cantidad, solo la unidad base.
+ * Sin importe fijo. Si el cajero cambia el precio a mano, se respeta.
  * El servidor ya acepta el Precio x Mayor y el Especial como precios de lista (no piden permiso).
  *
  *   PrecioMayor.aplicar(carrito, lista)   lista: 'mayor' | 'especial' | null (la del cliente de la venta)
@@ -25,7 +26,7 @@
     window.PrecioMayor = {
         aplicar(carrito, lista = null) {
             for (const it of carrito || []) {
-                if (it.presentacion || (it.importe !== undefined && it.importe !== null)) continue;
+                if (it.importe !== undefined && it.importe !== null) continue;
                 // El cajero lo cambió a mano después: se respeta y deja de ser automático
                 if (it.autoPrecio && r2(it.precio) !== r2(it.autoValor)) { it.autoPrecio = null; it.autoValor = null; }
                 const t = objetivo(it, lista);
