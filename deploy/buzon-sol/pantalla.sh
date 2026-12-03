@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Corre un comando (el lector del Buzón SOL) con una pantalla virtual, para que Chrome sea "visible" dentro del servidor:
-# Xvfb (xvfb-run) si está; si no (AlmaLinux 10 ya no lo trae), Xvnc solo para esta máquina. Al terminar la cierra.
+# Xvfb (xvfb-run) si está; en AlmaLinux 10, xwfb-run (Xwayland); si no, Xvnc solo para esta máquina. Al terminar la cierra.
 set -u
 if command -v xvfb-run >/dev/null 2>&1; then
     exec xvfb-run -a -s "-screen 0 1400x900x24" "$@"
+fi
+# AlmaLinux 10 (sin Xvfb): Xwayland con un compositor sin pantalla
+if command -v xwfb-run >/dev/null 2>&1; then
+    exec xwfb-run -- "$@"
 fi
 if command -v Xvnc >/dev/null 2>&1; then
     D=""

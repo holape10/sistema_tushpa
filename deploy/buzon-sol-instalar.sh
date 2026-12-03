@@ -3,7 +3,7 @@
 #  Buzón SOL de SUNAT: lo que necesita el servidor para leer el buzón (correr UNA vez como root):
 #     bash /var/www/html/sistema_tushpa/deploy/buzon-sol-instalar.sh
 #  - Google Chrome (SUNAT corta los navegadores "ocultos": se usa un Chrome real)
-#  - Una pantalla virtual (Xvfb o Xvnc) para que ese Chrome sea visible dentro del servidor
+#  - Una pantalla virtual (Xvfb; en AlmaLinux 10, xwfb-run; o Xvnc) para que ese Chrome sea visible dentro del servidor
 #  - Playwright (solo en deploy/buzon-sol, aparte de lo del sistema)
 #  Al final hace una prueba de que Chrome abre. No toca el sistema ni reinicia nada.
 # =====================================================================================
@@ -11,15 +11,32 @@ set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Corre este script como root."; exit 1; }
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "==> Pantalla virtual (Xvfb o, si no existe en esta versión de AlmaLinux, Xvnc)"
-dnf install -y which >/dev/null 2>&1 || true
-if ! command -v xvfb-run >/dev/null && ! command -v Xvnc >/dev/null; then
-    dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth >/dev/null 2>&1         || { dnf install -y epel-release >/dev/null 2>&1; dnf config-manager --set-enabled crb >/dev/null 2>&1 || true;
-             dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth >/dev/null 2>&1; }         || dnf install -y tigervnc-server-minimal >/dev/null 2>&1         || dnf install -y tigervnc-server >/dev/null 2>&1 || true
+echo "==> Pantalla virtual (Xvfb; en AlmaLinux 10, xwfb-run de Xwayland; si no, Xvnc)"
+hay_pantalla() { command -v xvfb-run >/dev/null || command -v xwfb-run >/dev/null || command -v Xvnc >/dev/null; }
+probar_dnf() { dnf install -y "$@" >>/tmp/buzon-sol-dnf.log 2>&1; }
+: > /tmp/buzon-sol-dnf.log
+if ! hay_pantalla; then
+    # AlmaLinux 9: Xvfb. AlmaLinux 10 ya no lo trae: xwayland-run (xwfb-run) con su compositor
+    probar_dnf xorg-x11-server-Xvfb xorg-x11-xauth || probar_dnf xwayland-run || true
+fi
+if ! hay_pantalla; then
+    probar_dnf epel-release || true
+    dnf config-manager --set-enabled crb >>/tmp/buzon-sol-dnf.log 2>&1 || true
+    probar_dnf xwayland-run || probar_dnf xorg-x11-server-Xvfb xorg-x11-xauth || probar_dnf tigervnc-server-minimal || true
+fi
+if command -v xwfb-run >/dev/null && ! command -v xvfb-run >/dev/null; then
+    # xwfb-run necesita un compositor sin pantalla (weston o mutter): si no vino con el paquete, se pone uno
+    rpm -q weston >/dev/null 2>&1 || rpm -q mutter >/dev/null 2>&1 || probar_dnf weston || probar_dnf mutter || true
 fi
 if command -v xvfb-run >/dev/null; then echo "    Xvfb listo"
+elif command -v xwfb-run >/dev/null; then echo "    xwfb-run (Xwayland) listo"
 elif command -v Xvnc >/dev/null; then echo "    Xvnc listo"
-else echo "No se pudo instalar una pantalla virtual (ni Xvfb ni Xvnc). Mándale esto a soporte:"; cat /etc/os-release | head -3; exit 1; fi
+else
+    echo "No se pudo instalar una pantalla virtual. Mándale esto a soporte:"
+    head -3 /etc/os-release
+    tail -15 /tmp/buzon-sol-dnf.log
+    exit 1
+fi
 
 echo "==> Google Chrome"
 if ! command -v google-chrome >/dev/null; then
