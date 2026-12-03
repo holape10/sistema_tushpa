@@ -161,6 +161,7 @@ use App\Http\Controllers\VentaController;
 use App\Http\Controllers\VentaMasivaController;
 use App\Http\Middleware\RegistrarVisita;
 use App\Http\Middleware\SoloRaizDeMarca;
+use App\Support\Sunat\Comunicados;
 
 // Web pública del dominio principal (tushpa.app): va primero para que "/" de ese dominio sea la web y no el login
 if ($dominioSitio = config('tenancy.dominio')) {
@@ -673,6 +674,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/sunat/resumenes', [SunatController::class, 'resumenes'])->name('sunat.resumenes');
     // Buzón SOL de SUNAT: lo que el sistema leyó del buzón de cada empresa (solo la lista: no abre las notificaciones)
     Route::get('/sunat/buzon', [BuzonSunatController::class, 'index'])->name('sunat.buzon');
+    // Comunicados públicos de la web de SUNAT (no son del buzón de la empresa)
+    Route::get('/sunat/comunicados', fn () => view('empresas.sunat.comunicados', ['comunicados' => Comunicados::recientes(60)]))->name('sunat.comunicados');
     Route::post('/sunat/buzon/{ruc}', [BuzonSunatController::class, 'guardar'])->where('ruc', '[0-9]{11}')->name('sunat.buzon.guardar');
     Route::post('/sunat/buzon/{ruc}/revisar', [BuzonSunatController::class, 'revisar'])->where('ruc', '[0-9]{11}')->middleware('throttle:6,10')->name('sunat.buzon.revisar');
     Route::post('/sunat/buzon/visto/{id}', [BuzonSunatController::class, 'visto'])->whereNumber('id')->name('sunat.buzon.visto');

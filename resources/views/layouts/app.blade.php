@@ -292,6 +292,7 @@
                 {{-- Campanita: comprobantes pendientes de SUNAT (se refresca sola al enviar) --}}
                 @include('layouts._campana_sunat')
                 @include('layouts._campana_buzon')
+                @include('layouts._comunicados_sunat')
 
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
@@ -307,6 +308,7 @@
         {{-- Con la barra escondida, el contenido deja libre la esquina de los 3 palitos: en el celular por arriba
              (el ancho es lo que falta), desde tablet por la izquierda --}}
         <main class="flex-1 overflow-y-auto {{ $barraCompacta ? 'px-2 pt-14 pb-3 sm:p-6 sm:pl-16' : 'p-4 sm:p-6' }}">
+            @include('layouts._mantenimiento_sunat')
             {{-- Seguridad: ingresos desde equipos nuevos por revisar (solo el administrador) --}}
             @if (auth()->check() && auth()->user()->esAdmin() && ! request()->routeIs('seguridad.*')
                 && ($nuevosEquipos = \App\Support\Seguridad\Dispositivos::porRevisar((string) auth()->user()->IdEmpresa)))

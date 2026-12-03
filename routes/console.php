@@ -27,6 +27,7 @@ use App\Support\PanelDueno;
 use App\Support\Procesos;
 use App\Support\Promociones;
 use App\Support\Sunat\BuzonSol;
+use App\Support\Sunat\Comunicados;
 use App\Support\Sunat\ConsultaTickets;
 use App\Support\Sunat\EnvioProgramado;
 use App\Support\Sunat\RescateEnvios;
@@ -385,6 +386,16 @@ Artisan::command('sunat:ssco', function () {
     }
 })->purpose('Baja de SUNAT las listas de sujetos sin capacidad operativa (SSCO)');
 Schedule::command('sunat:ssco')->dailyAt('05:10')->withoutOverlapping(30);
+
+// Comunicados públicos de SUNAT (mantenimientos, caídas, fraudes): iguales para todos, no son del Buzón SOL de nadie
+Artisan::command('sunat:comunicados', function () {
+    try {
+        $this->info('Comunicados nuevos: '.Comunicados::actualizar());
+    } catch (Throwable $e) {
+        $this->error($e->getMessage());
+    }
+})->purpose('Lee los comunicados de la web de SUNAT (y los mantenimientos anunciados)');
+Schedule::command('sunat:comunicados')->hourlyAt(7)->withoutOverlapping(30);
 
 // Ubicación aproximada por IP (DB-IP Lite, sale cada mes): para mostrar en la web el contacto del partner de cada región
 Artisan::command('geoip:actualizar', function () {
