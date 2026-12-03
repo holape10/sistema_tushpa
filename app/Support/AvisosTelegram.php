@@ -27,6 +27,7 @@ class AvisosTelegram
         'telegram_cambios' => ['📝 Movimientos importantes', 'Lo que la bitácora marca como importante: ventas editadas, compras corregidas, usuarios y permisos, ventas cobradas más barato…'],
         'telegram_pedidos' => ['🛒 Pedidos de almacén', 'Cada pedido nuevo o cambiado de cocina o del almacén (Requerimientos).'],
         'telegram_encuestas' => ['😟 Clientes descontentos', 'Cuando un cliente califica mal la atención en la encuesta.'],
+        'telegram_sunat' => ['📩 Buzón SUNAT', 'Cada notificación nueva que SUNAT deja en tu Buzón SOL (si el sistema revisa tu buzón).'],
     ];
 
     /** Horas para elegir el resumen */
@@ -92,6 +93,24 @@ class AvisosTelegram
             app()->terminating(fn () => self::enviar());
         }
         self::$pendientes[] = ['chats' => $chats, 'texto' => $texto];
+    }
+
+    /**
+     * Un aviso a los administradores de una o varias empresas que tienen prendido ese tipo (ej. el Buzón SUNAT de una
+     * empresa de un estudio contable: a sus administradores y a los del estudio).
+     *
+     * @param  list<string>  $empresas
+     */
+    public static function aEmpresas(array $empresas, string $tipo, string $texto): void
+    {
+        if (! self::disponible() || ! Schema::hasColumn('users', $tipo)) {
+            return;
+        }
+        $chats = collect(array_unique(array_filter($empresas)))
+            ->flatMap(fn ($ruc) => self::administradores((string) $ruc)->filter(fn ($a) => $a->telegram_chat_id && $a->$tipo)
+                ->flatMap(fn ($a) => TelegramCitas::chatsDe((int) $a->IdUsuario, (string) $a->telegram_chat_id)))
+            ->unique()->values()->all();
+        self::encolar($chats, $texto);
     }
 
     /** Manda lo acumulado (al terminar la petición o la tarea) */

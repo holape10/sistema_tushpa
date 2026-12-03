@@ -19,11 +19,11 @@ class Empresa extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['client_secret', 'sire_clave', 'sol_clave', 'claveSunat', 'passcert'];
+    protected $hidden = ['client_secret', 'sire_clave', 'sol_clave', 'buzon_clave', 'claveSunat', 'passcert'];
 
     // Credenciales del API SIRE, la Clave SOL principal (estudio contable), la clave SOL de envío y la del certificado,
     // cifradas con APP_KEY (si cambias APP_KEY hay que volver a ingresarlas)
-    protected $casts = ['client_secret' => 'encrypted', 'sire_clave' => 'encrypted', 'sol_clave' => 'encrypted',
+    protected $casts = ['client_secret' => 'encrypted', 'sire_clave' => 'encrypted', 'sol_clave' => 'encrypted', 'buzon_clave' => 'encrypted',
         'claveSunat' => Cifrado::class, 'passcert' => Cifrado::class,
         // [{banco, moneda, numero, cci}]: salen en el comprobante A4
         'cuentas_bancarias' => 'array'];

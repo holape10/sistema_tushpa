@@ -14,6 +14,7 @@ use App\Http\Controllers\AvisoCelularController;
 use App\Http\Controllers\AvisosTelegramController;
 use App\Http\Controllers\BancoController;
 use App\Http\Controllers\BitacoraController;
+use App\Http\Controllers\BuzonSunatController;
 use App\Http\Controllers\CajaSinInternetController;
 use App\Http\Controllers\CambioController;
 use App\Http\Controllers\CampanaController;
@@ -670,6 +671,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/sunat/fecha/{id}', [SunatController::class, 'cambiarFecha'])->whereNumber('id')->name('sunat.fecha');
     Route::get('/sunat/descargar/{id}/{tipo}', [SunatController::class, 'descargar'])->whereNumber('id')->name('sunat.descargar');
     Route::get('/sunat/resumenes', [SunatController::class, 'resumenes'])->name('sunat.resumenes');
+    // Buzón SOL de SUNAT: lo que el sistema leyó del buzón de cada empresa (solo la lista: no abre las notificaciones)
+    Route::get('/sunat/buzon', [BuzonSunatController::class, 'index'])->name('sunat.buzon');
+    Route::post('/sunat/buzon/{ruc}', [BuzonSunatController::class, 'guardar'])->where('ruc', '[0-9]{11}')->name('sunat.buzon.guardar');
+    Route::post('/sunat/buzon/{ruc}/revisar', [BuzonSunatController::class, 'revisar'])->where('ruc', '[0-9]{11}')->middleware('throttle:6,10')->name('sunat.buzon.revisar');
+    Route::post('/sunat/buzon/visto/{id}', [BuzonSunatController::class, 'visto'])->whereNumber('id')->name('sunat.buzon.visto');
     Route::post('/sunat/resumenes', [SunatController::class, 'resumenEnviar'])->name('sunat.resumen_enviar');
     Route::post('/sunat/resumenes/{id}/consultar', [SunatController::class, 'resumenConsultar'])->whereNumber('id')->name('sunat.resumen_consultar');
     Route::post('/sunat/resumenes/{id}/liberar', [SunatController::class, 'resumenLiberar'])->whereNumber('id')->middleware('throttle:10,1')->name('sunat.resumen_liberar');

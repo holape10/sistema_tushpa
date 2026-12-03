@@ -26,6 +26,7 @@ use App\Support\PadronRuc;
 use App\Support\PanelDueno;
 use App\Support\Procesos;
 use App\Support\Promociones;
+use App\Support\Sunat\BuzonSol;
 use App\Support\Sunat\ConsultaTickets;
 use App\Support\Sunat\EnvioProgramado;
 use App\Support\Sunat\RescateEnvios;
@@ -49,6 +50,7 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Minishlink\WebPush\VAPID;
 
@@ -621,6 +623,38 @@ Artisan::command('discoteca:vigilar {--ruc= : Solo esta empresa}', function () {
     $this->info("Avisos: {$avisos}");
 })->purpose('Modo discoteca: avisa por Telegram lo que se acaba en cada barra y lo que se sale de lo normal en la noche');
 Schedule::command('discoteca:vigilar')->everyFifteenMinutes()->withoutOverlapping(14);
+
+// Buzón SOL de SUNAT: tres veces al día entra al buzón de cada empresa que lo activó (con una pausa entre una y otra:
+// SUNAT deja una sola sesión por RUC y no conviene entrar seguido) y avisa por Telegram lo nuevo
+Artisan::command('sunat:buzon {--ruc= : Solo este cliente TUSHPA (su base)} {--empresa= : Solo esta empresa (RUC)}', function () {
+    $clientes = Tenancy::activa()
+        ? Cliente::where('estado', 'ACTIVO')->when($this->option('ruc'), fn ($q, $ruc) => $q->where('ruc', $ruc))->get()
+        : collect([null]);
+    $primera = true;
+    foreach ($clientes as $cliente) {
+        $revisar = function () use ($cliente, &$primera) {
+            foreach (BuzonSol::empresasActivas() as $empresa) {
+                if ($this->option('empresa') && $empresa->IdEmpresa !== $this->option('empresa')) {
+                    continue;
+                }
+                if (! $primera) {
+                    Sleep::for(20)->seconds();
+                }
+                $primera = false;
+                $r = BuzonSol::revisar($empresa, $cliente);
+                $this->line("{$empresa->IdEmpresa} {$empresa->NomEmpresa}: ".BuzonSol::ESTADOS[$r['estado']].($r['nuevas'] ? " · {$r['nuevas']} nueva(s)" : '')
+                    .($r['mensaje'] ? ' · '.$r['mensaje'] : ''));
+            }
+            AvisosTelegram::enviar();
+        };
+        try {
+            $cliente ? Tenancy::en($cliente->base_datos, $revisar) : $revisar();
+        } catch (Throwable $e) {
+            $this->error(($cliente?->ruc ?? 'local').': '.$e->getMessage());
+        }
+    }
+})->purpose('Buzón SOL de SUNAT: lee el buzón de las empresas que lo activaron y avisa por Telegram las notificaciones nuevas');
+Schedule::command('sunat:buzon')->cron('30 7,13,19 * * *')->withoutOverlapping(120);
 
 // Resumen al celular del dueño: los negocios de día a las 11 pm, los de noche a las 12:05 pm (cuando cierra la noche)
 Schedule::command('dueno:resumen')->dailyAt('23:00')->withoutOverlapping(30);

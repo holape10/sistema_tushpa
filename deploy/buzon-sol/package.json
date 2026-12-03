@@ -1,0 +1,9 @@
+{
+  "name": "tushpa-buzon-sol",
+  "private": true,
+  "description": "Lee la lista del Buzón SOL de SUNAT con un Chrome real (lo llama el sistema; no se usa a mano)",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

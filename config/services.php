@@ -110,4 +110,10 @@ return [
         'contacto' => env('VAPID_SUBJECT', 'mailto:soporte@tushpa.app'),
     ],
 
+    // Buzón SOL de SUNAT (deploy/buzon-sol). Vacío = entra por el Menú SOL; si SUNAT cambia su entrada, se pone aquí la
+    // dirección de su página de ingreso (la que abre el Menú SOL en el navegador)
+    'sunat_buzon' => [
+        'login_url' => env('SUNAT_BUZON_LOGIN_URL'),
+    ],
+
 ];

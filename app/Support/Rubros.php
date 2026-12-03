@@ -16,7 +16,7 @@ class Rubros
 {
     /** Lo que usa cualquier negocio: ventas, caja, SUNAT, productos, compras y almacén */
     private const BASE = [
-        '/inicio', '/dashboard', '/actividad', '/turnos', '/turnos/listado', '/ventas', '/notas', '/sunat/envios', '/sunat/resumenes',
+        '/inicio', '/dashboard', '/actividad', '/turnos', '/turnos/listado', '/ventas', '/notas', '/sunat/envios', '/sunat/resumenes', '/sunat/buzon',
         '/reportes/ventas', '/reportes/sunat', '/reportes/ventas-cliente', '/reportes/ventas-producto', '/reportes/productos-ranking',
         '/reportes/ventas-detallado', '/reportes/ventas-producto-detalle',
         '/clientes', '/proveedores', '/usuarios', '/empresas', '/sucursales', '/mediospagos', '/categorias', '/productos',
@@ -112,7 +112,7 @@ class Rubros
         'CONTABLE' => ['icono' => 'fa-calculator', 'nombre' => 'Contabilidad', 'ejemplos' => 'Estudio contable, contabilidad de la empresa, SIRE, planilla', 'sin_base' => true, 'modulos' => [
             '/inicio', '/usuarios', '/empresas', '/sucursales', '/clientes', '/proveedores', '/soporte', '/respaldo', '/bitacora',
             ...self::CONTABLE,
-            '/sire/ventas', '/sire/compras', '/sire/credenciales', '/tributos',
+            '/sire/ventas', '/sire/compras', '/sire/credenciales', '/tributos', '/sunat/buzon',
             '/planilla/trabajadores', '/planilla', '/planilla/parametros',
             '/asistencia', '/asistencia/motivos', '/asistencia/tareo', '/asistencia/jornadas', '/asistencia/matriz', '/asistencia/turnos', '/asistencia/configuracion',
         ]],
@@ -120,7 +120,7 @@ class Rubros
         'ESTUDIO' => ['icono' => 'fa-building-columns', 'nombre' => 'Estudio contable (multiempresa)', 'ejemplos' => 'Estudio contable que lleva muchas empresas: SIRE, DBF, contabilidad, planilla', 'sin_base' => true, 'estudio' => true, 'modulos' => [
             '/inicio', '/estudio', '/usuarios', '/empresas', '/sucursales', '/clientes', '/proveedores', '/soporte', '/respaldo', '/bitacora',
             ...self::CONTABLE,
-            '/sire/ventas', '/sire/compras', '/sire/credenciales', '/tributos',
+            '/sire/ventas', '/sire/compras', '/sire/credenciales', '/tributos', '/sunat/buzon',
             '/planilla/trabajadores', '/planilla', '/planilla/parametros',
             '/asistencia', '/asistencia/motivos', '/asistencia/tareo', '/asistencia/jornadas', '/asistencia/matriz', '/asistencia/turnos', '/asistencia/configuracion',
         ]],
