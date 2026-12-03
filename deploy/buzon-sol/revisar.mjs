@@ -13,6 +13,9 @@ import { chromium } from 'playwright';
 
 const URL_MENU = 'https://e-menu.sunat.gob.pe/cl-ti-itmenu/MenuInternet.htm';
 const URL_BUZON = URL_MENU + '?pestana=*&agrupacion=*&exe=buzon';
+// Casilla electrónica de SUNAFIL: entra con la misma Clave SOL (el ingreso es el de SUNAT)
+const URL_SUNAFIL = 'https://casillaelectronica.sunafil.gob.pe/si.inbox/Login/Empresa';
+const RE_FECHA_CORTA = /(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{2}:\d{2})(:\d{2})?)?/;
 const RE_FECHA = /(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})(:\d{2})?/;
 const RE_SESION_ACTIVA = /sesi[oó]n\s+(activa|abierta)|ya se encuentra conectad/i;
 
@@ -39,7 +42,8 @@ async function abrirNavegador() {
 }
 
 async function login(page, d, hasta) {
-    await page.goto(d.login_url || (URL_MENU + '?pestana=*&agrupacion=*'), { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const sunafil = d.sistema === 'SUNAFIL';
+    await page.goto(sunafil ? URL_SUNAFIL : (d.login_url || (URL_MENU + '?pestana=*&agrupacion=*')), { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForSelector('#txtRuc, #btnPorRuc', { timeout: 45000 });
     if (await visible(page, '#btnPorRuc')) await page.click('#btnPorRuc');
     if (await visible(page, '#txtCaptcha')) return { estado: 'CAPTCHA', mensaje: 'SUNAT pide un código de imagen (captcha).' };
@@ -52,7 +56,7 @@ async function login(page, d, hasta) {
     while (Date.now() < hasta) {
         await pausa(700);
         const url = page.url();
-        if (url.includes('e-menu.sunat.gob.pe')) return { estado: 'OK' };
+        if (url.includes(sunafil ? 'casillaelectronica.sunafil.gob.pe' : 'e-menu.sunat.gob.pe') && !(await visible(page, '#txtRuc'))) return { estado: 'OK' };
         for (const sel of ['#divMensajeError', '#spanMensajeError']) {
             if (await visible(page, sel)) {
                 const texto = (await page.locator(sel).first().innerText().catch(() => '')).trim();
@@ -64,7 +68,7 @@ async function login(page, d, hasta) {
         if (await visible(page, '#txtCaptcha')) return { estado: 'CAPTCHA', mensaje: 'SUNAT pide un código de imagen (captcha).' };
         if (await visible(page, '#btnWithOutCode')) await page.click('#btnWithOutCode').catch(() => {});
         // Entró, pero SUNAT se queda en su página de seguridad: se va directo al buzón una vez
-        if (!rescate && url.includes('api-seguridad') && url.includes('code=')) {
+        if (!sunafil && !rescate && url.includes('api-seguridad') && url.includes('code=')) {
             rescate = true;
             await page.goto(URL_BUZON, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
         }
@@ -128,7 +132,7 @@ function desdeJson(json) {
 
 async function cerrarSesion(page) {
     for (const frame of [page, ...page.frames()]) {
-        for (const sel of ['#btnSalir', 'text=Salir']) {
+        for (const sel of ['#btnSalir', 'text=Salir', 'text=Cerrar sesión', 'text=Cerrar Sesión']) {
             try {
                 const b = frame.locator(sel).first();
                 if (await b.isVisible({ timeout: 300 })) { await b.click({ timeout: 3000 }); await pausa(1500); return; }
@@ -264,6 +268,53 @@ async function abrirCarpeta(page, nombre, hasta) {
     return true;   // pudo ser la misma lista (o vacía): igual se lee
 }
 
+/** SUNAFIL: las filas de su bandeja (una tabla con la fecha de cada notificación) */
+async function leerSunafil(page) {
+    const filas = [];
+    let vacia = false;
+    for (const frame of page.frames()) {
+        const r = await frame.evaluate(() => {
+            const fecha = /\d{2}\/\d{2}\/\d{4}/;
+            const texto = document.body ? document.body.innerText : '';
+            let nodos = [...document.querySelectorAll('tbody tr')].filter(tr => fecha.test(tr.innerText));
+            if (!nodos.length) nodos = [...document.querySelectorAll('li, .card, .list-group-item')].filter(e => fecha.test(e.innerText) && e.innerText.length < 600);
+            return { filas: nodos.map(n => [...(n.cells || [])].length ? [...n.cells].map(c => c.innerText.trim()) : [n.innerText.trim()]),
+                vacia: /no (hay|tiene|se encontraron|existen) (notificaciones|mensajes|registros|documentos)|sin (notificaciones|registros)/i.test(texto) };
+        }).catch(() => ({ filas: [], vacia: false }));
+        filas.push(...r.filas);
+        vacia = vacia || r.vacia;
+    }
+    const mensajes = filas.map(celdas => {
+        const todo = celdas.join(' | ').replace(/\s+/g, ' ');
+        const m = todo.match(RE_FECHA_CORTA);
+        if (!m) return null;
+        // El asunto: la celda más larga que no sea la fecha; el estado (leído o no), si aparece
+        const asunto = celdas.filter(c => !RE_FECHA_CORTA.test(c) && c.length > 3).sort((a, b) => b.length - a.length)[0] || todo;
+        const estado = celdas.find(c => /^(no )?le[ií]d[oa]$|^nuevo$|^pendiente$/i.test(c.trim())) || '';
+        return { asunto: asunto.replace(/\s+/g, ' ').trim().slice(0, 480), fecha: m[1] + ' ' + (m[2] || '00:00') + (m[3] || ':00'), etiqueta: estado.toUpperCase().slice(0, 80) };
+    }).filter(Boolean);
+    return { mensajes, vacia };
+}
+
+async function revisarSunafil(page, hasta) {
+    let r = { mensajes: [], vacia: false };
+    for (let i = 0; i < 20 && Date.now() < hasta; i++) {
+        await pausa(1500);
+        r = await leerSunafil(page);
+        if (r.mensajes.length || r.vacia) break;
+    }
+    if (r.mensajes.length) {
+        await bajarListas(page);
+        await pausa(1500);
+        const mas = await leerSunafil(page);
+        if (mas.mensajes.length > r.mensajes.length) r = mas;
+        return { estado: 'OK', mensaje: null, total: r.mensajes.length, mensajes: r.mensajes.map(m => ({ ...m, buzon: 'SUNAFIL' })) };
+    }
+    if (r.vacia) return { estado: 'VACIO', mensaje: null, total: 0, mensajes: [] };
+    const muestra = (await textos(page)).replace(/\s+/g, ' ').slice(0, 200);
+    return { estado: 'SIN_CONFIRMAR', mensaje: 'Entró a la casilla de SUNAFIL pero no pudo leer la lista. Pantalla: ' + muestra, mensajes: [] };
+}
+
 async function main() {
     const d = await leerEntrada();
     const hasta = Date.now() + (Number(d.timeout_ms) || 90000);
@@ -280,12 +331,13 @@ async function main() {
     try {
         // Prueba sin clave: solo abre la página de ingreso de SUNAT y confirma que está el formulario (no escribe nada)
         if (d.probar) {
-            await page.goto(d.login_url || (URL_MENU + '?pestana=*&agrupacion=*'), { waitUntil: 'domcontentloaded', timeout: 45000 });
+            await page.goto(d.sistema === 'SUNAFIL' ? URL_SUNAFIL : (d.login_url || (URL_MENU + '?pestana=*&agrupacion=*')), { waitUntil: 'domcontentloaded', timeout: 45000 });
             await page.waitForSelector('#txtRuc, #btnPorRuc', { timeout: 45000 });
             return salir({ estado: 'FORMULARIO_OK', mensaje: 'SUNAT respondió y muestra el formulario de ingreso.', url: page.url().split('?')[0], mensajes: [] });
         }
         const ingreso = await login(page, d, hasta);
         if (ingreso.estado !== 'OK') return salir({ ...ingreso, mensajes: [] });
+        if (d.sistema === 'SUNAFIL') return salir(await revisarSunafil(page, hasta));
 
         if (!page.url().includes('exe=buzon')) await page.goto(URL_BUZON, { waitUntil: 'domcontentloaded', timeout: 45000 });
         // 1) Buzón Notificaciones (el que abre SUNAT): la lista entera, bajando hasta el final si hay más de una página

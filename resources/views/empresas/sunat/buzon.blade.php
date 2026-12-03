@@ -18,7 +18,7 @@
                     @foreach ($empresas as $e)<option value="{{ $e->ruc }}" @selected($ruc === $e->ruc)>{{ $e->nombre }}</option>@endforeach
                 </select>
             @endif
-            @foreach (['todas' => 'Todas', 'notificaciones' => 'Notificaciones', 'mensajes' => 'Mensajes', 'nuevas' => 'Sin ver', 'urgentes' => 'Urgentes'] as $v => $t)
+            @foreach (['todas' => 'Todas', 'notificaciones' => 'Notificaciones', 'mensajes' => 'Mensajes'] + ($conSunafil ? ['sunafil' => 'SUNAFIL'] : []) + ['nuevas' => 'Sin ver', 'urgentes' => 'Urgentes'] as $v => $t)
                 <button name="ver" value="{{ $v }}" class="h-9 px-3 rounded-lg text-sm font-bold {{ $filtro === $v ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600' }}">{{ $t }}</button>
             @endforeach
         </form>
@@ -51,6 +51,11 @@
                         @else Pendiente de la primera revisión @endif
                         @if ($e->usuario) · usuario {{ $e->usuario }} @endif
                     </p>
+                    @if ($e->activo && $e->sunafil)
+                        @php $us = $ultimasSunafil[$e->ruc] ?? null; @endphp
+                        <p class="text-xs text-slate-500">⚖️ SUNAFIL: {{ $us ? ($estados[$us->estado] ?? $us->estado).' · '.\Carbon\Carbon::parse($us->created_at)->format('d/m H:i') : 'pendiente de la primera revisión' }}
+                            @if ($us && ! in_array($us->estado, $leido, true) && $us->mensaje) · {{ \Illuminate\Support\Str::limit($us->mensaje, 90) }}@endif</p>
+                    @endif
                 </div>
                 @if ($e->activo)
                     <button type="button" @click="revisar('{{ $e->ruc }}', $el)" class="h-9 px-3 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">↻ Revisar ahora</button>
@@ -61,6 +66,10 @@
                         @csrf
                         <label class="inline-flex items-center gap-2 text-sm font-bold h-9">
                             <input type="hidden" name="activo" value="0"><input type="checkbox" name="activo" value="1" @checked($e->activo) class="rounded text-indigo-600"> Revisar este buzón</label>
+                        @if ($conSunafil)
+                            <label class="inline-flex items-center gap-2 text-sm font-bold h-9 sm:col-start-1">
+                                <input type="hidden" name="sunafil" value="0"><input type="checkbox" name="sunafil" value="1" @checked($e->sunafil) class="rounded text-indigo-600"> ⚖️ También SUNAFIL</label>
+                        @endif
                         <label class="text-xs font-semibold text-slate-500">Usuario SOL secundario <span class="font-normal">(opcional)</span>
                             <input name="buzon_usuario" value="{{ $e->usuario }}" maxlength="20" autocomplete="off" placeholder="{{ $e->conClave ? 'Clave SOL principal' : '' }}" class="mt-1 w-full h-9 rounded-lg border-slate-300 text-sm uppercase"></label>
                         <label class="text-xs font-semibold text-slate-500">Clave
@@ -81,12 +90,13 @@
     <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
         @forelse ($notificaciones as $n)
             <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }">
-                <span class="text-xl">{{ $n->urgente ? '🔴' : (($n->buzon ?? '') === 'MENSAJES' ? '📨' : '📩') }}</span>
+                <span class="text-xl">{{ $n->urgente ? '🔴' : (($n->buzon ?? '') === 'SUNAFIL' ? '⚖️' : (($n->buzon ?? '') === 'MENSAJES' ? '📨' : '📩')) }}</span>
                 <div class="flex-1 min-w-0">
                     <p class="leading-snug" :class="visto && !abierta ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'">{{ $n->asunto }}</p>
                     <p class="text-xs text-slate-500 mt-0.5">{{ \Carbon\Carbon::parse($n->fecha)->format('d/m/Y H:i') }}
                         @if ($variasEmpresas && ! $ruc) · {{ $n->NomEmpresa }}@endif
                         @if (($n->buzon ?? '') === 'MENSAJES') · <span class="font-bold text-slate-600">MENSAJE</span>@endif
+                        @if (($n->buzon ?? '') === 'SUNAFIL') · <span class="font-bold text-violet-700">SUNAFIL</span>@endif
                         @if ($n->etiqueta) · <span class="font-bold">{{ $n->etiqueta }}</span>@endif
                         @if ($n->leido_at) · <span class="text-sky-700">abierta el {{ \Carbon\Carbon::parse($n->leido_at)->format('d/m H:i') }}</span>@endif</p>
                     @if ($n->lectura && $n->lectura !== 'EN_COLA' && ! $n->leido_at)<p class="text-xs text-rose-600 mt-0.5">{{ $n->lectura }}</p>@endif
@@ -106,6 +116,8 @@
                 </div>
                 @if ($n->leido_at)
                     <button type="button" @click="abierta = !abierta" class="shrink-0 h-8 px-3 rounded-lg bg-sky-50 text-sky-700 text-xs font-bold hover:bg-sky-100" x-text="abierta ? 'Cerrar' : '📄 Ver'"></button>
+                @elseif (($n->buzon ?? '') === 'SUNAFIL')
+                    <a href="{{ \App\Support\Sunat\BuzonSol::URL_SUNAFIL }}" target="_blank" rel="noopener" class="shrink-0 h-8 px-3 inline-flex items-center rounded-lg bg-violet-50 text-violet-700 text-xs font-bold hover:bg-violet-100">Abrir SUNAFIL ↗</a>
                 @else
                     <button type="button" @click="leer({{ $n->id }}, $el)" class="shrink-0 h-8 px-3 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">📖 Leer</button>
                 @endif

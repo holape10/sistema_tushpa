@@ -479,6 +479,20 @@
                         <input type="date" x-model="fecVen" :min="cfg.hoy" class="mt-1 w-full h-10 rounded-xl border-slate-200 text-sm">
                     </label>
                 </div>
+                {{-- Detracción: en facturas, si la empresa tiene su cuenta del Banco de la Nación --}}
+                <div x-show="tdocod === '01' && cfg.detraccion" x-cloak class="rounded-xl ring-1 px-3 py-2 space-y-2" :class="detrUsar ? 'ring-amber-300 bg-amber-50' : 'ring-slate-200'">
+                    <label class="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" :checked="detrUsar" @change="detr.tocado = true; detr.usar = $event.target.checked" class="rounded text-amber-600">
+                        Detracción
+                        <span x-show="detrUsar" class="ml-auto text-xs font-bold text-amber-800" x-text="'S/ ' + detrMonto.toFixed(2) + ' · neto ' + soles(total - detrMonto)"></span>
+                    </label>
+                    <select x-show="detrUsar" x-model="detr.codigo" class="w-full h-9 rounded-lg border-amber-200 text-xs">
+                        <option value="">— Bien o servicio —</option>
+                        <template x-for="(v, k) in (cfg.detraccion ? cfg.detraccion.catalogo : {})" :key="k">
+                            <option :value="k" x-text="k + ' · ' + v[0] + ' (' + v[1] + '%)'" :selected="k === detr.codigo"></option>
+                        </template>
+                    </select>
+                </div>
                 {{-- Contingencia: pasar al sistema una factura o boleta que se hizo en papel (sin luz ni internet); solo si la empresa la usa --}}
                 @if ($turno && \App\Support\Contingencia::activa((string) auth()->user()->IdEmpresa))
                     <div x-show="['01', '03'].includes(tdocod)" class="rounded-xl ring-1 px-3 py-2" :class="contingencia.activa ? 'ring-violet-300 bg-violet-50' : 'ring-slate-200'">
@@ -870,6 +884,9 @@
         descuentoItemTipo: @json(($negocio->descuento_item_tipo ?? 'S') === 'P' ? 'P' : 'S'),
         esAdmin: @json(auth()->user()->esAdmin()),
         estadopagos: @json($estadopagos),
+        // Detracciones: solo si la empresa puso su cuenta del Banco de la Nación (Mantenimiento › Empresas)
+        detraccion: @json(($empDetr = \App\Support\Detracciones::disponible() ? \App\Models\Empresa::find(auth()->user()->IdEmpresa) : null)?->detraccion_cuenta
+            ? ['codigo' => (string) $empDetr->detraccion_codigo, 'auto' => (bool) $empDetr->detraccion_auto, 'catalogo' => \App\Support\Detracciones::CATALOGO] : null),
         medios: @json($mediospagos),
         documentos: @json($documentos),
         // Unidades para las líneas libres

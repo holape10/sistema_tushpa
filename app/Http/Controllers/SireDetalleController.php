@@ -12,6 +12,7 @@ use App\Support\Contabilidad\SireDbf;
 use App\Support\Excel;
 use App\Support\Sunat\CompraXml;
 use App\Support\Sunat\Sire;
+use App\Support\Sunat\Ssco;
 use App\Support\Sunat\XmlJsonPe;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -60,7 +61,7 @@ class SireDetalleController extends Controller
         $dbf = SireDbf::delPeriodo($ruc, 'compras', $periodo)['comprobantes'];
 
         return view('empresas.sire.detalle', ['periodo' => $periodo, 'cfg' => Concar::config($ruc), 'faltaJsonPe' => XmlJsonPe::falta(),
-            'libro' => 'compras', 'dbf' => $dbf, 'totales' => SireDbf::totales('compras', $dbf), 'auditoria' => SireAuditoria::calcular('compras', $dbf),
+            'libro' => 'compras', 'dbf' => $dbf, 'ssco' => Ssco::buscar(collect($dbf)->pluck('ruc')), 'totales' => SireDbf::totales('compras', $dbf), 'auditoria' => SireAuditoria::calcular('compras', $dbf),
             'asistente' => SireAsistente::bloqueo()] + $this->datos($ruc, $periodo, $dbf));
     }
 

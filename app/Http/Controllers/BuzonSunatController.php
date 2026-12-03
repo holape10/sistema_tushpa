@@ -52,14 +52,15 @@ class BuzonSunatController extends Controller
             ->whereIn('b.IdEmpresa', $ruc ? [$ruc] : $rucs)
             ->when($filtro === 'nuevas', fn ($q) => $q->whereNull('b.visto_at'))
             ->when($filtro === 'urgentes', fn ($q) => $q->where('b.urgente', true))
-            ->when(in_array($filtro, ['notificaciones', 'mensajes'], true), fn ($q) => $q->where('b.buzon', mb_strtoupper($filtro)))
+            ->when(in_array($filtro, ['notificaciones', 'mensajes', 'sunafil'], true), fn ($q) => $q->where('b.buzon', mb_strtoupper($filtro)))
             ->orderByDesc('b.fecha')->orderByDesc('b.id')
             ->select('b.*', 'e.NomEmpresa')->paginate(50)->withQueryString();
 
         return view('empresas.sunat.buzon', [
             'empresas' => $empresas->map(fn (Empresa $e) => (object) ['ruc' => $e->IdEmpresa, 'nombre' => $e->NomEmpresa, 'activo' => (bool) $e->buzon_activo,
+                'sunafil' => (bool) ($e->buzon_sunafil ?? false),
                 'usuario' => $e->buzon_usuario, 'conClave' => BuzonSol::credenciales($e, $cliente) !== null]),
-            'ultimas' => BuzonSol::ultimas($rucs),
+            'ultimas' => BuzonSol::ultimas($rucs), 'ultimasSunafil' => BuzonSol::ultimas($rucs, 'SUNAFIL'), 'conSunafil' => BuzonSol::conSunafil(),
             'sinVer' => DB::table('buzon_sunat')->whereIn('IdEmpresa', $rucs)->whereNull('visto_at')->count(),
             'notificaciones' => $notificaciones, 'filtro' => $filtro, 'ruc' => $ruc, 'variasEmpresas' => count($rucs) > 1,
             'puedeConfigurar' => Auth::user()->esAdmin(),
@@ -79,6 +80,9 @@ class BuzonSunatController extends Controller
         ], [], ['buzon_usuario' => 'usuario SOL secundario', 'buzon_clave' => 'clave del usuario secundario']);
 
         $empresa->buzon_activo = $request->boolean('activo');
+        if (BuzonSol::conSunafil()) {
+            $empresa->buzon_sunafil = $empresa->buzon_activo && $request->boolean('sunafil');
+        }
         if ($request->boolean('quitar_secundario')) {
             $empresa->buzon_usuario = null;
             $empresa->buzon_clave = null;
@@ -124,6 +128,9 @@ class BuzonSunatController extends Controller
         abort_unless($n, 404);
         if ($n->leido_at) {
             return response()->json(['estado' => 'LEIDO']);
+        }
+        if (($n->buzon ?? '') === 'SUNAFIL') {
+            return response()->json(['estado' => 'ERROR', 'texto' => 'Las de SUNAFIL se abren en su casilla electrónica.'], 422);
         }
         set_time_limit(300);
         DB::table('buzon_sunat')->where('id', $id)->update(['lectura' => 'EN_COLA', 'updated_at' => now()]);

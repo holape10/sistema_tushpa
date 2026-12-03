@@ -291,6 +291,7 @@
 
                 {{-- Campanita: comprobantes pendientes de SUNAT (se refresca sola al enviar) --}}
                 @include('layouts._campana_sunat')
+                @include('layouts._campana_buzon')
 
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

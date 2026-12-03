@@ -165,6 +165,7 @@
                     @if ($k === 0)
                         <td rowspan="{{ $n }}" style="width:30%">
                             {{ \App\Support\Sunat\NumeroLetras::convertir((float) $cab->ccaitv) }}
+                            @include('empresas.cobros.partials._detraccion')
                             @if ($qr)<div style="margin-top:5px"><img src="data:image/svg+xml;base64,{{ base64_encode($qr) }}" style="width:78px; height:78px"></div>@endif
                         </td>
                         <td rowspan="{{ $n }}" style="width:40%" class="c">

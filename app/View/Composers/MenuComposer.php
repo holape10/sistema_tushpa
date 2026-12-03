@@ -4,9 +4,12 @@ namespace App\View\Composers;
 
 use App\Models\EmpresaNegocio;
 use App\Models\Modulo;
+use App\Support\Estudio;
 use App\Support\Rubros;
+use App\Support\Sunat\BuzonSol;
 use App\Support\Sunat\SunatService;
 use App\Support\Tenancy\ModoSoporte;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -33,12 +36,34 @@ class MenuComposer
             $view->with('menu', $grupos->sortBy(fn ($mods, $grupo) => sprintf('%03d %s', $posicion($grupo), $grupo)));
             $view->with('usuario', $user);
             $view->with('notifSunat', $user->esAdminOCaja() ? self::pendientesSunat($user) : null);
+            $view->with('notifBuzon', self::buzonSinVer($user));
             // Nombre de la sucursal en la cabecera, solo si la empresa tiene más de una
             $sucursales = DB::table('empresa_negocios')->where('IdEmpresa', $user->IdEmpresa)->get(['id_empresa_negocio', 'nombre_comercial', 'tipo_negocio'])
                 ->keyBy('id_empresa_negocio');
             $actual = $sucursales[$user->id_empresa_negocio] ?? null;
             $view->with('sucursalActual', $sucursales->count() > 1 && $actual ? EmpresaNegocio::etiqueta($actual) : null);
         }
+    }
+
+    /**
+     * Buzón SUNAT: lo que llegó y nadie ha visto (para la segunda campanita). Null si no usa el buzón.
+     *
+     * @return array{total: int, urgentes: int, items: Collection}|null
+     */
+    public static function buzonSinVer($user): ?array
+    {
+        if (! BuzonSol::disponible() || ! $user->tieneModulo('/sunat/buzon')) {
+            return null;
+        }
+        $rucs = Estudio::activo() ? Estudio::empresas($user)->pluck('IdEmpresa')->all() : [(string) $user->IdEmpresa];
+        if (! DB::table('empresa')->whereIn('IdEmpresa', $rucs)->where('buzon_activo', true)->exists()) {
+            return null;
+        }
+        $base = DB::table('buzon_sunat as b')->join('empresa as e', 'e.IdEmpresa', '=', 'b.IdEmpresa')->whereIn('b.IdEmpresa', $rucs)->whereNull('b.visto_at');
+
+        return ['total' => (clone $base)->count(), 'urgentes' => (clone $base)->where('b.urgente', true)->count(),
+            'items' => (clone $base)->orderByDesc('b.urgente')->orderByDesc('b.fecha')->limit(8)
+                ->get(['b.id', 'b.asunto', 'b.fecha', 'b.urgente', 'b.buzon', 'e.NomEmpresa']), 'varias' => count($rucs) > 1];
     }
 
     /** Comprobantes electrónicos que aún no tienen respuesta final de SUNAT (para la campanita) */

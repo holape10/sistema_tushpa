@@ -925,6 +925,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/activos-fijos/{id}', [ActivoFijoController::class, 'guardar'])->whereNumber('id')->name('activos.update');
     Route::post('/activos-fijos/{id}/baja', [ActivoFijoController::class, 'baja'])->whereNumber('id')->name('activos.baja');
     Route::post('/compras/{id}/consultar-sunat', [CompraController::class, 'consultarSunat'])->whereNumber('id')->middleware('throttle:30,1')->name('compras.consultar_sunat');
+    Route::post('/compras/validar-lote', [CompraController::class, 'validarLote'])->middleware('throttle:60,1')->name('compras.validar_lote');
     Route::get('/compras/productos', [CompraController::class, 'productos'])->name('compras.productos');
     Route::post('/compras/producto-nuevo', [CompraController::class, 'productoRapido'])->name('compras.producto_nuevo');
     Route::get('/compras/proveedores', [CompraController::class, 'proveedores'])->name('compras.proveedores');
@@ -1369,6 +1370,8 @@ Route::middleware('auth')->prefix('contabilidad')->name('contabilidad.')->group(
     Route::get('/centralizar/{tipo}', [ContabilidadController::class, 'centralizar'])->whereIn('tipo', ['ventas', 'compras'])->name('centralizar');
     Route::post('/centralizar/{tipo}', [ContabilidadController::class, 'centralizarEjecutar'])->whereIn('tipo', ['ventas', 'compras'])->name('centralizar.ejecutar');
     Route::get('/diario', [ContabilidadController::class, 'diario'])->name('diario');
+    // Libros electrónicos para el PLE de SUNAT: Diario (5.1), su plan contable (5.3) y Mayor (6.1), en un ZIP
+    Route::get('/ple', [ContabilidadController::class, 'ple'])->name('ple');
     Route::post('/asientos/{id?}', [ContabilidadController::class, 'asientoGuardar'])->whereNumber('id')->name('asiento.guardar');
     Route::delete('/asientos/{id}', [ContabilidadController::class, 'asientoEliminar'])->whereNumber('id')->name('asiento.eliminar');
     Route::post('/periodo', [ContabilidadController::class, 'periodoEstado'])->name('periodo');

@@ -31,6 +31,8 @@
                 <input name="q" value="{{ $q }}" placeholder="Glosa, documento o cuenta" class="block w-full rounded-lg border-gray-300 text-sm"></label>
             <button class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Filtrar</button>
             <a href="{{ request()->fullUrlWithQuery(['excel' => 1]) }}" class="px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-semibold"><i class="fas fa-file-excel"></i> Excel</a>
+            <a href="{{ route('contabilidad.ple', ['periodo' => $periodo]) }}" title="Libro Diario (5.1), plan contable (5.3) y Libro Mayor (6.1)"
+               class="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold"><i class="fas fa-file-zipper"></i> PLE Diario y Mayor</a>
         </form>
 
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

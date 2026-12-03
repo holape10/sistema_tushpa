@@ -6,6 +6,7 @@ use App\Support\Bitacora;
 use App\Support\Contabilidad\Contabilidad;
 use App\Support\Contabilidad\Pcge;
 use App\Support\Contabilidad\PlanImportar;
+use App\Support\Contabilidad\Ple;
 use App\Support\Estudio;
 use App\Support\Excel;
 use Carbon\Carbon;
@@ -29,6 +30,22 @@ class ContabilidadController extends Controller
         $p = preg_replace('/\D/', '', (string) $request->get('periodo', now()->format('Ym')));
 
         return strlen($p) === 6 ? $p : now()->format('Ym');
+    }
+
+    /** Libros electrónicos del periodo para el PLE: Diario (5.1), su plan contable (5.3) y Mayor (6.1), en un ZIP */
+    public function ple(Request $request)
+    {
+        $ruc = $this->ruc();
+        $periodo = $this->periodo($request);
+        $ruta = tempnam(sys_get_temp_dir(), 'ple');
+        $zip = new \ZipArchive;
+        $zip->open($ruta, \ZipArchive::OVERWRITE);
+        foreach (Ple::archivos($ruc, $periodo) as $nombre => $contenido) {
+            $zip->addFromString($nombre, $contenido);
+        }
+        $zip->close();
+
+        return response()->download($ruta, "PLE_diario_mayor_{$ruc}_{$periodo}.zip", ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }
 
     private function descargar(Excel $x, string $nombre)

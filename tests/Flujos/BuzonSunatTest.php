@@ -120,9 +120,13 @@ class BuzonSunatTest extends FlujoTestCase
 
         $this->assertSame(['MENSAJES' => 2, 'NOTIFICACIONES' => 1], DB::table('buzon_sunat')->groupBy('buzon')->orderBy('buzon')
             ->selectRaw('buzon, COUNT(*) as n')->pluck('n', 'buzon')->map(fn ($n) => (int) $n)->all());
-        $this->get(route('sunat.buzon', ['ver' => 'mensajes']))->assertOk()->assertSee('Recuerda tu fecha de vencimiento')->assertDontSee('000185820267M0300');
         // El Inicio avisa solo las notificaciones (lo legal), no los mensajes
         $this->get(route('inicio'))->assertOk()->assertSee('1 notificación(es) de SUNAT sin ver');
+        // La campanita de arriba muestra lo que nadie vio, de los dos buzones
+        $this->get(route('sunat.buzon'))->assertOk()->assertSee('title="Buzón SUNAT"', false)->assertSee('>3<', false);
+        // Filtro Mensajes (la notificación ya vista no sale ni en la campanita)
+        DB::table('buzon_sunat')->where('buzon', 'NOTIFICACIONES')->update(['visto_at' => now()]);
+        $this->get(route('sunat.buzon', ['ver' => 'mensajes']))->assertOk()->assertSee('Recuerda tu fecha de vencimiento')->assertDontSee('000185820267M0300');
 
         // Al abrir un mensaje, el lector va al Buzón Mensajes
         $id = (int) DB::table('buzon_sunat')->where('asunto', 'Recuerda tu fecha de vencimiento')->value('id');
@@ -133,6 +137,29 @@ class BuzonSunatTest extends FlujoTestCase
         };
         $this->postJson(route('sunat.buzon.leer', $id));
         $this->assertSame('MENSAJES', end($this->pedidos)['leer']['buzon']);
+    }
+
+    public function test_con_sunafil_activo_revisa_tambien_su_casilla_con_la_misma_clave(): void
+    {
+        $empresa = $this->empresa();
+        $empresa->forceFill(['buzon_sunafil' => true])->save();
+        BuzonSol::$lector = function (array $datos) {
+            $this->pedidos[] = $datos;
+
+            return ($datos['sistema'] ?? 'SUNAT') === 'SUNAFIL'
+                ? ['estado' => 'OK', 'mensajes' => [['asunto' => 'Citación a inspección laboral', 'fecha' => '01/12/2026 00:00:00', 'buzon' => 'SUNAFIL']]]
+                : ['estado' => 'VACIO', 'total' => 0, 'mensajes' => []];
+        };
+
+        $r = BuzonSol::revisar($empresa->refresh(), null);
+
+        $this->assertSame(['SUNAT', 'SUNAFIL'], array_map(fn ($p) => $p['sistema'] ?? 'SUNAT', $this->pedidos));
+        $this->assertSame(['VACIO', 1], [$r['estado'], $r['nuevas']]);
+        $sunafil = DB::table('buzon_sunat')->where('buzon', 'SUNAFIL')->first();
+        $this->assertSame(1, (int) $sunafil->urgente, 'Una citación a inspección es urgente.');
+        $this->assertSame(['SUNAFIL', 'SUNAT'], DB::table('buzon_sunat_revisiones')->orderBy('sistema')->pluck('sistema')->all());
+        $this->get(route('sunat.buzon', ['ver' => 'sunafil']))->assertOk()->assertSee('Citación a inspección laboral')->assertSee('Abrir SUNAFIL');
+        $this->postJson(route('sunat.buzon.leer', $sunafil->id))->assertStatus(422);
     }
 
     public function test_si_no_pudo_leer_la_lista_no_lo_da_por_vacio(): void

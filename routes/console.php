@@ -30,6 +30,7 @@ use App\Support\Sunat\BuzonSol;
 use App\Support\Sunat\ConsultaTickets;
 use App\Support\Sunat\EnvioProgramado;
 use App\Support\Sunat\RescateEnvios;
+use App\Support\Sunat\Ssco;
 use App\Support\TelegramCitas;
 use App\Support\Tenancy\CertificadosClientes;
 use App\Support\Tenancy\DatosCobro;
@@ -372,6 +373,18 @@ Artisan::command('padron:actualizar {--limite= : Solo para pruebas: carga las pr
 })->purpose('Descarga el padrón reducido del RUC de SUNAT y lo carga para las consultas de RUC y DNI');
 
 Schedule::command('padron:actualizar')->dailyAt('03:15')->withoutOverlapping(240)->runInBackground();
+
+// Sujetos sin capacidad operativa: las listas de SUNAT (gratis, en Excel) para marcar a esos proveedores en Compras y el SIRE
+Artisan::command('sunat:ssco', function () {
+    try {
+        foreach (Ssco::actualizar() as $tipo => $n) {
+            $this->info("{$tipo}: ".number_format($n).' RUC');
+        }
+    } catch (Throwable $e) {
+        $this->error($e->getMessage());
+    }
+})->purpose('Baja de SUNAT las listas de sujetos sin capacidad operativa (SSCO)');
+Schedule::command('sunat:ssco')->dailyAt('05:10')->withoutOverlapping(30);
 
 // Ubicación aproximada por IP (DB-IP Lite, sale cada mes): para mostrar en la web el contacto del partner de cada región
 Artisan::command('geoip:actualizar', function () {

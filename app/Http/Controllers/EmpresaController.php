@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Empresa;
 use App\Support\Bitacora;
 use App\Support\ConsultaPeru;
+use App\Support\Detracciones;
 use App\Support\EmpresaInicial;
 use App\Support\LogoNegocio;
 use App\Support\Seguridad\Dispositivos;
@@ -184,6 +185,14 @@ class EmpresaController extends Controller
         }
         if ($request->has('control_equipos') && Schema::hasColumn('empresa', 'control_equipos')) {
             $empresa->control_equipos = $request->boolean('control_equipos');
+        }
+        // Detracciones: la cuenta del Banco de la Nación y, si quiere, el código que va solo en las facturas desde S/ 700
+        if ($request->has('detraccion_cuenta') && Detracciones::disponible()) {
+            $cuenta = preg_replace('/[^0-9-]/', '', (string) $request->get('detraccion_cuenta'));
+            $codigo = (string) $request->get('detraccion_codigo');
+            $empresa->detraccion_cuenta = $cuenta ?: null;
+            $empresa->detraccion_codigo = isset(Detracciones::CATALOGO[$codigo]) ? $codigo : null;
+            $empresa->detraccion_auto = $request->boolean('detraccion_auto') && $empresa->detraccion_cuenta && $empresa->detraccion_codigo;
         }
         // Cuentas bancarias del A4: solo las que tienen banco y número o CCI
         if ($request->has('cuentas')) {

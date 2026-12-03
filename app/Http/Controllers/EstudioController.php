@@ -46,7 +46,7 @@ class EstudioController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('e.NomEmpresa', 'like', "%{$q}%")->orWhere('ee.IdEmpresa', 'like', "{$q}%")))
             ->orderByDesc('ee.propia')->orderByDesc('ee.activa')->orderBy('e.NomEmpresa')
             ->get(['ee.IdEmpresa', 'e.NomEmpresa', 'e.DirEmpresa', 'ee.activa', 'ee.propia', 'ee.tipo_empresa', 'e.client_id', 'e.sire_usuario', 'e.sol_usuario',
-                ...(Schema::hasColumn('empresa', 'buzon_activo') ? ['e.buzon_activo'] : [])]);
+                ...(Schema::hasColumn('empresa', 'buzon_activo') ? ['e.buzon_activo'] : []), ...(Schema::hasColumn('empresa', 'buzon_sunafil') ? ['e.buzon_sunafil'] : [])]);
         $accesos = DB::table('estudio_accesos')->get()->groupBy('IdEmpresa')->map(fn ($a) => $a->pluck('IdUsuario')->map(fn ($id) => (int) $id)->all());
         // Los usuarios del estudio que no son administradores (el administrador ya ve todas)
         $usuarios = User::query()->whereNotIn('IdUsuario', DB::table('role_user')->where('role_id', 2)->select('user_IdUsuario'))
@@ -99,7 +99,7 @@ class EstudioController extends Controller
             'client_id' => 'nullable|string|max:100', 'client_secret' => 'nullable|string|max:255',
             'sire_usuario' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9]+$/'], 'sire_clave' => 'nullable|string|max:100',
             'sol_usuario' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'], 'sol_clave' => 'nullable|string|max:60',
-            'buzon_activo' => 'nullable|boolean',
+            'buzon_activo' => 'nullable|boolean', 'buzon_sunafil' => 'nullable|boolean',
             'cta_compras' => $cuenta, 'cta_por_pagar' => $cuenta, 'cta_por_cobrar' => $cuenta, 'cta_ventas' => $cuenta, 'cta_ventas_exo' => $cuenta,
         ];
     }

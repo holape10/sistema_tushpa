@@ -197,6 +197,34 @@
                     </div>
                 </section>
 
+                {{-- Detracciones (SPOT) --}}
+                @if (\App\Support\Detracciones::disponible())
+                <section id="detracciones" class="bg-white rounded-2xl shadow-sm scroll-mt-4" x-data="{ codigo: @js(old('detraccion_codigo', $empresa->detraccion_codigo)) }">
+                    <header class="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+                        <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fas fa-landmark"></i></span>
+                        <div class="flex-1"><h3 class="font-bold text-gray-800">Detracciones</h3><p class="text-xs text-gray-400">Facturas de bienes o servicios sujetos al SPOT.</p></div>
+                    </header>
+                    <div class="p-5 grid gap-4 sm:grid-cols-3">
+                        <label class="text-sm font-medium text-gray-700">Cuenta de detracciones (Banco de la Nación)
+                            <input name="detraccion_cuenta" value="{{ old('detraccion_cuenta', $empresa->detraccion_cuenta) }}" maxlength="30" inputmode="numeric" placeholder="00-000-000000"
+                                   class="mt-1 block w-full h-10 rounded-xl border-gray-300 text-sm font-mono"></label>
+                        <label class="sm:col-span-2 text-sm font-medium text-gray-700">Bien o servicio que vendes
+                            <select name="detraccion_codigo" x-model="codigo" class="mt-1 block w-full h-10 rounded-xl border-gray-300 text-sm">
+                                <option value="">— Elegir —</option>
+                                @foreach (\App\Support\Detracciones::CATALOGO as $cod => [$nombre, $pct])
+                                    <option value="{{ $cod }}">{{ $cod }} · {{ $nombre }} ({{ $pct }}%)</option>
+                                @endforeach
+                            </select></label>
+                        <label class="sm:col-span-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 cursor-pointer">
+                            <input type="hidden" name="detraccion_auto" value="0">
+                            <input type="checkbox" name="detraccion_auto" value="1" @checked(old('detraccion_auto', $empresa->detraccion_auto ?? false)) class="mt-0.5 rounded text-indigo-600">
+                            <span class="text-sm"><span class="font-semibold text-gray-800">Aplicar sola en las facturas desde S/ 700</span>
+                                <span class="block text-xs text-gray-500">En el Punto de Venta se puede quitar o cambiar en cada factura.</span></span>
+                        </label>
+                    </div>
+                </section>
+                @endif
+
                 {{-- SIRE / API SUNAT --}}
                 <section id="sire" class="bg-white rounded-2xl shadow-sm scroll-mt-4">
                     <header class="flex items-center gap-3 px-5 py-4 border-b border-gray-100">

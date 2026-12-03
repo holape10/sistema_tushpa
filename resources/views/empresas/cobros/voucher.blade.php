@@ -126,6 +126,7 @@
         <tr class="total"><td>TOTAL S/</td><td>{{ number_format($cab->ccaitv, 2) }}</td></tr>
     </table>
     <div class="son">{{ str_replace(['SON ', ' CON '], ['SON: ', ' Y '], \App\Support\Sunat\NumeroLetras::convertir((float) $cab->ccaitv)) }}</div>
+    @include('empresas.cobros.partials._detraccion', ['estilo' => 'margin:4px 0;font-size:10px;text-align:center;'])
 
     @if (\App\Support\Sunat\CodigoQr::aplica($cab))
         <div class="c nota b">Representación impresa de la {{ mb_strtoupper($tdodes) }}</div>

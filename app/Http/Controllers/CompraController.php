@@ -20,6 +20,7 @@ use App\Support\ProveedoresPrecios;
 use App\Support\Recetas;
 use App\Support\Requerimientos;
 use App\Support\Rubros;
+use App\Support\Sunat\Ssco;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,7 +68,44 @@ class CompraController extends Controller
             'mesesCerrados' => MesesCerrados::lista((string) Auth::user()->IdEmpresa),
             'enTransito' => DB::table('compras_cabecera')->where('id_empresa_negocio', $sucursal)->where('est_compra', 'Registrado')
                 ->where('en_transito', true)->count(),
+            // Proveedores que SUNAT publicó como sin capacidad operativa (sus facturas no dan crédito fiscal)
+            'ssco' => Ssco::buscar($compras->getCollection()->map(fn ($c) => preg_match('/^\d{11}$/', (string) $c->prov_ruc) ? $c->prov_ruc : $c->prov_num)),
+            'porValidar' => $this->porValidar($desde, $hasta)->count(),
         ]);
+    }
+
+    /** Compras electrónicas del rango que aún no se validaron en SUNAT (facturas, boletas y notas de un proveedor con RUC) */
+    private function porValidar(string $desde, string $hasta)
+    {
+        return DB::table('compras_cabecera as c')->leftJoin('proveedor as p', 'p.prov_id', '=', 'c.prov_id')
+            ->where('c.id_empresa_negocio', Auth::user()->id_empresa_negocio)->where('c.est_compra', 'Registrado')
+            ->whereBetween('c.com_fec', [$desde, $hasta])->whereIn('c.tdocod', ['01', '03', '07', '08'])->whereNull('c.sunat_consultado')
+            ->where(fn ($q) => $q->whereRaw("p.prov_ruc REGEXP '^[0-9]{11}$'")->orWhereRaw("c.prov_num REGEXP '^[0-9]{11}$'"));
+    }
+
+    /**
+     * Validación masiva: consulta en SUNAT (json.pe) un lote de las compras del rango que faltan y devuelve cuántas quedan.
+     * La pantalla lo llama una y otra vez hasta que no quede ninguna (así se ve el avance y nada se corta por tiempo).
+     */
+    public function validarLote(Request $request)
+    {
+        $this->autorizar();
+        $d = $request->validate(['desde' => 'required|date', 'hasta' => 'required|date|after_or_equal:desde']);
+        $lote = $this->porValidar($d['desde'], $d['hasta'])->orderBy('c.com_fec')->limit(10)
+            ->get(['c.com_cab_id', 'c.tdocod', 'c.com_doc_ser', 'c.com_doc_num', 'c.com_fec', 'c.total_com', 'c.prov_num', 'p.prov_ruc', 'p.prov_raz']);
+        $hechas = [];
+        foreach ($lote as $c) {
+            $ruc = preg_match('/^\d{11}$/', (string) $c->prov_ruc) ? $c->prov_ruc : $c->prov_num;
+            $r = ConsultaPeru::validarCpe($ruc, $c->tdocod, (string) $c->com_doc_ser, (string) $c->com_doc_num, (string) $c->com_fec, (float) $c->total_com);
+            if (! $r['ok']) {
+                // Sin respuesta (créditos, conexión): se detiene y lo dice; lo ya consultado queda guardado
+                return response()->json(['error' => $r['mensaje'], 'hechas' => $hechas, 'faltan' => $this->porValidar($d['desde'], $d['hasta'])->count()], 422);
+            }
+            DB::table('compras_cabecera')->where('com_cab_id', $c->com_cab_id)->update(['sunat_estado' => mb_substr($r['estado'], 0, 50), 'sunat_consultado' => now()]);
+            $hechas[] = ['documento' => $c->com_doc_ser.'-'.$c->com_doc_num, 'proveedor' => $c->prov_raz, 'estado' => $r['estado'], 'color' => $r['color']];
+        }
+
+        return response()->json(['hechas' => $hechas, 'faltan' => $this->porValidar($d['desde'], $d['hasta'])->count()]);
     }
 
     /** Llegó la mercadería que estaba en tránsito: entra al almacén con la fecha en que se recibió */

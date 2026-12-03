@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Almacen;
 use App\Models\Cliente;
+use App\Models\Empresa;
 use App\Models\EmpresaNegocio;
 use App\Models\MedioPago;
 use App\Models\Producto;
@@ -152,8 +153,12 @@ class Comprobante
 
         $fecEmi = $datos['fecEmi'];
         $fecVen = self::vencimiento($datos, $fecEmi, $esContado);
+        // Detracción (factura de un bien o servicio sujeto): al crédito, las cuotas suman el total menos la detracción
+        $detraccion = Detracciones::calcular($datos, $tdocod, $total, Empresa::find($user->IdEmpresa));
+        $montoDetraccion = (float) ($detraccion['detraccion_monto'] ?? 0);
         // Crédito: sus cuotas (una sola por el total si no se escribieron); vence con la última
-        $cuotas = $esContado ? [] : CuotasCredito::normalizar($datos['cuotas'] ?? null, $total, $fecEmi, $fecVen);
+        $cuotas = $esContado ? [] : CuotasCredito::normalizar(Detracciones::ajustarCuotas($datos['cuotas'] ?? null, $total, $montoDetraccion),
+            round($total - $montoDetraccion, 2), $fecEmi, $fecVen);
         $fecVen = $cuotas ? end($cuotas)['fecha'] : $fecVen;
         // Varias cajas/barras: sale del almacén de la PC donde se cobra, y queda anotado en qué caja se cobró
         $almacen = Kardex::almacenDeVenta((int) $user->id_empresa_negocio);
@@ -167,7 +172,7 @@ class Comprobante
             'id_almacen' => $almacen?->id_almacen, 'id_turno' => $turno->id_turno, 'equipo' => $equipo,
             // Contingencia (papel, serie 0001) también queda PENDIENTE: se envía a SUNAT como XML, uno por uno (ver Contingencia)
             'est_sunat' => $tdocod === '13' ? null : 'PENDIENTE',
-        ]);
+        ] + ($detraccion ? $detraccion + ['topcod' => '1001'] : []));
 
         // ---- Medios de pago (contado) o cuenta por cobrar (crédito); todo en cortesía = nada que cobrar ----
         if ($total <= 0 && ! $esContado) {
@@ -312,7 +317,10 @@ class Comprobante
         $total = $totales['ccaitv'];
 
         $fecVen = self::vencimiento($datos, $cab->ccafem, $esContado);
-        $cuotas = $esContado ? [] : CuotasCredito::normalizar($datos['cuotas'] ?? null, $total, (string) $cab->ccafem, $fecVen);
+        $detraccion = Detracciones::calcular($datos, $tdocod, $total, Empresa::find($user->IdEmpresa));
+        $montoDetraccion = (float) ($detraccion['detraccion_monto'] ?? 0);
+        $cuotas = $esContado ? [] : CuotasCredito::normalizar(Detracciones::ajustarCuotas($datos['cuotas'] ?? null, $total, $montoDetraccion),
+            round($total - $montoDetraccion, 2), (string) $cab->ccafem, $fecVen);
         $fecVen = $cuotas ? end($cuotas)['fecha'] : $fecVen;
         DB::table('cpe_cuotas')->where('IdCpe_cabecera', $cabId)->delete();
         if ($cuotas) {
@@ -322,7 +330,8 @@ class Comprobante
             'tdocod' => $tdocod, 'serdoc' => $serie, 'numdoc' => $numero, 'ccafve' => $fecVen,
             // Vuelve a quedar por enviar (si SUNAT lo rechazó o falló el envío, se manda corregido)
             'est_sunat' => $tdocod === '13' ? null : 'PENDIENTE', 'ccasunrescod' => null, 'ccadessun' => null, 'ccaqr' => null, 'res_id' => null,
-        ]);
+        ] + (Detracciones::disponible() ? ['detraccion_codigo' => $detraccion['detraccion_codigo'] ?? null, 'detraccion_porcentaje' => $detraccion['detraccion_porcentaje'] ?? null,
+            'detraccion_monto' => $detraccion['detraccion_monto'] ?? null, 'topcod' => $detraccion ? '1001' : ($cab->topcod === '1001' ? '0101' : $cab->topcod)] : []));
 
         if ($esContado && $total > 0) {
             self::registrarMedios($user, $turno, $cabId, $total,

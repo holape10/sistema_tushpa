@@ -69,6 +69,8 @@ document.addEventListener('alpine:init', () => {
         fechaEmision: CFG.hoy,
         // Contingencia: se pasa al sistema una factura o boleta hecha en PAPEL (serie numérica, número y fecha impresos)
         contingencia: { activa: false, serie: '0001', numero: '' },
+        // Detracción: sola desde S/ 700 (si la empresa lo pidió) hasta que el cajero la marque o la quite
+        detr: { tocado: false, usar: false, codigo: (CFG.detraccion && CFG.detraccion.codigo) || '' },
         fecVen: '',
         // Crédito en cuotas: vacío = una sola por el total al vencimiento
         cuotas: [],
@@ -240,6 +242,15 @@ document.addEventListener('alpine:init', () => {
             if (Math.abs(v - calculado) < 0.005) { it.importe = null; return; }
             if (Math.abs(v - calculado) <= 0.0501) { it.importe = v; return; }
             this.aviso(`El total solo se redondea hasta 5 céntimos (${this.soles(calculado)} → ${this.soles(redondear(calculado - 0.05))} o ${this.soles(redondear(calculado + 0.05))}). Para otro monto cambia la cantidad o el precio.`, 'error');
+        },
+        get detrUsar() {
+            if (this.tdocod !== '01' || !CFG.detraccion) return false;
+            if (this.detr.tocado) return this.detr.usar;
+            return !!(CFG.detraccion.auto && this.detr.codigo && this.total > (this.detr.codigo === '027' ? 400 : 700));
+        },
+        get detrMonto() {
+            const d = CFG.detraccion && CFG.detraccion.catalogo[this.detr.codigo];
+            return this.detrUsar && d ? Math.round(this.total * d[1] / 100) : 0;
         },
         get esContado() {
             const e = CFG.estadopagos.find(x => x.cre_dia_id == this.estadopago);
@@ -973,6 +984,8 @@ document.addEventListener('alpine:init', () => {
                 fecVen: this.esContado ? null : this.fecVen,
                 ...(!this.esContado && this.cuotas.length ? { cuotas: this.cuotas.map(c => ({ fecha: c.fecha, monto: Number(c.monto) })) } : {}),
                 ...(this.contingencia.activa ? { contingencia: { serie: String(this.contingencia.serie).trim(), numero: Number(this.contingencia.numero) } } : {}),
+                // Factura: con o sin detracción, lo que decidió el cajero ('' = sin)
+                ...(this.tdocod === '01' && CFG.detraccion ? { detraccion_codigo: this.detrUsar ? this.detr.codigo : '' } : {}),
                 tdicod: this.cliente.tdicod,
                 clinum: this.cliente.num.trim(),
                 clinom: this.cliente.nom.trim(),

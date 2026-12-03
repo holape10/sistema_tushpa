@@ -22,6 +22,7 @@ use Greenter\Model\Company\Company;
 use Greenter\Model\Response\BillResult;
 use Greenter\Model\Response\CdrResponse;
 use Greenter\Model\Sale\Cuota;
+use Greenter\Model\Sale\Detraction;
 use Greenter\Model\Sale\Document;
 use Greenter\Model\Sale\FormaPagos\FormaPagoContado;
 use Greenter\Model\Sale\FormaPagos\FormaPagoCredito;
@@ -274,8 +275,17 @@ class SunatService
                 ->setDesMotivo(mb_substr(trim(($motivo ?? '').' '.($cab->ccaobs ?? '')), 0, 250) ?: 'NOTA');
         } else {
             $doc->setTipoOperacion($cab->topcod ?: '0101');
+            $detraccion = (float) ($cab->detraccion_monto ?? 0);
+            if ($detraccion > 0) {
+                // SPOT: bien o servicio (catálogo 54), porcentaje, monto y la cuenta del Banco de la Nación; medio 001 = depósito en cuenta
+                $doc->setTipoOperacion('1001')
+                    ->setDetraccion((new Detraction)->setCodBienDetraccion((string) $cab->detraccion_codigo)->setPercent((float) $cab->detraccion_porcentaje)
+                        ->setMount($detraccion)->setCtaBanco((string) $this->empresa->detraccion_cuenta)->setCodMedioPago('001'))
+                    ->setLegends(array_merge($doc->getLegends(), [(new Legend)->setCode('2006')->setValue('Operación sujeta a detracción')]));
+            }
             if ($cab->estadopago === 'CREDITO' && $cab->ccafve) {
-                $doc->setFormaPago(new FormaPagoCredito((float) $cab->ccaitv))
+                // Al crédito va el neto pendiente de pago: el total menos la detracción
+                $doc->setFormaPago(new FormaPagoCredito(round((float) $cab->ccaitv - $detraccion, 2)))
                     ->setCuotas(CuotasCredito::de($cab)->map(fn ($c) => (new Cuota)->setMonto($c->monto)
                         ->setFechaPago(new DateTime($c->fecha, new DateTimeZone('America/Lima'))))->all())
                     ->setFecVencimiento(new DateTime($cab->ccafve, new DateTimeZone('America/Lima')));

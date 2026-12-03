@@ -40,6 +40,7 @@
             @if ($c['de_soles'] ?? null)<span class="text-[11px] font-semibold text-sky-700" title="Los montos venían en soles; se pasaron a dólares con el TC {{ $c['tc'] }}">venía en S/ {{ number_format((float) $c['de_soles'], 2) }} → en dólares, como su XML</span>@endif
         @endif
         <span class="flex-1 min-w-[180px] text-sm text-slate-700">{{ $c['nombre'] }} <span class="text-xs text-slate-400">{{ $c['ruc'] }}</span>
+            @if ($s = ($ssco ?? [])[$c['ruc']] ?? null)<span class="ml-1 rounded bg-rose-600 px-1.5 text-[10px] font-black text-white" title="{{ \App\Support\Sunat\Ssco::NOMBRES[$s->tipo] }}: no da crédito fiscal">⛔ SSCO</span>@endif
             @if ($c['anulado'])<span class="ml-1 rounded bg-slate-200 px-1.5 text-[11px] font-bold text-slate-600">ANULADO</span>@endif
             {{-- Agregado a mano (SUNAT aún no lo tiene) o ya agregado en otro mes --}}
             @if (! empty($c['manual']))

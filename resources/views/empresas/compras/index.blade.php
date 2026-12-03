@@ -38,6 +38,23 @@
             </label>
             <button class="h-10 px-4 rounded-xl bg-slate-800 text-white text-sm font-semibold">Filtrar</button>
         </form>
+        {{-- Validación masiva en SUNAT: de 10 en 10 hasta terminar (se ve el avance) --}}
+        <div x-data="validarCompras(@js(route('compras.validar_lote')), @js($desde), @js($hasta), {{ $porValidar }})" class="contents">
+            <button type="button" @click="iniciar()" :disabled="trabajando || !faltan" title="Consulta en SUNAT las compras de estas fechas que faltan"
+                    class="h-10 px-4 inline-flex items-center rounded-xl bg-white ring-1 ring-emerald-300 text-emerald-700 hover:bg-emerald-50 text-sm font-bold disabled:opacity-50"
+                    x-text="trabajando ? 'Validando… ' + hechas + ' de ' + total : (faltan ? '🔎 Validar ' + faltan + ' en SUNAT' : '✔ Todas validadas')"></button>
+            <template x-teleport="body">
+                <div x-show="resumen" x-cloak class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 p-4 text-sm">
+                    <div class="flex items-center gap-2 mb-2"><b class="flex-1">Validación en SUNAT</b><button type="button" @click="resumen = false; location.reload()" class="text-slate-400">✕</button></div>
+                    <div class="h-2 rounded-full bg-slate-100 overflow-hidden mb-2"><div class="h-full bg-emerald-500 transition-all" :style="`width: ${total ? Math.round(hechas * 100 / total) : 0}%`"></div></div>
+                    <p class="text-slate-600" x-text="error || (trabajando ? 'Consultando…' : 'Listo: ' + hechas + ' consultada(s).')" :class="error ? 'text-rose-700 font-semibold' : ''"></p>
+                    <p x-show="malas.length" class="mt-2 font-bold text-rose-700" x-text="malas.length + ' con problema:'"></p>
+                    <ul class="mt-1 max-h-40 overflow-y-auto text-xs space-y-0.5">
+                        <template x-for="m in malas"><li><b x-text="m.documento"></b> <span x-text="m.proveedor"></span> · <span class="font-bold text-rose-700" x-text="m.estado"></span></li></template>
+                    </ul>
+                </div>
+            </template>
+        </div>
         <a href="{{ route('compras.pedidos') }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 text-sm font-bold">🛒 Armar pedidos</a>
         <a href="{{ route('compras.comparar') }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100 text-sm font-bold">🏷️ ¿A quién le compro más barato?</a>
         <a href="{{ route('compras.create') }}" class="h-10 px-5 inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">+ Nueva compra</a>
@@ -138,6 +155,9 @@
                         <td class="px-4 py-3">
                             <span class="font-semibold">{{ $c->prov_raz }}</span>
                             <span class="block text-[11px] text-slate-400">{{ $c->prov_ruc }}</span>
+                            @if ($s = $ssco[preg_match('/^\d{11}$/', (string) $c->prov_ruc) ? $c->prov_ruc : $c->prov_num] ?? null)
+                                <span class="inline-block mt-0.5 rounded bg-rose-600 px-1.5 text-[10px] font-black text-white" title="{{ \App\Support\Sunat\Ssco::NOMBRES[$s->tipo] }}: su factura no da crédito fiscal ni sustenta gasto">⛔ SSCO</span>
+                            @endif
                         </td>
                         <td class="px-4 py-3">
                             {{ $c->cre_dia_nom }}
@@ -188,4 +208,26 @@
     </div>
     <div>{{ $compras->links() }}</div>
 </div>
+<script>
+    function validarCompras(url, desde, hasta, faltan) {
+        return {
+            faltan, total: faltan, hechas: 0, trabajando: false, resumen: false, error: '', malas: [],
+            async iniciar() {
+                this.trabajando = true; this.resumen = true; this.error = ''; this.malas = []; this.hechas = 0; this.total = this.faltan;
+                try {
+                    while (this.faltan > 0) {
+                        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ desde, hasta }) });
+                        const d = await r.json().catch(() => ({}));
+                        for (const h of d.hechas || []) { this.hechas++; if (h.color !== 'emerald') this.malas.push(h); }
+                        this.faltan = d.faltan ?? 0;
+                        if (!r.ok) { this.error = d.error || 'No se pudo consultar.'; break; }
+                        if (!(d.hechas || []).length) break;
+                    }
+                } catch (e) { this.error = 'Sin conexión con el servidor.'; }
+                this.trabajando = false;
+            },
+        };
+    }
+</script>
 @endsection

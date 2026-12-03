@@ -29,6 +29,8 @@ class VentaDirecta
         'clinum' => 'required|string|max:15',
         'clinom' => 'required|string|max:120',
         'clidir' => 'nullable|string|max:150',
+        // Factura con detracción: código del catálogo 54 (vacío = sin detracción; sin enviarlo, lo decide la empresa)
+        'detraccion_codigo' => 'nullable|string|max:3',
         'observaciones' => 'nullable|string|max:100',
         // Contacto y cumpleaños del cliente; "por consumo" = el comprobante sale con una sola línea POR CONSUMO
         'clicor' => 'nullable|string|max:100',

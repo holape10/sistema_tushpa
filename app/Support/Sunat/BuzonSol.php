@@ -21,8 +21,10 @@ use Illuminate\Support\Facades\Storage;
  */
 class BuzonSol
 {
-    /** Los dos buzones de SUNAT: lo legal y los avisos */
-    public const BUZONES = ['NOTIFICACIONES' => 'Notificaciones', 'MENSAJES' => 'Mensajes'];
+    /** Los dos buzones de SUNAT (lo legal y los avisos) y la casilla electrónica de SUNAFIL */
+    public const BUZONES = ['NOTIFICACIONES' => 'Notificaciones', 'MENSAJES' => 'Mensajes', 'SUNAFIL' => 'SUNAFIL'];
+
+    public const URL_SUNAFIL = 'https://casillaelectronica.sunafil.gob.pe/si.inbox/Login/Empresa';
 
     /** Lo que vuelve el lector cuando SUNAT confirmó la lista (con mensajes o vacía) */
     public const LEIDO = ['OK', 'VACIO'];
@@ -34,14 +36,27 @@ class BuzonSol
     ];
 
     /** Notificaciones que hay que atender pronto */
-    private const URGENTES = '/COACTIV|EMBARGO|REQUERIMIENTO|ORDEN(ES)? DE PAGO|RESOLUCI[OÓ]N DE (MULTA|DETERMINACI|INTENDENCIA)|MULTA|ESQUELA|CITACI[OÓ]N|FISCALIZACI[OÓ]N|CIERRE/i';
+    private const URGENTES = '/COACTIV|EMBARGO|REQUERIMIENTO|ORDEN(ES)? DE PAGO|RESOLUCI[OÓ]N DE (MULTA|DETERMINACI|INTENDENCIA)|MULTA|ESQUELA|CITACI[OÓ]N|FISCALIZACI[OÓ]N|CIERRE|INSPECCI[OÓ]N|SANCI[OÓ]N|INFRACCI[OÓ]N/iu';
 
     /** @var (callable(array{ruc: string, usuario: string, clave: string}): array)|null En las pruebas, en vez de abrir Chrome */
     public static $lector = null;
 
+    /** @var array<string, bool> por base (la campanita lo pregunta en cada pantalla) */
+    private static array $hay = [];
+
     public static function disponible(): bool
     {
-        return Schema::hasTable('buzon_sunat') && Schema::hasColumn('empresa', 'buzon_activo');
+        $base = (string) DB::connection()->getDatabaseName();
+
+        return self::$hay[$base] ??= Schema::hasTable('buzon_sunat') && Schema::hasColumn('empresa', 'buzon_activo');
+    }
+
+    /** ¿Ya se puede revisar también la casilla de SUNAFIL? */
+    public static function conSunafil(): bool
+    {
+        $base = 'sunafil:'.DB::connection()->getDatabaseName();
+
+        return self::$hay[$base] ??= self::disponible() && Schema::hasColumn('empresa', 'buzon_sunafil') && Schema::hasColumn('buzon_sunat_revisiones', 'sistema');
     }
 
     /**
@@ -91,21 +106,38 @@ class BuzonSol
      */
     public static function revisar(Empresa $empresa, ?Cliente $cliente): array
     {
+        $r = self::revisarSistema($empresa, $cliente, 'SUNAT');
+        if (self::conSunafil() && $empresa->buzon_sunafil) {
+            $s = self::revisarSistema($empresa, $cliente, 'SUNAFIL');
+            $r['nuevas'] += $s['nuevas'];
+            $r['sunafil'] = $s;
+        }
+
+        return $r;
+    }
+
+    /** @return array{estado: string, mensaje: ?string, nuevas: int, total: ?int} */
+    private static function revisarSistema(Empresa $empresa, ?Cliente $cliente, string $sistema): array
+    {
         $cred = self::credenciales($empresa, $cliente);
         $r = $cred
-            ? self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave'], 'timeout_ms' => 160000])
+            ? self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave'], 'timeout_ms' => 160000]
+                + ($sistema === 'SUNAFIL' ? ['sistema' => 'SUNAFIL'] : []))
             : ['estado' => 'SIN_CLAVE', 'mensaje' => 'Escribe la clave SOL de la empresa (o un usuario secundario para el buzón).', 'mensajes' => []];
         $estado = isset(self::ESTADOS[$r['estado'] ?? '']) ? $r['estado'] : 'ERROR';
         // Los buzones que todavía no tenían nada guardado: lo que llega la primera vez no se avisa una por una
         $conAntes = DB::table('buzon_sunat')->where('IdEmpresa', $empresa->IdEmpresa)->distinct()->pluck('buzon')->all();
         $nuevas = in_array($estado, self::LEIDO, true) ? self::guardar((string) $empresa->IdEmpresa, $r['mensajes'] ?? []) : collect();
 
-        $antes = DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->orderByDesc('id')->value('estado');
-        $primeraLectura = ! DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->whereIn('estado', self::LEIDO)->exists();
+        $revisiones = fn () => DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)
+            ->when(self::conSunafil(), fn ($q) => $q->where('sistema', $sistema));
+        $antes = $revisiones()->orderByDesc('id')->value('estado');
+        $primeraLectura = ! $revisiones()->whereIn('estado', self::LEIDO)->exists();
         DB::table('buzon_sunat_revisiones')->insert(['IdEmpresa' => $empresa->IdEmpresa, 'estado' => $estado,
             'mensaje' => isset($r['mensaje']) ? mb_substr((string) $r['mensaje'], 0, 255) : null,
-            'total' => isset($r['total']) ? (int) $r['total'] : null, 'nuevas' => $nuevas->count(), 'created_at' => now()]);
-        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura, $conAntes);
+            'total' => isset($r['total']) ? (int) $r['total'] : null, 'nuevas' => $nuevas->count(), 'created_at' => now()]
+            + (self::conSunafil() ? ['sistema' => $sistema] : []));
+        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura, $conAntes, $sistema);
 
         return ['estado' => $estado, 'mensaje' => $r['mensaje'] ?? null, 'nuevas' => $nuevas->count(), 'total' => isset($r['total']) ? (int) $r['total'] : null];
     }
@@ -121,6 +153,9 @@ class BuzonSol
         $n = DB::table('buzon_sunat')->where('id', $id)->where('IdEmpresa', $empresa->IdEmpresa)->first();
         if (! $n) {
             return ['estado' => 'ERROR', 'mensaje' => 'No existe esa notificación.'];
+        }
+        if (($n->buzon ?? '') === 'SUNAFIL') {
+            return self::anotarLectura($id, 'ERROR', 'Las de SUNAFIL se abren en su casilla electrónica.');
         }
         $cred = self::credenciales($empresa, $cliente);
         if (! $cred) {
@@ -244,39 +279,46 @@ class BuzonSol
      * Telegram: cada notificación nueva; y si deja de poder entrar (una sola vez, hasta que vuelva a funcionar). La primera
      * vez que se lee un buzón no se avisa una por una (todo lo de antes saldría "nuevo"): va un solo resumen.
      */
-    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje, bool $primeraLectura = false, array $conAntes = []): void
+    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje, bool $primeraLectura = false, array $conAntes = [], string $sistema = 'SUNAT'): void
     {
         $destinos = [(string) $empresa->IdEmpresa, (string) Estudio::ruc()];
         $nombre = $empresa->NomEmpresa.' ('.$empresa->IdEmpresa.')';
         foreach ($nuevas->groupBy('buzon') as $buzon => $grupo) {
             $esMensaje = $buzon === 'MENSAJES';
+            $esSunafil = $buzon === 'SUNAFIL';
             // La primera vez que se lee un buzón, todo lo de antes saldría "nuevo": va un solo resumen
             if (($primeraLectura || ! in_array($buzon, $conAntes, true)) && $grupo->count() > 1) {
                 $urgentes = $grupo->where('urgente', true)->count();
-                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', "📩 Buzón SUNAT conectado\n{$nombre}\n\nHay {$grupo->count()} ".($esMensaje ? 'mensaje(s) en tu Buzón Mensajes' : 'notificación(es) en tu buzón')
+                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($esSunafil ? '⚖️ Casilla SUNAFIL conectada' : '📩 Buzón SUNAT conectado')."\n{$nombre}\n\nHay {$grupo->count()} "
+                    .($esSunafil ? 'notificación(es) en tu casilla de SUNAFIL' : ($esMensaje ? 'mensaje(s) en tu Buzón Mensajes' : 'notificación(es) en tu buzón'))
                     .($urgentes ? ", {$urgentes} urgente(s)" : '').'. Desde ahora te aviso cada nueva.');
 
                 continue;
             }
             foreach ($grupo->sortBy('fecha') as $n) {
-                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($n->urgente ? '🔴 ' : ($esMensaje ? '📨 ' : '📩 '))
-                    .($esMensaje ? 'SUNAT te dejó un mensaje' : 'SUNAT te dejó una notificación')."\n{$nombre}\n\n{$n->asunto}\n🗓 "
+                AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($n->urgente ? '🔴 ' : ($esSunafil ? '⚖️ ' : ($esMensaje ? '📨 ' : '📩 ')))
+                    .($esSunafil ? 'SUNAFIL te dejó una notificación' : ($esMensaje ? 'SUNAT te dejó un mensaje' : 'SUNAT te dejó una notificación'))."\n{$nombre}\n\n{$n->asunto}\n🗓 "
                     .Carbon::parse($n->fecha)->format('d/m/Y H:i')."\n\nLéela en el sistema (SUNAT › Buzón SUNAT) o en tu Buzón SOL.");
             }
         }
         $fallo = ! in_array($estado, self::LEIDO, true);
         $antesFallo = $antes !== null && ! in_array($antes, self::LEIDO, true);
         if ($fallo && ! $antesFallo) {
-            AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', "⚠️ No pude revisar el Buzón SOL\n{$nombre}\n\n".self::ESTADOS[$estado]
+            AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', '⚠️ No pude revisar '.($sistema === 'SUNAFIL' ? 'la casilla de SUNAFIL' : 'el Buzón SOL')."\n{$nombre}\n\n".self::ESTADOS[$estado]
                 .($mensaje ? ': '.$mensaje : '').'. Hasta que se arregle, revísalo tú en SUNAT.');
         }
     }
 
-    /** La última revisión de cada empresa (para la pantalla) */
-    public static function ultimas(array $rucs): Collection
+    /** La última revisión de cada empresa (para la pantalla), del Buzón SUNAT o de la casilla de SUNAFIL */
+    public static function ultimas(array $rucs, string $sistema = 'SUNAT'): Collection
     {
+        if ($sistema !== 'SUNAT' && ! self::conSunafil()) {
+            return collect();
+        }
+        $filtro = fn ($q) => self::conSunafil() ? $q->where('sistema', $sistema) : $q;
+
         return DB::table('buzon_sunat_revisiones as r')->whereIn('r.IdEmpresa', $rucs)
-            ->whereIn('r.id', DB::table('buzon_sunat_revisiones')->whereIn('IdEmpresa', $rucs)->groupBy('IdEmpresa')->selectRaw('MAX(id)'))
+            ->whereIn('r.id', $filtro(DB::table('buzon_sunat_revisiones')->whereIn('IdEmpresa', $rucs))->groupBy('IdEmpresa')->selectRaw('MAX(id)'))
             ->get()->keyBy('IdEmpresa');
     }
 }
