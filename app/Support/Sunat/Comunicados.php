@@ -61,7 +61,7 @@ class Comunicados
                 $nuevos++;
             }
         }
-        Cache::forget('sunat-comunicados');
+        Cache::forget(self::CACHE);
 
         return $nuevos;
     }
@@ -136,19 +136,28 @@ class Comunicados
         return [$desde, $hasta];
     }
 
-    /** Los últimos comunicados (se guardan 10 minutos: la cabecera los pide en cada pantalla) */
+    /** Nombre en la caché (la v1 guardaba objetos: el servidor no deja volver a leerlos) */
+    public const CACHE = 'sunat-comunicados-v2';
+
+    /**
+     * Los últimos comunicados (se guardan 10 minutos: la cabecera los pide en cada pantalla). En la caché van como
+     * arreglos simples: Laravel no deja "revivir" objetos guardados en la caché (quedarían incompletos).
+     */
     public static function recientes(int $cuantos = 30): Collection
     {
-        return collect(Cache::remember('sunat-comunicados', 600, function () {
+        $filas = Cache::remember(self::CACHE, 600, function () {
             if (! self::hayTabla()) {
                 return [];
             }
             try {
-                return self::db()->table('sunat_comunicados')->orderByDesc('fecha')->orderByDesc('id')->limit(60)->get()->all();
+                return self::db()->table('sunat_comunicados')->orderByDesc('fecha')->orderByDesc('id')->limit(60)->get()
+                    ->map(fn ($c) => (array) $c)->all();
             } catch (\Throwable) {
                 return [];
             }
-        }))->take($cuantos)->values();
+        });
+
+        return collect(is_array($filas) ? $filas : [])->filter(fn ($c) => is_array($c))->map(fn (array $c) => (object) $c)->take($cuantos)->values();
     }
 
     /** El mantenimiento que viene o que está pasando (avisa desde 2 días antes hasta que termina) */

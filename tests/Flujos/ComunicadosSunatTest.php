@@ -21,15 +21,15 @@ class ComunicadosSunatTest extends FlujoTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['database.connections.padron.database' => config('database.connections.mysql.database')]);
+        config(['database.connections.padron.database' => config('database.connections.mysql.database'), 'cache.default' => 'file']);
         DB::purge('padron');
-        Cache::forget('sunat-comunicados');
+        Cache::forget(Comunicados::CACHE);
     }
 
     protected function tearDown(): void
     {
         Schema::connection('padron')->dropIfExists('sunat_comunicados');
-        Cache::forget('sunat-comunicados');
+        Cache::forget(Comunicados::CACHE);
         parent::tearDown();
     }
 
@@ -56,7 +56,7 @@ class ComunicadosSunatTest extends FlujoTestCase
 
         // Pasado el mantenimiento, ya no
         Carbon::setTestNow(Carbon::parse('2026-11-02 09:00:00'));
-        Cache::forget('sunat-comunicados');
+        Cache::forget(Comunicados::CACHE);
         $this->get(route('inicio'))->assertOk()->assertDontSee('SUNAT anunció mantenimiento');
     }
 }
