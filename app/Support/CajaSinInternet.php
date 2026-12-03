@@ -45,7 +45,15 @@ class CajaSinInternet
     {
         return DB::transaction(function () use ($suc, $pc) {
             $resultado = [];
+            $sucursal = DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->first();
             foreach (self::TIPOS as $tdocod => $letra) {
+                // Sucursal con una sola caja: sigue con su serie (B001…) desde el último número
+                $deSucursal = self::serieSucursal($sucursal, $tdocod);
+                if ($deSucursal && ! empty($sucursal->offline_serie_sucursal)) {
+                    $resultado[$tdocod] = ['serie' => $deSucursal, 'ultimo' => (int) $sucursal->{Comprobante::SERIES[$tdocod][1]}];
+
+                    continue;
+                }
                 $fila = DB::table('series_offline')->where('id_empresa_negocio', $suc)->where('pc', $pc)->where('tdocod', $tdocod)->lockForUpdate()->first();
                 if (! $fila) {
                     $serie = self::serieLibre($letra);
@@ -59,6 +67,14 @@ class CajaSinInternet
 
             return $resultado;
         });
+    }
+
+    /** La serie de la sucursal para ese comprobante (B001, F001…), o null si no tiene */
+    private static function serieSucursal(?object $sucursal, string $tdocod): ?string
+    {
+        $serie = $sucursal ? mb_strtoupper(trim((string) ($sucursal->{Comprobante::SERIES[$tdocod][0]} ?? ''))) : '';
+
+        return $serie !== '' ? $serie : null;
     }
 
     /** Una serie que no usa ninguna sucursal de la empresa (ni en línea ni sin internet ni en comprobantes antiguos): BX01, BX02… BY01 */
@@ -90,13 +106,15 @@ class CajaSinInternet
     {
         $serie = mb_strtoupper(trim($serie));
         $fila = DB::table('series_offline')->where('id_empresa_negocio', $user->id_empresa_negocio)->where('tdocod', $tdocod)->where('serie', $serie)->lockForUpdate()->first();
-        if (! $fila || $numero < 1) {
+        // Con la serie de la sucursal (una sola caja): el correlativo de la sucursal lo sube Comprobante::emitir
+        $deSucursal = $serie === self::serieSucursal(DB::table('empresa_negocios')->where('id_empresa_negocio', $user->id_empresa_negocio)->first(), $tdocod);
+        if ((! $fila && ! $deSucursal) || $numero < 1) {
             throw new \RuntimeException("La serie {$serie} no es de una caja sin internet de esta sucursal.");
         }
         if (DB::table('cpe_cabecera')->where('tdocod', $tdocod)->where('serdoc', $serie)->where('numdoc', $numero)->exists()) {
             throw new \RuntimeException("El comprobante {$serie}-{$numero} ya existe.");
         }
-        if ($numero > (int) $fila->ultimo) {
+        if ($fila && $numero > (int) $fila->ultimo) {
             DB::table('series_offline')->where('id', $fila->id)->update(['ultimo' => $numero]);
         }
 

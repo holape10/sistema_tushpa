@@ -78,7 +78,7 @@ class Comprobante
         return $numero;
     }
 
-    private const SERIES = [
+    public const SERIES = [
         '01' => ['FseEmpresa', 'FnuEmpresa'],
         '03' => ['BseEmpresa', 'BnuEmpresa'],
         '13' => ['SerNota', 'NumNota'],
@@ -138,6 +138,11 @@ class Comprobante
         } elseif (! empty($datos['serie_offline'])) {
             // Venta hecha sin internet: ya salió impresa con el número de la serie propia de esa caja
             [$serie, $numero] = CajaSinInternet::validarNumero($user, $tdocod, (string) $datos['serie_offline']['serie'], (int) $datos['serie_offline']['numero']);
+            // Con la serie de la sucursal (una sola caja): el correlativo sigue desde ahí
+            if ($serie === mb_strtoupper(trim((string) $sucursal->$colSerie)) && $numero > (int) $sucursal->$colNum) {
+                $sucursal->$colNum = $numero;
+                $sucursal->save();
+            }
         } else {
             $serie = $sucursal->$colSerie;
             $numero = self::numeroLibre($sucursal, $tdocod, (string) $serie, (int) $sucursal->$colNum + 1);

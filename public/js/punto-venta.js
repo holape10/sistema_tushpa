@@ -1007,6 +1007,10 @@ document.addEventListener('alpine:init', () => {
             body.clave_venta = this._claveVenta;
             this.procesando = true;
             try {
+                // Volvió el internet: primero suben las ventas hechas sin internet (pueden usar la misma serie)
+                if (window.CajaOffline?.pcLocal?.() && (await CajaOffline.pendientes().catch(() => [])).some(v => v.estado === 'PENDIENTE')) {
+                    await CajaOffline.sincronizar().catch(() => {});
+                }
                 const r = await fetch(this.edicion ? CFG.rutas.editar : CFG.rutas.registrar, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CFG.csrf },
@@ -1025,6 +1029,7 @@ document.addEventListener('alpine:init', () => {
                 if (d.estado !== 'success') { this.sonido(false); this.aviso(d.mensaje || 'No se pudo registrar la venta.', 'error'); return; }
 
                 this.ultima = d;
+                window.CajaOffline?.anotarNumero?.(d.numero).catch(() => {});
                 this._claveVenta = null;
                 this._forzarCredito = false;
                 BUSQUEDAS.clear(); // el stock cambió

@@ -76,6 +76,24 @@ class CajaYSunatTest extends FlujoTestCase
         $this->assertNotSame($serie['serie'], CajaSinInternet::series($this->sucursal, 'CAJA02')['03']['serie']);
     }
 
+    public function test_con_una_sola_caja_sin_internet_sigue_el_correlativo_de_la_sucursal(): void
+    {
+        $plato = $this->producto('POLLO A LA BRASA', 30, 10);
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['offline_serie_sucursal' => true]);
+        VentaDirecta::registrar($this->usuario, $this->venta([[$plato, 1]], '03'), 'PV');
+        $suc = DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->first(['BseEmpresa', 'BnuEmpresa']);
+
+        $serie = CajaSinInternet::series($this->sucursal, 'CAJA01')['03'];
+        $this->assertSame([$suc->BseEmpresa, (int) $suc->BnuEmpresa], [$serie['serie'], $serie['ultimo']]);
+
+        $this->assertTrue(CajaSinInternet::registrar($this->usuario, 'CAJA01', $this->ventaSinInternet($serie, $serie['ultimo'] + 1, 30, $plato->IdProducto))['ok']);
+        $siguiente = VentaDirecta::registrar($this->usuario, $this->venta([[$plato, 1]], '03'), 'PV');
+
+        $this->assertSame($serie['ultimo'] + 2, (int) $this->cabecera($siguiente)->numdoc, 'Con internet sigue después del número que salió sin internet.');
+        $this->assertFalse(CajaSinInternet::registrar($this->usuario, 'CAJA01', $this->ventaSinInternet($serie, $serie['ultimo'] + 2, 30, $plato->IdProducto))['ok'],
+            'Si ese número ya salió con internet, no se duplica.');
+    }
+
     public function test_una_venta_sin_internet_con_error_se_descarta_y_queda_en_la_bitacora(): void
     {
         $plato = $this->producto('LOMO SALTADO', 25, 10);

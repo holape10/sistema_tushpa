@@ -164,6 +164,13 @@
                                 </div>
                             </div>
                         @endforeach
+                        @if (\Illuminate\Support\Facades\Schema::hasColumn('empresa_negocios', 'offline_serie_sucursal'))
+                            <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
+                                <input type="checkbox" name="offline_serie_sucursal" value="1" @checked($campo('offline_serie_sucursal')) class="mt-0.5 rounded text-indigo-600">
+                                <span><span class="font-semibold text-gray-800">📶 Sin internet, seguir con estas series</span>
+                                    <span class="block text-xs text-gray-500">Solo si esta sucursal tiene <strong>una sola caja</strong>. Si se cae el internet, la caja sigue con el mismo correlativo en vez de usar una serie aparte.</span></span>
+                            </label>
+                        @endif
                         <p class="text-xs text-gray-400"><i class="fas fa-circle-info mr-1"></i>SUNAT exige que la nota de una factura use una serie que empiece con <strong>F</strong> y la de una boleta con <strong>B</strong>.</p>
                     </div>
                 </section>

@@ -110,6 +110,19 @@
         });
     }
 
+    /**
+     * Venta hecha con internet en esta PC (B001-00000123): si sin internet sigue con la serie de la sucursal, el
+     * siguiente número sin internet arranca después de este.
+     */
+    async function anotarNumero(texto) {
+        const m = /^([A-Z0-9]{4})-0*(\d+)$/.exec(String(texto || '').toUpperCase());
+        if (!m || !pcLocal()) return;
+        await operar('kv', 'readwrite', async (s) => {
+            const clave = 'numero_' + m[1];
+            if (Number(m[2]) > Number((await pedir(s.get(clave))) || 0)) s.put(Number(m[2]), clave);
+        });
+    }
+
     // ------------------------------------------------------------------ ventas guardadas y subida
 
     async function guardarVenta(venta) {
@@ -451,7 +464,7 @@
     }
 
     window.CajaOffline = {
-        pcLocal, activarSola, paquete, actualizarPaquete, siguienteNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
+        pcLocal, activarSola, paquete, actualizarPaquete, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
         mesas, guardarMesa, borrarMesa, totales, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
         agenteDisponible, agenteEstado, imprimir, mantener, TIPOS,
     };

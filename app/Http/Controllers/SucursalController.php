@@ -16,6 +16,7 @@ use App\Support\Ubigeo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SucursalController extends Controller
 {
@@ -268,6 +269,9 @@ class SucursalController extends Controller
         $datos['imagenes_venta'] = $request->boolean('imagenes_venta');
         $datos['pv_elegir_vendedor'] = $request->boolean('pv_elegir_vendedor');
         $datos['solo_presentaciones'] = $request->boolean('solo_presentaciones');
+        if (Schema::hasColumn('empresa_negocios', 'offline_serie_sucursal')) {
+            $datos['offline_serie_sucursal'] = $request->boolean('offline_serie_sucursal');
+        }
         $datos['telegram_comprobantes'] = $request->boolean('telegram_comprobantes') && ComprobantesTelegram::emisorPermitido((string) $sucursal->IdEmpresa);
         // Igual al del sistema o vacío: se guarda vacío (así le llegan las mejoras del mensaje del sistema)
         $mensaje = str_replace("\r\n", "\n", trim((string) ($datos['mensaje_whatsapp'] ?? '')));
