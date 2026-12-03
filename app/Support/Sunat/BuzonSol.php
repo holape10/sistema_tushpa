@@ -110,7 +110,8 @@ class BuzonSol
             return (self::$lector)($datos);
         }
         $script = base_path('deploy/buzon-sol/revisar.mjs');
-        $comando = PHP_OS_FAMILY === 'Windows' ? ['node', $script] : ['xvfb-run', '-a', 'node', $script];
+        // En el servidor, con pantalla virtual (Xvfb o Xvnc, según lo que tenga): ver deploy/buzon-sol/pantalla.sh
+        $comando = PHP_OS_FAMILY === 'Windows' ? ['node', $script] : ['bash', base_path('deploy/buzon-sol/pantalla.sh'), 'node', $script];
         $datos['login_url'] = config('services.sunat_buzon.login_url');
         $proceso = Process::timeout(150)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
         $salida = json_decode(trim($proceso->output()), true);

@@ -1,5 +1,5 @@
 // Lee la lista del Buzón SOL de SUNAT de una empresa con un Chrome real (SUNAT corta los navegadores ocultos) y la
-// devuelve en JSON por la salida estándar. Lo llama el sistema (App\Support\Sunat\BuzonSol) con xvfb-run en el servidor.
+// devuelve en JSON por la salida estándar. Lo llama el sistema (App\Support\Sunat\BuzonSol) con una pantalla virtual en el servidor (pantalla.sh).
 //
 // Entrada (stdin, JSON): { ruc, usuario, clave, login_url?, timeout_ms? }
 // Salida (stdout, JSON):  { estado, mensaje, total, origen, mensajes: [{ asunto, fecha, etiqueta }], llaves? }
