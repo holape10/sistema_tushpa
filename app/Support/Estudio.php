@@ -344,6 +344,10 @@ class Estudio
                 $empresa->{$secreto} = $d[$secreto];
             }
         }
+        // Buzón SUNAT (con su Clave SOL principal); solo si el formulario lo trae
+        if (array_key_exists('buzon_activo', $d) && Schema::hasColumn('empresa', 'buzon_activo')) {
+            $empresa->buzon_activo = (bool) $d['buzon_activo'] && ($empresa->sol_usuario || $empresa->buzon_usuario);
+        }
         $empresa->save();
         cache()->forget('sire_token_'.$ruc);
 

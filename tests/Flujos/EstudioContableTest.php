@@ -58,6 +58,23 @@ class EstudioContableTest extends FlujoTestCase
         return $u;
     }
 
+    public function test_el_buzon_sunat_se_activa_por_empresa_y_se_ven_todas_juntas(): void
+    {
+        // Con su Clave SOL principal se activa; sin clave no queda activado
+        $this->post(route('estudio.configurar', self::EMPRESA_A), ['sol_usuario' => 'LLAMA01', 'sol_clave' => 'secreta', 'buzon_activo' => 1])->assertSessionHasNoErrors();
+        $this->post(route('estudio.configurar', self::EMPRESA_B), ['buzon_activo' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([1, 0], [(int) DB::table('empresa')->where('IdEmpresa', self::EMPRESA_A)->value('buzon_activo'),
+            (int) DB::table('empresa')->where('IdEmpresa', self::EMPRESA_B)->value('buzon_activo')]);
+        $this->get(route('estudio.index'))->assertOk()->assertSee('📩 Buzón');
+
+        DB::table('buzon_sunat')->insert([
+            ['IdEmpresa' => self::EMPRESA_A, 'huella' => sha1('a'), 'asunto' => 'Notificación de Orden de Pago N° 0230030998877', 'fecha' => '2026-10-20 10:00:00'],
+            ['IdEmpresa' => self::EMPRESA_B, 'huella' => sha1('b'), 'asunto' => 'Notificación Carta N° 009491320267M0300', 'fecha' => '2026-10-21 10:00:00'],
+        ]);
+        $this->get(route('sunat.buzon'))->assertOk()->assertSee('Orden de Pago N° 0230030998877')->assertSee('009491320267M0300')
+            ->assertSee('LLAMA PE SA')->assertSee('SUPERMERCADOS PERUANOS SA');
+    }
+
     public function test_el_tipo_de_empresa_lleva_el_total_de_las_ventas_a_su_campo_del_tienfact(): void
     {
         $ruc = '20601312710';

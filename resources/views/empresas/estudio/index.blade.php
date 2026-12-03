@@ -131,6 +131,7 @@
                                     <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Faltan credenciales</span>
                                 @endif
                                 <span class="ml-1 rounded-full px-2 py-0.5 text-xs font-bold {{ $e->sol_usuario ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500' }}">{{ $e->sol_usuario ? 'SOL ✔' : 'Sin Clave SOL' }}</span>
+                                @if ($e->buzon_activo ?? false)<span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">📩 Buzón</span>@endif
                             </td>
                             <td class="px-4 py-3 relative">
                                 @if ($e->propia)

@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Buzón SOL de SUNAT: el sistema entra con la clave SOL de la empresa (o un usuario secundario solo para el buzón),
@@ -104,6 +105,56 @@ class BuzonSol
         return ['estado' => $estado, 'mensaje' => $r['mensaje'] ?? null, 'nuevas' => $nuevas->count(), 'total' => isset($r['total']) ? (int) $r['total'] : null];
     }
 
+    /**
+     * Abre en SUNAT una notificación (a pedido: SUNAT la marca como leída) y guarda en el sistema su texto, sus archivos
+     * y una captura de cómo se ve. Los archivos quedan en storage/app/buzon/{base}/{ruc}/{id}.
+     *
+     * @return array{estado: string, mensaje: ?string}
+     */
+    public static function leerNotificacion(Empresa $empresa, int $id, ?Cliente $cliente): array
+    {
+        $n = DB::table('buzon_sunat')->where('id', $id)->where('IdEmpresa', $empresa->IdEmpresa)->first();
+        if (! $n) {
+            return ['estado' => 'ERROR', 'mensaje' => 'No existe esa notificación.'];
+        }
+        $cred = self::credenciales($empresa, $cliente);
+        if (! $cred) {
+            return self::anotarLectura($id, 'SIN_CLAVE', 'Falta la clave SOL de la empresa.');
+        }
+        $carpeta = self::carpeta($n);
+        Storage::disk('local')->makeDirectory($carpeta);
+        $r = self::leer(['ruc' => (string) $empresa->IdEmpresa, 'usuario' => $cred['usuario'], 'clave' => $cred['clave'],
+            'leer' => ['fecha' => Carbon::parse($n->fecha)->format('d/m/Y H:i'), 'numero' => $n->numero], 'carpeta' => Storage::disk('local')->path($carpeta),
+            'timeout_ms' => 180000]);
+        if (($r['estado'] ?? '') !== 'LEIDO') {
+            return self::anotarLectura($id, (string) ($r['estado'] ?? 'ERROR'), $r['mensaje'] ?? null);
+        }
+        $archivos = collect($r['archivos'] ?? [])->pluck('nombre')->map(fn ($a) => basename((string) $a))
+            ->filter(fn ($a) => Storage::disk('local')->exists($carpeta.'/'.$a))->values();
+        if (Storage::disk('local')->exists($carpeta.'/captura.png')) {
+            $archivos->push('captura.png');
+        }
+        DB::table('buzon_sunat')->where('id', $id)->update(['detalle' => self::reparar(trim((string) ($r['detalle'] ?? ''))) ?: null,
+            'archivos' => json_encode($archivos->unique()->values()->all()), 'leido_at' => now(), 'lectura' => null,
+            'visto_at' => $n->visto_at ?? now(), 'updated_at' => now()]);
+
+        return ['estado' => 'LEIDO', 'mensaje' => null];
+    }
+
+    /** Dónde se guardan los archivos de una notificación (separado por base: cada cliente TUSHPA tiene la suya) */
+    public static function carpeta(object $n): string
+    {
+        return 'buzon/'.preg_replace('/[^A-Za-z0-9_]/', '', (string) DB::connection()->getDatabaseName()).'/'.$n->IdEmpresa.'/'.$n->id;
+    }
+
+    private static function anotarLectura(int $id, string $estado, ?string $mensaje): array
+    {
+        $texto = $estado === 'NO_ENCONTRADA' ? 'No apareció en el buzón de SUNAT.' : (self::ESTADOS[$estado] ?? 'No se pudo abrir').($mensaje ? ': '.$mensaje : '');
+        DB::table('buzon_sunat')->where('id', $id)->update(['lectura' => mb_substr($texto, 0, 255), 'updated_at' => now()]);
+
+        return ['estado' => $estado, 'mensaje' => $texto];
+    }
+
     /** Abre Chrome (en el servidor, en la pantalla virtual) y lee el buzón */
     private static function leer(array $datos): array
     {
@@ -114,7 +165,7 @@ class BuzonSol
         // En el servidor, con pantalla virtual (Xvfb o Xvnc, según lo que tenga): ver deploy/buzon-sol/pantalla.sh
         $comando = PHP_OS_FAMILY === 'Windows' ? ['node', $script] : ['bash', base_path('deploy/buzon-sol/pantalla.sh'), 'node', $script];
         $datos['login_url'] = config('services.sunat_buzon.login_url');
-        $proceso = Process::timeout(150)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
+        $proceso = Process::timeout(isset($datos['leer']) ? 240 : 150)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
         $salida = json_decode(trim($proceso->output()), true);
         if (! is_array($salida)) {
             return ['estado' => 'ERROR', 'mensaje' => 'El lector del buzón no respondió: '.mb_substr(trim($proceso->errorOutput()) ?: 'sin respuesta', 0, 200), 'mensajes' => []];

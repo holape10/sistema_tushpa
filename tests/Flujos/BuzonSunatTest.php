@@ -5,6 +5,7 @@ namespace Tests\Flujos;
 use App\Models\Empresa;
 use App\Support\Sunat\BuzonSol;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /** Buzón SOL de SUNAT: lo que el lector trae se guarda una sola vez, nunca se da por vacío sin confirmar y se configura por empresa */
 class BuzonSunatTest extends FlujoTestCase
@@ -77,6 +78,33 @@ class BuzonSunatTest extends FlujoTestCase
         $this->from(route('sunat.buzon'))->post(route('sunat.buzon.vistas'))->assertSessionHas('success');
         $this->assertSame(0, DB::table('buzon_sunat')->whereNull('visto_at')->count());
         $this->get(route('inicio'))->assertOk()->assertDontSee('de SUNAT sin ver');
+    }
+
+    public function test_leer_trae_el_contenido_y_el_pdf_de_la_notificacion(): void
+    {
+        Storage::fake('local');
+        $empresa = $this->empresa();
+        $this->lectorDevuelve(['estado' => 'OK', 'mensajes' => [['asunto' => 'Notificación de Orden de Pago N° 0230030998877', 'fecha' => '02/12/2026 08:00:00']]]);
+        BuzonSol::revisar($empresa, null);
+        $id = (int) DB::table('buzon_sunat')->value('id');
+
+        // El lector abre esa notificación (por su fecha y número) y deja en la carpeta lo que bajó de SUNAT
+        BuzonSol::$lector = function (array $datos) {
+            $this->pedidos[] = $datos;
+            file_put_contents($datos['carpeta'].'/OP_0230030998877.pdf', '%PDF-1.4 prueba');
+            file_put_contents($datos['carpeta'].'/captura.png', 'png');
+
+            return ['estado' => 'LEIDO', 'detalle' => "Orden de Pago N° 0230030998877\nImporte: S/ 1,250.00", 'archivos' => [['nombre' => 'OP_0230030998877.pdf'], ['nombre' => '../.env']]];
+        };
+        $this->postJson(route('sunat.buzon.leer', $id))->assertOk()->assertJson(['estado' => 'LEIDO']);
+
+        $this->assertSame(['fecha' => '02/12/2026 08:00', 'numero' => '0230030998877'], end($this->pedidos)['leer']);
+        $n = DB::table('buzon_sunat')->where('id', $id)->first();
+        $this->assertNotNull($n->leido_at);
+        $this->assertSame(['OP_0230030998877.pdf', 'captura.png'], json_decode($n->archivos, true), 'Solo lo que de verdad está en su carpeta.');
+        $this->get(route('sunat.buzon'))->assertOk()->assertSee('Importe: S/ 1,250.00')->assertSee('📄 Ver');
+        $this->get(route('sunat.buzon.archivo', [$id, 'OP_0230030998877.pdf']))->assertOk();
+        $this->get(route('sunat.buzon.archivo', [$id, 'otro.pdf']))->assertNotFound();
     }
 
     public function test_si_no_pudo_leer_la_lista_no_lo_da_por_vacio(): void

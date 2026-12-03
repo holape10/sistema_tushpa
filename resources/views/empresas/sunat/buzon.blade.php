@@ -22,6 +22,12 @@
                 <button name="ver" value="{{ $v }}" class="h-9 px-3 rounded-lg text-sm font-bold {{ $filtro === $v ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600' }}">{{ $t }}</button>
             @endforeach
         </form>
+        @if ($puedeConfigurar && $variasEmpresas && $empresas->contains(fn ($e) => ! $e->activo && $e->conClave))
+            <form method="POST" action="{{ route('sunat.buzon.activar_todas') }}" onsubmit="return confirm('¿Revisar el buzón de todas las empresas que tienen clave SOL?')">
+                @csrf
+                <button class="h-9 px-3 rounded-lg bg-white text-sm font-bold text-indigo-700 hover:bg-indigo-50">📩 Activar en todas</button>
+            </form>
+        @endif
         @if ($sinVer)
             <form method="POST" action="{{ route('sunat.buzon.vistas') }}" onsubmit="return confirm('¿Marcar todas como vistas?')">
                 @csrf
@@ -74,14 +80,34 @@
     {{-- Notificaciones --}}
     <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
         @forelse ($notificaciones as $n)
-            <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at) }" :class="visto ? 'opacity-60' : ''">
+            <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }" :class="visto ? 'opacity-60' : ''">
                 <span class="text-xl">{{ $n->urgente ? '🔴' : '📩' }}</span>
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-slate-800 leading-snug">{{ $n->asunto }}</p>
                     <p class="text-xs text-slate-500 mt-0.5">{{ \Carbon\Carbon::parse($n->fecha)->format('d/m/Y H:i') }}
                         @if ($variasEmpresas && ! $ruc) · {{ $n->NomEmpresa }}@endif
-                        @if ($n->etiqueta) · <span class="font-bold">{{ $n->etiqueta }}</span>@endif</p>
+                        @if ($n->etiqueta) · <span class="font-bold">{{ $n->etiqueta }}</span>@endif
+                        @if ($n->leido_at) · <span class="text-sky-700">abierta el {{ \Carbon\Carbon::parse($n->leido_at)->format('d/m H:i') }}</span>@endif</p>
+                    @if ($n->lectura && $n->lectura !== 'EN_COLA' && ! $n->leido_at)<p class="text-xs text-rose-600 mt-0.5">{{ $n->lectura }}</p>@endif
+                    @if ($n->leido_at)
+                        @php $archivos = json_decode((string) $n->archivos, true) ?: []; @endphp
+                        <div x-show="abierta" x-cloak class="mt-2 rounded-xl bg-slate-50 ring-1 ring-slate-200 p-3 space-y-2">
+                            @if ($n->detalle)<p class="text-sm text-slate-700 whitespace-pre-line">{{ $n->detalle }}</p>@endif
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($archivos as $a)
+                                    <a href="{{ route('sunat.buzon.archivo', [$n->id, $a]) }}" target="_blank" class="h-8 px-3 inline-flex items-center rounded-lg bg-white ring-1 ring-slate-200 text-xs font-bold text-indigo-700 hover:bg-indigo-50">
+                                        {{ $a === 'captura.png' ? '🖼 Cómo se ve en SUNAT' : '📄 '.$a }}</a>
+                                @endforeach
+                            </div>
+                            @if (! $n->detalle && ! $archivos)<p class="text-sm text-slate-500">SUNAT no mostró más contenido.</p>@endif
+                        </div>
+                    @endif
                 </div>
+                @if ($n->leido_at)
+                    <button type="button" @click="abierta = !abierta" class="shrink-0 h-8 px-3 rounded-lg bg-sky-50 text-sky-700 text-xs font-bold hover:bg-sky-100" x-text="abierta ? 'Cerrar' : '📄 Ver'"></button>
+                @else
+                    <button type="button" @click="leer({{ $n->id }}, $el)" class="shrink-0 h-8 px-3 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">📖 Leer</button>
+                @endif
                 <button type="button" @click="marcar({{ $n->id }}, !visto).then(() => visto = !visto)" class="shrink-0 h-8 px-3 rounded-lg text-xs font-bold"
                         :class="visto ? 'text-slate-400 hover:bg-slate-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'" x-text="visto ? 'Visto' : '✓ Marcar visto'"></button>
             </div>
@@ -117,6 +143,31 @@
                 }
             },
             marcar(id, visto) { return post(@js(url('sunat/buzon/visto')) + '/' + id, { visto }); },
+            async leer(id, boton) {
+                if (!confirm('Al abrirla, SUNAT la marcará como leída. ¿Abrir?')) return;
+                boton.disabled = true;
+                boton.textContent = 'Abriendo…';
+                const url = @js(url('sunat/buzon/leer')) + '/' + id;
+                const fin = (ok, texto) => {
+                    if (ok) { location.reload(); return; }
+                    this.avisoOk = false; this.aviso = texto || 'No se pudo abrir.';
+                    boton.disabled = false; boton.textContent = '📖 Leer';
+                };
+                try {
+                    const r = await post(url);
+                    const d = await r.json().catch(() => ({}));
+                    if (r.status === 429) return fin(false, 'Espera unos minutos para volver a intentar.');
+                    if (r.status !== 202) return fin(d.estado === 'LEIDO', d.texto);
+                    // En la cola: se pregunta cada 5 segundos (hasta 5 minutos)
+                    for (let i = 0; i < 60; i++) {
+                        await new Promise(ok => setTimeout(ok, 5000));
+                        const e = await (await fetch(url, { headers: { Accept: 'application/json' } })).json().catch(() => ({}));
+                        if (e.estado === 'LEIDO') return fin(true);
+                        if (e.estado === 'ERROR') return fin(false, e.texto);
+                    }
+                    fin(false, 'SUNAT está demorando: revisa en unos minutos.');
+                } catch (e) { fin(false, 'Sin conexión.'); }
+            },
         };
     }
 </script>

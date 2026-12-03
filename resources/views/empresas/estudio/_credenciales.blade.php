@@ -17,6 +17,11 @@
         @include('partials.ojo_clave')
     </div>
     <p class="text-xs text-slate-400">Con ella se traen los XML de compras y se entra al SIRE. Se guarda cifrada.</p>
+    @if (\Illuminate\Support\Facades\Schema::hasColumn('empresa', 'buzon_activo'))
+        <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            <input type="hidden" name="buzon_activo" value="0">
+            <input type="checkbox" name="buzon_activo" value="1" @checked($e ? ($e->buzon_activo ?? false) : old('buzon_activo')) class="rounded text-indigo-600"> 📩 Revisar su Buzón SUNAT</label>
+    @endif
 </fieldset>
 <fieldset class="space-y-2">
     <legend class="text-xs font-bold uppercase text-slate-500">2 · Credenciales API SUNAT (SIRE)</legend>

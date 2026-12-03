@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 /**
@@ -113,6 +114,63 @@ class BuzonSunatController extends Controller
 
         return response()->json(['estado' => $r->estado, 'texto' => BuzonSol::ESTADOS[$r->estado] ?? $r->estado, 'mensaje' => $r->mensaje, 'nuevas' => (int) $r->nuevas],
             in_array($r->estado, BuzonSol::LEIDO, true) ? 200 : 422);
+    }
+
+    /** Leer: abre la notificación en SUNAT (queda leída allá) y trae su contenido; va a la cola como "Revisar ahora" */
+    public function leer(int $id): JsonResponse
+    {
+        $n = DB::table('buzon_sunat')->where('id', $id)->whereIn('IdEmpresa', $this->rucs())->first();
+        abort_unless($n, 404);
+        if ($n->leido_at) {
+            return response()->json(['estado' => 'LEIDO']);
+        }
+        set_time_limit(300);
+        DB::table('buzon_sunat')->where('id', $id)->update(['lectura' => 'EN_COLA', 'updated_at' => now()]);
+        $enCola = Colas::despachar(new RevisarBuzonSunat(Tenancy::baseActual(), Tenancy::cliente()?->id, (string) $n->IdEmpresa, $id));
+        $n = DB::table('buzon_sunat')->where('id', $id)->first();
+        if ($enCola) {
+            return response()->json(['estado' => 'EN_COLA', 'texto' => 'Abriendo en SUNAT…'], 202);
+        }
+
+        return $n->leido_at ? response()->json(['estado' => 'LEIDO']) : response()->json(['estado' => 'ERROR', 'texto' => $n->lectura ?: 'No se pudo abrir.'], 422);
+    }
+
+    /** Cómo va la lectura (la pantalla pregunta mientras está en la cola) */
+    public function lectura(int $id): JsonResponse
+    {
+        $n = DB::table('buzon_sunat')->where('id', $id)->whereIn('IdEmpresa', $this->rucs())->first(['leido_at', 'lectura']);
+        abort_unless($n, 404);
+
+        return response()->json(['estado' => $n->leido_at ? 'LEIDO' : ($n->lectura === 'EN_COLA' ? 'EN_COLA' : 'ERROR'), 'texto' => $n->lectura]);
+    }
+
+    /** Un archivo de la notificación (el PDF de SUNAT o la captura), dentro del navegador */
+    public function archivo(int $id, string $nombre)
+    {
+        $n = DB::table('buzon_sunat')->where('id', $id)->whereIn('IdEmpresa', $this->rucs())->first();
+        abort_unless($n && in_array($nombre, json_decode((string) $n->archivos, true) ?: [], true), 404);
+        $ruta = BuzonSol::carpeta($n).'/'.basename($nombre);
+        abort_unless(Storage::disk('local')->exists($ruta), 404);
+
+        return Storage::disk('local')->response($ruta, $nombre, [], 'inline');
+    }
+
+    /** Estudio contable: activar el buzón en todas sus empresas que ya tienen clave SOL */
+    public function activarTodas(): RedirectResponse
+    {
+        abort_unless(Auth::user()->esAdmin(), 403, 'Solo el administrador configura el Buzón SUNAT.');
+        $cliente = Tenancy::cliente();
+        $n = 0;
+        foreach (Empresa::whereIn('IdEmpresa', $this->rucs())->where('buzon_activo', false)->get() as $e) {
+            if (BuzonSol::credenciales($e, $cliente)) {
+                $e->buzon_activo = true;
+                $e->save();
+                $n++;
+            }
+        }
+        Bitacora::registrar('sunat.buzon', "Activó la revisión del Buzón SUNAT en {$n} empresa(s)", null, ['alerta' => true]);
+
+        return back()->with('success', $n ? "Buzón activado en {$n} empresa(s)." : 'No hay más empresas con clave SOL para activar.');
     }
 
     /** Todas las que se ven en la pantalla (la empresa elegida o todas) quedan vistas */

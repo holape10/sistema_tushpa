@@ -11,11 +11,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
- * "Revisar ahora" del Buzón SUNAT: el Chrome que entra a SUNAT corre en el trabajador de la cola (no dentro de Apache,
- * que tarda un minuto y en el servidor no puede abrir navegadores). Nunca dos revisiones a la vez del mismo RUC:
- * SUNAT deja una sola sesión.
+ * "Revisar ahora" y "Leer" del Buzón SUNAT: el Chrome que entra a SUNAT corre en el trabajador de la cola (no dentro de
+ * Apache, que tarda un minuto y en el servidor no puede abrir navegadores). Nunca dos a la vez del mismo RUC: SUNAT deja
+ * una sola sesión. Con $notificacion, abre esa notificación y guarda su contenido; sin ella, revisa la lista.
  */
 class RevisarBuzonSunat implements ShouldQueue
 {
@@ -23,28 +24,34 @@ class RevisarBuzonSunat implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 240;
+    public int $timeout = 300;
 
-    public function __construct(public string $base, public ?int $clienteId, public string $ruc) {}
+    public function __construct(public string $base, public ?int $clienteId, public string $ruc, public ?int $notificacion = null) {}
 
     public function handle(): void
     {
-        $candado = Cache::lock('buzon-sunat:'.$this->ruc, 300);
-        if (! $candado->get()) {
-            return;
-        }
         $cliente = $this->clienteId ? Cliente::find($this->clienteId) : null;
-        try {
-            $revisar = function () use ($cliente) {
-                $empresa = Empresa::find($this->ruc);
-                if ($empresa) {
-                    BuzonSol::revisar($empresa, $cliente);
-                    AvisosTelegram::enviar();
+        $trabajo = function () use ($cliente) {
+            $candado = Cache::lock('buzon-sunat:'.$this->ruc, 300);
+            if (! $candado->get()) {
+                if ($this->notificacion) {
+                    DB::table('buzon_sunat')->where('id', $this->notificacion)
+                        ->update(['lectura' => 'Ya se estaba revisando este buzón: vuelve a intentar en un minuto.', 'updated_at' => now()]);
                 }
-            };
-            $cliente ? Tenancy::en($this->base, $revisar) : $revisar();
-        } finally {
-            $candado->release();
-        }
+
+                return;
+            }
+            try {
+                $empresa = Empresa::find($this->ruc);
+                if (! $empresa) {
+                    return;
+                }
+                $this->notificacion ? BuzonSol::leerNotificacion($empresa, $this->notificacion, $cliente) : BuzonSol::revisar($empresa, $cliente);
+                AvisosTelegram::enviar();
+            } finally {
+                $candado->release();
+            }
+        };
+        $cliente ? Tenancy::en($this->base, $trabajo) : $trabajo();
     }
 }

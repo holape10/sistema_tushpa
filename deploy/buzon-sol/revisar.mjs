@@ -2,6 +2,8 @@
 // devuelve en JSON por la salida estándar. Lo llama el sistema (App\Support\Sunat\BuzonSol) con una pantalla virtual en el servidor (pantalla.sh).
 //
 // Entrada (stdin, JSON): { ruc, usuario, clave, login_url?, timeout_ms? }
+//   Modo leer (además): { leer: { fecha: 'dd/mm/yyyy HH:MM', numero?: '...' }, carpeta: '/ruta' } → abre ESA notificación
+//   (SUNAT la marca leída), guarda sus adjuntos y una captura en la carpeta y devuelve { estado: LEIDO, detalle, archivos }
 // Salida (stdout, JSON):  { estado, mensaje, total, origen, mensajes: [{ asunto, fecha, etiqueta }], llaves? }
 //   estado: OK | VACIO | CAPTCHA | LOGIN_FALLIDO | SESION_ACTIVA | TIMEOUT | SIN_CONFIRMAR | ERROR
 //
@@ -135,6 +137,88 @@ async function cerrarSesion(page) {
     }
 }
 
+/** Todo el texto visible de cada marco (para ver qué apareció al abrir la notificación) */
+async function textos(page) {
+    const r = [];
+    for (const frame of page.frames()) {
+        r.push(await frame.evaluate(() => document.body ? document.body.innerText : '').catch(() => ''));
+    }
+    return r.join('\n');
+}
+
+/** Hace clic en la tarjeta de la lista que tiene esa fecha (y ese número, si se sabe) */
+async function abrirTarjeta(page, buscada) {
+    for (const frame of page.frames()) {
+        const ok = await frame.evaluate(({ fecha, numero }) => {
+            const limpia = t => String(t).replace(/\s+/g, ' ');
+            let nodos = [...document.querySelectorAll('.list-group-item')];
+            if (!nodos.length) {
+                nodos = [...document.querySelectorAll('li, tr, div, a')].filter(e => /ASUNTO:/i.test(e.innerText))
+                    .filter(e => ![...e.children].some(h => /ASUNTO:/i.test(h.innerText)));
+            }
+            const el = nodos.find(e => limpia(e.innerText).includes(fecha) && (!numero || limpia(e.innerText).includes(numero)));
+            if (!el) return false;
+            (el.querySelector('a') || el).click();
+            return true;
+        }, buscada).catch(() => false);
+        if (ok) return true;
+    }
+    return false;
+}
+
+/** Guarda lo que se pueda bajar de la notificación abierta: PDFs mostrados en un marco y enlaces de descarga */
+async function guardarAdjuntos(page, contexto, carpeta) {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const archivos = [];
+    const nombreLibre = (n) => {
+        const base = String(n || 'documento.pdf').replace(/[^\w.\-]+/g, '_').slice(-80);
+        let final = base, i = 2;
+        while (archivos.some(a => a.nombre === final)) final = base.replace(/(\.\w+)?$/, `_${i++}$1`);
+        return final;
+    };
+    const guardarUrl = async (url, nombre) => {
+        try {
+            const r = await contexto.request.get(url, { timeout: 30000 });
+            const tipo = r.headers()['content-type'] || '';
+            if (!r.ok() || !/pdf|octet|zip|image/i.test(tipo)) return;
+            const n = nombreLibre(nombre || (path.basename(new URL(url).pathname) || 'documento') + (/pdf/i.test(tipo) && !/\.pdf$/i.test(url) ? '.pdf' : ''));
+            fs.writeFileSync(path.join(carpeta, n), await r.body());
+            archivos.push({ nombre: n });
+        } catch { /* ese no se pudo */ }
+    };
+    // PDFs que SUNAT muestra dentro de un marco
+    for (const frame of page.frames()) {
+        const url = frame.url();
+        if (/\.pdf|descarg|archivo|verDoc|documento/i.test(url) && !/MenuInternet|AutenticaMenu/i.test(url)) await guardarUrl(url);
+    }
+    // Enlaces o botones de descarga: cada uno puede bajar un archivo o abrir otra pestaña con el PDF
+    for (const frame of page.frames()) {
+        const enlaces = frame.locator('a, button').filter({ hasText: /descargar|\.pdf|adjunto|ver documento|ver archivo|constancia/i });
+        const n = Math.min(await enlaces.count().catch(() => 0), 6);
+        for (let i = 0; i < n; i++) {
+            const el = enlaces.nth(i);
+            try {
+                const bajada = page.waitForEvent('download', { timeout: 12000 }).catch(() => null);
+                const pestana = contexto.waitForEvent('page', { timeout: 12000 }).catch(() => null);
+                await el.click({ timeout: 5000 });
+                const [d, p] = await Promise.all([bajada, pestana]);
+                if (d) {
+                    const nom = nombreLibre(d.suggestedFilename());
+                    await d.saveAs(path.join(carpeta, nom));
+                    archivos.push({ nombre: nom });
+                }
+                if (p) {
+                    await p.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+                    await guardarUrl(p.url());
+                    await p.close().catch(() => {});
+                }
+            } catch { /* sigue con el siguiente */ }
+        }
+    }
+    return archivos;
+}
+
 async function main() {
     const d = await leerEntrada();
     const hasta = Date.now() + (Number(d.timeout_ms) || 90000);
@@ -165,6 +249,19 @@ async function main() {
             pantalla = await leerPantalla(page);
             if (pantalla.mensajes.length || (pantalla.total === 0 && lista.status === 200)) break;
             if (lista.json && desdeJson(lista.json).mensajes.length) break;
+        }
+        if (d.leer) {
+            const antes = await textos(page);
+            if (!(await abrirTarjeta(page, d.leer))) return salir({ estado: 'NO_ENCONTRADA', mensaje: 'No se encontró esa notificación en el buzón.', mensajes: [] });
+            await pausa(5000);
+            const despues = await textos(page);
+            const vistas = new Set(antes.split('\n').map(l => l.trim()));
+            const detalle = despues.split('\n').map(l => l.trim()).filter(l => l && !vistas.has(l)).join('\n').slice(0, 20000);
+            const fs = await import('node:fs');
+            fs.mkdirSync(d.carpeta, { recursive: true });
+            await page.screenshot({ path: d.carpeta + '/captura.png', fullPage: true }).catch(() => {});
+            const archivos = await guardarAdjuntos(page, contexto, d.carpeta);
+            return salir({ estado: 'LEIDO', mensaje: null, detalle, archivos, mensajes: [] });
         }
         const porJson = lista.json ? desdeJson(lista.json) : { mensajes: [], llaves: [] };
         const mensajes = pantalla.mensajes.length >= porJson.mensajes.length ? pantalla.mensajes : porJson.mensajes;

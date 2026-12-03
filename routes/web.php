@@ -677,6 +677,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/sunat/buzon/{ruc}/revisar', [BuzonSunatController::class, 'revisar'])->where('ruc', '[0-9]{11}')->middleware('throttle:6,10')->name('sunat.buzon.revisar');
     Route::post('/sunat/buzon/visto/{id}', [BuzonSunatController::class, 'visto'])->whereNumber('id')->name('sunat.buzon.visto');
     Route::post('/sunat/buzon/vistas', [BuzonSunatController::class, 'vistas'])->name('sunat.buzon.vistas');
+    Route::post('/sunat/buzon/activar-todas', [BuzonSunatController::class, 'activarTodas'])->name('sunat.buzon.activar_todas');
+    Route::post('/sunat/buzon/leer/{id}', [BuzonSunatController::class, 'leer'])->whereNumber('id')->middleware('throttle:10,10')->name('sunat.buzon.leer');
+    Route::get('/sunat/buzon/leer/{id}', [BuzonSunatController::class, 'lectura'])->whereNumber('id')->name('sunat.buzon.lectura');
+    Route::get('/sunat/buzon/{id}/archivo/{nombre}', [BuzonSunatController::class, 'archivo'])->whereNumber('id')->where('nombre', '[A-Za-z0-9_.\-]+')->name('sunat.buzon.archivo');
     Route::post('/sunat/resumenes', [SunatController::class, 'resumenEnviar'])->name('sunat.resumen_enviar');
     Route::post('/sunat/resumenes/{id}/consultar', [SunatController::class, 'resumenConsultar'])->whereNumber('id')->name('sunat.resumen_consultar');
     Route::post('/sunat/resumenes/{id}/liberar', [SunatController::class, 'resumenLiberar'])->whereNumber('id')->middleware('throttle:10,1')->name('sunat.resumen_liberar');
