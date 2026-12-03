@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Support\Bitacora;
 use App\Support\CostosFaltantes;
 use App\Support\Excel;
+use App\Support\Impresion\Impresion;
+use App\Support\Impresion\TablaPdf;
 use App\Support\Reportes;
 use App\Support\SucursalesVisibles;
 use Carbon\Carbon;
@@ -119,16 +121,25 @@ class ReporteController extends Controller
         return response()->download($ruta, "$archivo.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }
 
-    /** Más filas que esto no caben en un PDF: se acaba la memoria del servidor (para eso está el Excel) */
-    public const MAX_FILAS_PDF = 2000;
+    /** Más filas que esto ya no es para leer en PDF (para eso está el Excel) */
+    public const MAX_FILAS_PDF = 50000;
+
+    /** Desde aquí el PDF se escribe directo (TablaPdf): el de HTML tarda minutos y se acaba la memoria */
+    public const FILAS_PDF_HTML = 1000;
 
     private function pdf(array $r, string $archivo, string $desde, string $hasta, string $sucursal)
     {
         if (count($r['filas']) > self::MAX_FILAS_PDF) {
             return back()->with('error', 'Son '.number_format(count($r['filas'])).' filas: demasiadas para un PDF. Descárgalo en Excel o elige menos días.');
         }
-        $html = view('empresas.reportes.pdf', $r + ['desde' => $desde, 'hasta' => $hasta, 'sucursal' => $sucursal,
-            'empresa' => DB::table('empresa')->where('IdEmpresa', Auth::user()->IdEmpresa)->first()])->render();
+        $empresa = DB::table('empresa')->where('IdEmpresa', Auth::user()->IdEmpresa)->first();
+        if (count($r['filas']) > self::FILAS_PDF_HTML) {
+            @set_time_limit(300);
+            $contenido = TablaPdf::generar($r, $desde, $hasta, $sucursal, $empresa, Impresion::logoReporteArchivo());
+
+            return response($contenido, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"$archivo.pdf\""]);
+        }
+        $html = view('empresas.reportes.pdf', $r + ['desde' => $desde, 'hasta' => $hasta, 'sucursal' => $sucursal, 'empresa' => $empresa])->render();
         $opciones = new Options;
         $opciones->set('defaultFont', 'DejaVu Sans');
         $opciones->set('isRemoteEnabled', false);

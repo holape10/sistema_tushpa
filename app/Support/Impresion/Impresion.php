@@ -51,6 +51,14 @@ class Impresion
      */
     public static function logoReporte(?int $sucursal = null): ?string
     {
+        $ruta = self::logoReporteArchivo($sucursal);
+
+        return $ruta ? 'data:'.mime_content_type($ruta).';base64,'.base64_encode((string) file_get_contents($ruta)) : null;
+    }
+
+    /** El archivo del logo de los reportes (el de la empresa o, si no tiene, el de la sucursal) */
+    public static function logoReporteArchivo(?int $sucursal = null): ?string
+    {
         $sucursal ??= (int) Auth::user()?->id_empresa_negocio;
         $negocio = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->first(['IdEmpresa', 'logo_suc']);
         if (! $negocio) {
@@ -60,7 +68,7 @@ class Impresion
         foreach ([$empresa, $negocio->logo_suc] as $archivo) {
             $ruta = $archivo ? public_path($archivo) : null;
             if ($ruta && is_file($ruta) && ($tipo = @mime_content_type($ruta)) && str_starts_with($tipo, 'image/')) {
-                return 'data:'.$tipo.';base64,'.base64_encode((string) file_get_contents($ruta));
+                return $ruta;
             }
         }
 
