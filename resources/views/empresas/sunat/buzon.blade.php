@@ -80,10 +80,10 @@
     {{-- Notificaciones --}}
     <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
         @forelse ($notificaciones as $n)
-            <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }" :class="visto ? 'opacity-60' : ''">
+            <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }">
                 <span class="text-xl">{{ $n->urgente ? '🔴' : (($n->buzon ?? '') === 'MENSAJES' ? '📨' : '📩') }}</span>
                 <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-slate-800 leading-snug">{{ $n->asunto }}</p>
+                    <p class="leading-snug" :class="visto && !abierta ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'">{{ $n->asunto }}</p>
                     <p class="text-xs text-slate-500 mt-0.5">{{ \Carbon\Carbon::parse($n->fecha)->format('d/m/Y H:i') }}
                         @if ($variasEmpresas && ! $ruc) · {{ $n->NomEmpresa }}@endif
                         @if (($n->buzon ?? '') === 'MENSAJES') · <span class="font-bold text-slate-600">MENSAJE</span>@endif
@@ -92,8 +92,8 @@
                     @if ($n->lectura && $n->lectura !== 'EN_COLA' && ! $n->leido_at)<p class="text-xs text-rose-600 mt-0.5">{{ $n->lectura }}</p>@endif
                     @if ($n->leido_at)
                         @php $archivos = json_decode((string) $n->archivos, true) ?: []; @endphp
-                        <div x-show="abierta" x-cloak class="mt-2 rounded-xl bg-slate-50 ring-1 ring-slate-200 p-3 space-y-2">
-                            @if ($n->detalle)<p class="text-sm text-slate-700 whitespace-pre-line">{{ $n->detalle }}</p>@endif
+                        <div x-show="abierta" x-cloak class="mt-2 rounded-xl bg-white ring-1 ring-slate-300 p-4 space-y-3">
+                            @if ($n->detalle)<p class="text-base leading-relaxed text-slate-900 whitespace-pre-line">{{ $n->detalle }}</p>@endif
                             <div class="flex flex-wrap gap-2">
                                 @foreach ($archivos as $a)
                                     <a href="{{ route('sunat.buzon.archivo', [$n->id, $a]) }}" target="_blank" class="h-8 px-3 inline-flex items-center rounded-lg bg-white ring-1 ring-slate-200 text-xs font-bold text-indigo-700 hover:bg-indigo-50">
