@@ -4,7 +4,41 @@ document.addEventListener('alpine:init', () => {
     const CFG = window.PV;
     const PORTADOR = { tdicod: '1', num: '00000000', nom: 'VENTA AL PORTADOR', dir: '' };
     const NOMBRES_COMPROBANTE = { '01': 'Factura', '03': 'Boleta', '13': 'N. Venta' };
-    const CLAVE_BORRADOR = (CFG.farmacia ? 'pv_farmacia_' : 'pv_escritorio_') + CFG.usuario;
+    const BASE_BORRADOR = (CFG.farmacia ? 'pv_farmacia_' : 'pv_escritorio_') + CFG.usuario;
+
+    /**
+     * Cada ventana tiene su propia venta en curso: con dos ventanas abiertas, una no recupera lo de la otra.
+     * La ventana se reconoce al recargar (sessionStorage). Cada ventana abierta avisa que sigue viva; una ventana nueva
+     * solo recupera la venta de una ventana que ya se cerró (o se colgó), como antes.
+     */
+    const VIVA = 3 * 60000; // las pestañas de fondo avisan poco (el navegador las frena)
+    const INSTANCIA = Math.random().toString(36).slice(2);
+    const borradores = () => Object.keys(localStorage).filter(k => k === BASE_BORRADOR || k.startsWith(BASE_BORRADOR + '_v'));
+    const leerBorrador = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+    const enUso = (b) => b && b.instancia && b.instancia !== INSTANCIA && b.vivo && Date.now() - b.vivo < VIVA;
+    const CLAVE_BORRADOR = (() => {
+        try {
+            let id = sessionStorage.getItem('pv_ventana');
+            // Pestaña duplicada: trae el mismo código que la original, que sigue abierta
+            if (!id || enUso(leerBorrador(BASE_BORRADOR + '_v' + id))) {
+                id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+                sessionStorage.setItem('pv_ventana', id);
+            }
+            const clave = BASE_BORRADOR + '_v' + id;
+            // Ventana nueva sin venta: recupera la de una ventana que ya se cerró (la más reciente)
+            if (!leerBorrador(clave)?.carrito?.length) {
+                const huerfana = borradores().filter(k => k !== clave).map(k => ({ k, b: leerBorrador(k) }))
+                    .filter(x => x.b?.carrito?.length && !enUso(x.b)).sort((a, z) => (z.b.vivo || 0) - (a.b.vivo || 0))[0];
+                if (huerfana) {
+                    localStorage.setItem(clave, JSON.stringify(huerfana.b));
+                    localStorage.removeItem(huerfana.k);
+                }
+            }
+            return clave;
+        } catch (e) {
+            return BASE_BORRADOR;
+        }
+    })();
     const redondear = n => Math.round((Number(n) || 0) * 100) / 100;
 
     // Internet lento: lo ya buscado se guarda 60 s (escribir más letras filtra aquí mismo, sin volver a pedir)
@@ -163,15 +197,26 @@ document.addEventListener('alpine:init', () => {
                 // La venta que se corrige y la atención de la clínica no reemplazan el borrador de la venta en curso
                 if (this.edicion || this.clinicaId) return;
                 try {
+                    // Sin productos no se guarda nada (no quedan borradores vacíos de cada ventana)
+                    if (!this.carrito.length && !this.proformaId) { localStorage.removeItem(CLAVE_BORRADOR); return; }
                     localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({
                         carrito: this.carrito.map(({ flash, key, ...it }) => it), observaciones: this.observaciones,
-                        proformaId: this.proformaId, proformaNumero: this.proformaNumero,
+                        proformaId: this.proformaId, proformaNumero: this.proformaNumero, instancia: INSTANCIA, vivo: Date.now(),
                     }));
                 } catch (e) { /* sin almacenamiento */ }
             };
+            // Esta ventana sigue abierta: su venta no la toma otra ventana
+            setInterval(() => { if (this.carrito.length) guardar(); }, 20000);
+            // Al cerrar o recargar se suelta (al recargar la misma ventana la recupera; si se cerró, la toma la próxima)
+            window.addEventListener('pagehide', () => {
+                const b = leerBorrador(CLAVE_BORRADOR);
+                if (b) { try { localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ ...b, vivo: 0 })); } catch (e) { /* sin almacenamiento */ } }
+            });
             this.$watch('carrito', guardar);
             this.$watch('observaciones', guardar);
             this.$watch('proformaId', guardar);
+            // La venta recuperada ya es de esta ventana (otra ventana no la toma)
+            if (this.carrito.length) guardar();
 
             this.$nextTick(() => this.enfocarInicio());
         },
