@@ -46,7 +46,12 @@ google-chrome --version
 
 echo "==> Playwright (usa el Chrome instalado: no descarga otro navegador)"
 cd "${DIR}/deploy/buzon-sol"
-PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-audit --no-fund --omit=dev >/dev/null
+# Si la conexión con npm se corta (ECONNRESET), se reintenta solo
+for intento in 1 2 3; do
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-audit --no-fund --omit=dev --fetch-retries=5 --fetch-retry-mintimeout=20000 >/dev/null && break
+    [ "${intento}" = 3 ] && { echo "npm no pudo descargar Playwright (problema de red). Vuelve a correr este instalador en unos minutos."; exit 1; }
+    echo "    se cortó la descarga, reintentando (${intento}/3)…"; sleep 15
+done
 chown -R apache:apache "${DIR}/deploy/buzon-sol"
 command -v restorecon >/dev/null && restorecon -R "${DIR}/deploy/buzon-sol" || true
 
