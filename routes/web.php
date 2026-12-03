@@ -676,6 +676,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sunat/buzon/{ruc}', [BuzonSunatController::class, 'guardar'])->where('ruc', '[0-9]{11}')->name('sunat.buzon.guardar');
     Route::post('/sunat/buzon/{ruc}/revisar', [BuzonSunatController::class, 'revisar'])->where('ruc', '[0-9]{11}')->middleware('throttle:6,10')->name('sunat.buzon.revisar');
     Route::post('/sunat/buzon/visto/{id}', [BuzonSunatController::class, 'visto'])->whereNumber('id')->name('sunat.buzon.visto');
+    Route::post('/sunat/buzon/vistas', [BuzonSunatController::class, 'vistas'])->name('sunat.buzon.vistas');
     Route::post('/sunat/resumenes', [SunatController::class, 'resumenEnviar'])->name('sunat.resumen_enviar');
     Route::post('/sunat/resumenes/{id}/consultar', [SunatController::class, 'resumenConsultar'])->whereNumber('id')->name('sunat.resumen_consultar');
     Route::post('/sunat/resumenes/{id}/liberar', [SunatController::class, 'resumenLiberar'])->whereNumber('id')->middleware('throttle:10,1')->name('sunat.resumen_liberar');

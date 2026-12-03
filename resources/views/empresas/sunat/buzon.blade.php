@@ -22,6 +22,13 @@
                 <button name="ver" value="{{ $v }}" class="h-9 px-3 rounded-lg text-sm font-bold {{ $filtro === $v ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600' }}">{{ $t }}</button>
             @endforeach
         </form>
+        @if ($sinVer)
+            <form method="POST" action="{{ route('sunat.buzon.vistas') }}" onsubmit="return confirm('¿Marcar todas como vistas?')">
+                @csrf
+                @if ($ruc)<input type="hidden" name="empresa" value="{{ $ruc }}">@endif
+                <button class="h-9 px-3 rounded-lg bg-white text-sm font-bold text-emerald-700 hover:bg-emerald-50">✓ Marcar todas vistas</button>
+            </form>
+        @endif
     </div>
 
     {{-- Empresas: si se revisan, cómo fue la última vez y revisar ahora --}}

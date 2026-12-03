@@ -115,6 +115,16 @@ class BuzonSunatController extends Controller
             in_array($r->estado, BuzonSol::LEIDO, true) ? 200 : 422);
     }
 
+    /** Todas las que se ven en la pantalla (la empresa elegida o todas) quedan vistas */
+    public function vistas(Request $request): RedirectResponse
+    {
+        $rucs = $this->rucs();
+        $ruc = in_array($request->get('empresa'), $rucs, true) ? [$request->get('empresa')] : $rucs;
+        $n = DB::table('buzon_sunat')->whereIn('IdEmpresa', $ruc)->whereNull('visto_at')->update(['visto_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', "{$n} notificación(es) marcadas como vistas.");
+    }
+
     /** Marcar como vista (solo aquí: en SUNAT no se toca) */
     public function visto(Request $request, int $id): JsonResponse
     {

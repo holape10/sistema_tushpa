@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Http\Controllers\TurnoController;
 use App\Models\Turno;
 use App\Models\User;
+use App\Support\Sunat\BuzonSol;
 use App\View\Composers\MenuComposer;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -205,6 +206,17 @@ class TableroInicio
             if ($raros) {
                 $lista[] = ['icono' => '⚠️', 'nivel' => 'bajo', 'titulo' => $raros.' producto(s) con costos absurdos en el kardex',
                     'detalle' => 'Inflan el valor del inventario', 'url' => route('kardex.inventario'), 'boton' => 'Corregir'];
+            }
+        }
+
+        if (($user->esAdmin() || $user->tieneModulo('/sunat/buzon')) && BuzonSol::disponible()) {
+            $rucs = Estudio::activo() ? Estudio::empresas($user)->pluck('IdEmpresa')->all() : [(string) $user->IdEmpresa];
+            $buzon = DB::table('buzon_sunat')->whereIn('IdEmpresa', $rucs)->whereNull('visto_at')
+                ->selectRaw('COUNT(*) as n, COALESCE(SUM(urgente), 0) as urgentes')->first();
+            if ($buzon->n) {
+                $lista[] = ['icono' => $buzon->urgentes ? '🔴' : '📩', 'nivel' => $buzon->urgentes ? 'alto' : 'medio',
+                    'titulo' => $buzon->n.' notificación(es) de SUNAT sin ver', 'detalle' => $buzon->urgentes ? $buzon->urgentes.' urgente(s)' : 'En tu Buzón SOL',
+                    'url' => route('sunat.buzon', ['ver' => 'nuevas']), 'boton' => 'Ver'];
             }
         }
 

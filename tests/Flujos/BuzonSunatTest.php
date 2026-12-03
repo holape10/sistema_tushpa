@@ -60,6 +60,25 @@ class BuzonSunatTest extends FlujoTestCase
         $this->assertSame(3, DB::table('buzon_sunat')->where('IdEmpresa', $empresa->IdEmpresa)->count());
     }
 
+    public function test_las_tildes_danadas_de_sunat_se_guardan_bien_y_salen_en_el_inicio(): void
+    {
+        $empresa = $this->empresa();
+        $this->lectorDevuelve(['estado' => 'OK', 'mensajes' => [
+            ['asunto' => 'NotificaciÃ³n de ResoluciÃ³n Coactiva NÂ° 1230071042313', 'fecha' => '18/06/2026 15:00:00'],
+            ['asunto' => 'Notificación Carta N° 009491320267M0300', 'fecha' => '16/11/2026 16:49:00'],
+        ]]);
+
+        BuzonSol::revisar($empresa, null);
+
+        $coactiva = DB::table('buzon_sunat')->where('numero', '1230071042313')->first();
+        $this->assertSame(['Notificación de Resolución Coactiva N° 1230071042313', 1], [$coactiva->asunto, (int) $coactiva->urgente]);
+        $this->get(route('inicio'))->assertOk()->assertSee('2 notificación(es) de SUNAT sin ver')->assertSee('1 urgente(s)');
+
+        $this->from(route('sunat.buzon'))->post(route('sunat.buzon.vistas'))->assertSessionHas('success');
+        $this->assertSame(0, DB::table('buzon_sunat')->whereNull('visto_at')->count());
+        $this->get(route('inicio'))->assertOk()->assertDontSee('de SUNAT sin ver');
+    }
+
     public function test_si_no_pudo_leer_la_lista_no_lo_da_por_vacio(): void
     {
         $empresa = $this->empresa();

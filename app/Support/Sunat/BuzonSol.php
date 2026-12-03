@@ -95,10 +95,11 @@ class BuzonSol
         $nuevas = in_array($estado, self::LEIDO, true) ? self::guardar((string) $empresa->IdEmpresa, $r['mensajes'] ?? []) : collect();
 
         $antes = DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->orderByDesc('id')->value('estado');
+        $primeraLectura = ! DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->whereIn('estado', self::LEIDO)->exists();
         DB::table('buzon_sunat_revisiones')->insert(['IdEmpresa' => $empresa->IdEmpresa, 'estado' => $estado,
             'mensaje' => isset($r['mensaje']) ? mb_substr((string) $r['mensaje'], 0, 255) : null,
             'total' => isset($r['total']) ? (int) $r['total'] : null, 'nuevas' => $nuevas->count(), 'created_at' => now()]);
-        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null);
+        self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura);
 
         return ['estado' => $estado, 'mensaje' => $r['mensaje'] ?? null, 'nuevas' => $nuevas->count(), 'total' => isset($r['total']) ? (int) $r['total'] : null];
     }
@@ -132,7 +133,7 @@ class BuzonSol
     {
         $nuevas = collect();
         foreach ($mensajes as $m) {
-            $asunto = trim(preg_replace('/\s+/', ' ', (string) ($m['asunto'] ?? '')));
+            $asunto = self::reparar(trim(preg_replace('/\s+/', ' ', (string) ($m['asunto'] ?? ''))));
             try {
                 $fecha = Carbon::createFromFormat('d/m/Y H:i:s', (string) ($m['fecha'] ?? ''));
             } catch (\Throwable) {
@@ -141,15 +142,13 @@ class BuzonSol
             if ($asunto === '' || ! $fecha) {
                 continue;
             }
-            $huella = sha1($ruc.'|'.$fecha->format('Y-m-d H:i:s').'|'.mb_strtoupper($asunto));
-            if (DB::table('buzon_sunat')->where('IdEmpresa', $ruc)->where('huella', $huella)->exists()) {
+            $datos = self::datos($ruc, $asunto, $fecha);
+            if (DB::table('buzon_sunat')->where('IdEmpresa', $ruc)->where('huella', $datos['huella'])->exists()) {
                 continue;
             }
-            preg_match('/Notificaci[oó]n\s+(?:de\s+)?(?<tipo>.+?)\s+N\s*\.?\s*[°º]\s*(?<num>\d[\dA-Z-]{5,})/iu', $asunto, $t);
-            $fila = ['IdEmpresa' => $ruc, 'huella' => $huella, 'asunto' => mb_substr($asunto, 0, 500), 'fecha' => $fecha,
-                'etiqueta' => mb_substr(trim((string) ($m['etiqueta'] ?? '')), 0, 80) ?: null,
-                'tipo' => isset($t['tipo']) ? mb_substr(mb_strtoupper(trim($t['tipo'])), 0, 80) : null, 'numero' => $t['num'] ?? null,
-                'urgente' => (bool) preg_match(self::URGENTES, $asunto), 'created_at' => now(), 'updated_at' => now()];
+            $fila = ['IdEmpresa' => $ruc, 'asunto' => mb_substr($asunto, 0, 500), 'fecha' => $fecha,
+                'etiqueta' => mb_substr(self::reparar(trim((string) ($m['etiqueta'] ?? ''))), 0, 80) ?: null,
+                'created_at' => now(), 'updated_at' => now()] + $datos;
             $fila['id'] = DB::table('buzon_sunat')->insertGetId($fila);
             $nuevas->push((object) $fila);
         }
@@ -157,11 +156,47 @@ class BuzonSol
         return $nuevas;
     }
 
-    /** Telegram: cada notificación nueva; y si deja de poder entrar (una sola vez, hasta que vuelva a funcionar) */
-    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje): void
+    /**
+     * Huella (para no guardar dos veces la misma), tipo, número y si es urgente, a partir del asunto.
+     *
+     * @return array{huella: string, tipo: ?string, numero: ?string, urgente: bool}
+     */
+    public static function datos(string $ruc, string $asunto, Carbon $fecha): array
+    {
+        preg_match('/Notificaci[oó]n\s+(?:de\s+)?(?<tipo>.+?)\s+N\s*\.?\s*[°º]\s*(?<num>\d[\dA-Z-]{5,})/iu', $asunto, $t);
+
+        return ['huella' => sha1($ruc.'|'.$fecha->format('Y-m-d H:i:s').'|'.mb_strtoupper($asunto)),
+            'tipo' => isset($t['tipo']) ? mb_substr(mb_strtoupper(trim($t['tipo'])), 0, 80) : null, 'numero' => $t['num'] ?? null,
+            'urgente' => (bool) preg_match(self::URGENTES, $asunto)];
+    }
+
+    /**
+     * Algunos asuntos llegan de SUNAT con las tildes dañadas ("NotificaciÃ³n", "NÂ°"): se devuelven a su forma correcta.
+     */
+    public static function reparar(string $texto): string
+    {
+        if (! preg_match('/[ÃÂ][\x{80}-\x{BF}]/u', $texto) || preg_match('/[^\x{0}-\x{FF}]/u', $texto)) {
+            return $texto;
+        }
+        $bien = mb_convert_encoding($texto, 'ISO-8859-1', 'UTF-8');
+
+        return mb_check_encoding($bien, 'UTF-8') ? $bien : $texto;
+    }
+
+    /**
+     * Telegram: cada notificación nueva; y si deja de poder entrar (una sola vez, hasta que vuelva a funcionar). La primera
+     * vez que se lee un buzón no se avisa una por una (todo lo de antes saldría "nuevo"): va un solo resumen.
+     */
+    private static function avisar(Empresa $empresa, Collection $nuevas, string $estado, ?string $antes, ?string $mensaje, bool $primeraLectura = false): void
     {
         $destinos = [(string) $empresa->IdEmpresa, (string) Estudio::ruc()];
         $nombre = $empresa->NomEmpresa.' ('.$empresa->IdEmpresa.')';
+        if ($primeraLectura && $nuevas->isNotEmpty()) {
+            $urgentes = $nuevas->where('urgente', true)->count();
+            AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', "📩 Buzón SUNAT conectado\n{$nombre}\n\nHay {$nuevas->count()} notificación(es) en tu buzón"
+                .($urgentes ? ", {$urgentes} urgente(s)" : '').'. Desde ahora te aviso cada nueva.');
+            $nuevas = collect();
+        }
         foreach ($nuevas->sortBy('fecha') as $n) {
             AvisosTelegram::aEmpresas($destinos, 'telegram_sunat', ($n->urgente ? '🔴 ' : '📩 ')."SUNAT te dejó una notificación\n{$nombre}\n\n{$n->asunto}\n🗓 "
                 .Carbon::parse($n->fecha)->format('d/m/Y H:i')."\n\nRevísala en tu Buzón SOL: el sistema solo lee la lista, no la abre.");
