@@ -9,6 +9,7 @@ use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /**
  * Trae de SUNAT el XML de una factura que le emitieron al cliente, por json.pe con su Clave SOL principal (la que se
@@ -62,7 +63,8 @@ class XmlJsonPe
     /**
      * El XML de un comprobante recibido.
      *
-     * @return array{xml: ?string, error: ?string, detener: bool} detener = no sigas pidiendo (clave o token mal, sin créditos)
+     * @return array{xml: ?string, error: ?string, detener: bool, ocupado?: bool} detener = no sigas pidiendo (clave o token
+     *                                                                            mal, sin créditos); ocupado = json.pe pide esperar
      */
     public static function traer(string $ruc, string $rucEmisor, string $tipo, string $serie, string $numero): array
     {
@@ -71,13 +73,26 @@ class XmlJsonPe
             return ['xml' => null, 'error' => self::falta(), 'detener' => true];
         }
         try {
-            $r = Http::timeout(45)->acceptJson()->withToken(config('services.jsonpe.token'))
-                ->post(rtrim(config('services.jsonpe.url'), '/').'/sunat/xml', [
-                    'ruc' => $ruc, 'usuario' => $sol['usuario'], 'password' => $sol['clave'],
-                    'proveedor' => $rucEmisor, 'tipo_doc' => $tipo, 'serie' => $serie, 'correlativo' => $numero,
-                ]);
+            // Otro usuario (otra empresa del estudio) está trayendo XML a la vez: json.pe pide esperar; se reintenta
+            foreach ([0, 2, 4] as $espera) {
+                if ($espera) {
+                    Sleep::sleep($espera);
+                }
+                $r = Http::timeout(45)->acceptJson()->withToken(config('services.jsonpe.token'))
+                    ->post(rtrim(config('services.jsonpe.url'), '/').'/sunat/xml', [
+                        'ruc' => $ruc, 'usuario' => $sol['usuario'], 'password' => $sol['clave'],
+                        'proveedor' => $rucEmisor, 'tipo_doc' => $tipo, 'serie' => $serie, 'correlativo' => $numero,
+                    ]);
+                if ($r->status() !== 429) {
+                    break;
+                }
+            }
         } catch (\Throwable) {
             return ['xml' => null, 'error' => 'json.pe no respondió. Intenta en unos minutos.', 'detener' => true];
+        }
+        if ($r->status() === 429) {
+            // Sigue ocupado: la pantalla espera unos segundos y continúa sola (no es un error del comprobante)
+            return ['xml' => null, 'error' => 'json.pe está ocupado.', 'detener' => false, 'ocupado' => true];
         }
         // Cada consulta que llegó a json.pe usa créditos: se cuenta para el panel de TUSHPA
         $resultado = self::respuesta($r);
@@ -91,7 +106,7 @@ class XmlJsonPe
     {
         $mensaje = trim((string) ($r->json('message') ?? ''));
         // Token, créditos o la Clave SOL: si fallan, fallarán todas las demás
-        if (in_array($r->status(), [401, 402, 403, 429], true) || preg_match('/token|cr[eé]dito|saldo|clave|contrase|usuario|credencial|autentic/i', $mensaje) && ! $r->json('success')) {
+        if (in_array($r->status(), [401, 402, 403], true) || preg_match('/token|cr[eé]dito|saldo|clave|contrase|usuario|credencial|autentic/i', $mensaje) && ! $r->json('success')) {
             return ['xml' => null, 'error' => 'json.pe: '.($mensaje ?: 'HTTP '.$r->status()), 'detener' => true];
         }
         if (! $r->successful() || ! $r->json('success')) {

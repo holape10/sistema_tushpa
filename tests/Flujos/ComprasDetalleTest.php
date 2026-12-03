@@ -13,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Tests\Unit\CompraXmlTest;
 
 /** El contador sube los XML de las compras, pone la cuenta a cada línea (el sistema aprende) y saca el CONCAR con detalle */
@@ -198,6 +199,24 @@ class ComprasDetalleTest extends FlujoTestCase
         $this->postJson(route('sire.detalle.traer', ['periodo' => '202607']))->assertJson(['ok' => false])
             ->assertJsonPath('mensaje', fn ($m) => str_contains($m, 'clave SOL'));
         Http::assertSentCount(1);
+    }
+
+    public function test_si_json_pe_esta_ocupado_con_otra_empresa_espera_y_sigue_sin_detenerse(): void
+    {
+        Sleep::fake();
+        $this->propuesta();
+        config(['services.jsonpe.token' => 'token-de-prueba']);
+        app()->instance('tenancy.cliente', (new Cliente)->forceFill(['ruc' => $this->usuario->IdEmpresa, 'sol_usuario' => 'USUARIO1', 'sol_clave' => 'clave']));
+        Http::fake(['*' => Http::sequence()->push(['message' => 'Too Many Requests'], 429)->push(['message' => 'Too Many Requests'], 429)
+            ->push(['message' => 'Too Many Requests'], 429)->whenEmpty(Http::response(['success' => false, 'message' => 'Comprobante no encontrado']))]);
+
+        $this->postJson(route('sire.detalle.traer', ['periodo' => '202607']))->assertOk()
+            ->assertJson(['ok' => true, 'traidos' => 0, 'esperar' => 8])->assertJsonCount(0, 'errores');
+
+        Http::assertSentCount(3);
+        Sleep::assertSleptTimes(2);
+        // No quedó como fallido: la próxima vez se vuelve a pedir
+        $this->postJson(route('sire.detalle.traer', ['periodo' => '202607']))->assertJson(['ok' => true])->assertJsonCount(2, 'errores');
     }
 
     public function test_si_json_pe_solo_devuelve_la_constancia_cdr_no_gasta_mas_creditos(): void

@@ -290,6 +290,12 @@
                             break;
                         }
                         this.progreso = `${traidos} XML traídos` + (sinXml ? ` · ${sinXml} que SUNAT no entregó (${[...motivos].slice(0, 2).join(' · ')})` : '');
+                        // json.pe atiende a otro usuario a la vez: se espera y se sigue solo
+                        if (d.esperar) {
+                            this.progreso += ' · json.pe ocupado, sigue en unos segundos…';
+                            await new Promise(ok => setTimeout(ok, d.esperar * 1000));
+                            continue;
+                        }
                         if (!d.quedan) break;
                     }
                 } catch (e) {

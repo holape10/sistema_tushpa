@@ -157,6 +157,13 @@ class SireDetalleController extends Controller
         // De a dos: cada XML demora unos segundos en SUNAT y así la pantalla muestra el avance seguido
         foreach ($pendientes->take(2) as $c) {
             $r = XmlJsonPe::traer($ruc, $c['ruc'], $c['tipo'], $c['serie'], $c['numero']);
+            // json.pe ocupado con otro pedido: la pantalla espera y sigue (este comprobante no cuenta como fallido)
+            if (! empty($r['ocupado'])) {
+                Cache::put($claveFallidos, $fallidos, now()->addHours(12));
+
+                return response()->json(['ok' => true, 'traidos' => $traidos, 'errores' => $errores, 'pendientes' => $pendientes->count(),
+                    'quedan' => max(1, $pendientes->count() - $traidos), 'esperar' => 8]);
+            }
             if ($r['xml'] && ($leido = CompraXml::leer($r['xml'])) && ComprasDetalle::guardar($ruc, [$leido])['nuevos']) {
                 $traidos++;
 

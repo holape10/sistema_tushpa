@@ -210,6 +210,13 @@ class EstudioDescargas
 
                 continue;
             }
+            // json.pe ocupado (otra empresa trayendo a la vez): sigue en el próximo paso, sin marcarlo como fallido
+            if (! empty($r['ocupado'])) {
+                DB::table('estudio_descargas')->where('id', $f->id)->update(['estado' => 'PROCESO', 'cantidad' => $f->cantidad + $traidos,
+                    'fallidos' => json_encode($fallidos), 'mensaje' => ($f->cantidad + $traidos).' traído(s), json.pe ocupado: sigue en un momento…', 'updated_at' => now()]);
+
+                return;
+            }
             if ($r['detener']) {
                 self::marcar($f, 'ERROR', $r['error'] ?? 'json.pe no respondió.', $f->cantidad + $traidos);
 
