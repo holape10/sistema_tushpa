@@ -104,16 +104,28 @@ class BuzonSol
      *
      * @return array{estado: string, mensaje: ?string, nuevas: int, total: ?int}
      */
-    public static function revisar(Empresa $empresa, ?Cliente $cliente): array
+    public static function revisar(Empresa $empresa, ?Cliente $cliente, bool $conSunafil = true): array
     {
         $r = self::revisarSistema($empresa, $cliente, 'SUNAT');
-        if (self::conSunafil() && $empresa->buzon_sunafil) {
-            $s = self::revisarSistema($empresa, $cliente, 'SUNAFIL');
+        if ($conSunafil && self::revisaSunafil($empresa)) {
+            $s = self::revisarSunafil($empresa, $cliente);
             $r['nuevas'] += $s['nuevas'];
             $r['sunafil'] = $s;
         }
 
         return $r;
+    }
+
+    /** ¿Esta empresa revisa también la casilla de SUNAFIL? */
+    public static function revisaSunafil(Empresa $empresa): bool
+    {
+        return self::conSunafil() && (bool) $empresa->buzon_sunafil;
+    }
+
+    /** Solo la casilla de SUNAFIL (con "Revisar ahora" va en su propia tarea: las dos juntas pasan el tiempo de la cola) */
+    public static function revisarSunafil(Empresa $empresa, ?Cliente $cliente): array
+    {
+        return self::revisarSistema($empresa, $cliente, 'SUNAFIL');
     }
 
     /** @return array{estado: string, mensaje: ?string, nuevas: int, total: ?int} */

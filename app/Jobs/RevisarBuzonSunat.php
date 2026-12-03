@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Central\Cliente;
 use App\Models\Empresa;
 use App\Support\AvisosTelegram;
+use App\Support\Colas;
 use App\Support\Sunat\BuzonSol;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Bus\Queueable;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * "Revisar ahora" y "Leer" del Buzón SUNAT: el Chrome que entra a SUNAT corre en el trabajador de la cola (no dentro de
  * Apache, que tarda un minuto y en el servidor no puede abrir navegadores). Nunca dos a la vez del mismo RUC: SUNAT deja
- * una sola sesión. Con $notificacion, abre esa notificación y guarda su contenido; sin ella, revisa la lista.
+ * una sola sesión. Con $notificacion, abre esa notificación; si no, revisa la lista del Buzón SUNAT y, si la empresa
+ * revisa SUNAFIL, deja en la cola otra tarea para su casilla (cada una con su tiempo: juntas pasan el límite).
  */
 class RevisarBuzonSunat implements ShouldQueue
 {
@@ -26,12 +28,13 @@ class RevisarBuzonSunat implements ShouldQueue
 
     public int $timeout = 300;
 
-    public function __construct(public string $base, public ?int $clienteId, public string $ruc, public ?int $notificacion = null) {}
+    public function __construct(public string $base, public ?int $clienteId, public string $ruc, public ?int $notificacion = null, public string $sistema = 'SUNAT') {}
 
     public function handle(): void
     {
         $cliente = $this->clienteId ? Cliente::find($this->clienteId) : null;
-        $trabajo = function () use ($cliente) {
+        $sigueSunafil = false;
+        $trabajo = function () use ($cliente, &$sigueSunafil) {
             $candado = Cache::lock('buzon-sunat:'.$this->ruc, 300);
             if (! $candado->get()) {
                 if ($this->notificacion) {
@@ -46,12 +49,22 @@ class RevisarBuzonSunat implements ShouldQueue
                 if (! $empresa) {
                     return;
                 }
-                $this->notificacion ? BuzonSol::leerNotificacion($empresa, $this->notificacion, $cliente) : BuzonSol::revisar($empresa, $cliente);
+                if ($this->notificacion) {
+                    BuzonSol::leerNotificacion($empresa, $this->notificacion, $cliente);
+                } elseif ($this->sistema === 'SUNAFIL') {
+                    BuzonSol::revisarSunafil($empresa, $cliente);
+                } else {
+                    BuzonSol::revisar($empresa, $cliente, false);
+                    $sigueSunafil = BuzonSol::revisaSunafil($empresa);
+                }
                 AvisosTelegram::enviar();
             } finally {
                 $candado->release();
             }
         };
         $cliente ? Tenancy::en($this->base, $trabajo) : $trabajo();
+        if ($sigueSunafil) {
+            Colas::despachar(new self($this->base, $this->clienteId, $this->ruc, null, 'SUNAFIL'));
+        }
     }
 }
