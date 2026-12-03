@@ -156,3 +156,41 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+# TUSHPA (marca blanca WILCAT): lo propio de este sistema
+
+## Entorno
+- PHP de Laragon (el PATH trae 7.2): `/c/laragon/bin/php/php-8.3.30-Win32-vs16-x64/php artisan ...`
+- Producción: VPS Contabo con AlmaLinux 10 y Apache. Se despliega con `git push` y en el servidor `bash actualizar.sh`.
+  Ahí `php artisan` se corre como `sudo -u apache php artisan ...` (si no, quedan archivos de root en `storage/` y da error 500).
+- `deploy/actualizar.sh` decide solo si pone mantenimiento. Una migración que cambie o corrija datos de tablas de ventas,
+  stock o caja lleva el comentario `// MANTENIMIENTO: motivo`.
+
+## Multiempresa
+- Cada cliente tiene su propia base. `Tenancy::en($base, fn)` trabaja en otra base; `Tenancy::cliente()` es el cliente actual
+  (modelo central `Cliente`). La conexión `padron` es global (SSCO, comunicados de SUNAT).
+- Estudio contable (un contador que lleva varias empresas): `App\Support\Estudio` (`activo()`, `ruc()`).
+- Migraciones aditivas con guardas `Schema::hasTable/hasColumn`, y el código tolera que la columna aún no exista
+  (las bases de los clientes se migran en momentos distintos).
+
+## Reglas que ya costaron errores
+- Caché: `serializable_classes` está en `false`. `Cache::remember` debe guardar **arreglos**, nunca objetos ni `stdClass`
+  (en producción vuelven como objeto incompleto y dan error 500).
+- Correlativos: `Comprobante::emitir` bloquea la sucursal (`lockForUpdate`). La caja sin internet usa una serie propia por PC,
+  salvo que la sucursal active `offline_serie_sucursal` (una sola caja).
+- PDF grandes: Dompdf con tablas de miles de filas se queda sin memoria. Desde 1,000 filas los reportes usan
+  `App\Support\Impresion\TablaPdf` (escribe directo sobre el lienzo).
+- Trabajos en cola: `Colas::despachar` (cola `database`, trabajos con `$timeout` 300).
+
+## Pantallas
+- Todo en español, con textos cortos y directos. Nada de explicaciones largas en la interfaz.
+- Blade + Alpine + Tailwind (`npm run build`). Las cajas (punto-venta.js, pos-movil.js, caja-sin-internet.js…) son archivos
+  sueltos en `public/js`. Después de cambiarlos, revisar la sintaxis con `node --check archivo.js`.
+- Comentarios y PHPDoc en español, explicando el porqué.
+
+## Pruebas
+- Las de flujo están en `tests/Flujos` y extienden `FlujoTestCase`: MySQL `bd_pruebas_tushpa` dentro de una transacción,
+  con la fecha fija en 2026-10-30 12:00. Ayudas: `producto()`, `venta()`, `cabecera()`, `stock()`, `$this->credito`,
+  `$this->contado`, `$this->sucursal`.
+- Una prueba nueva va en el archivo de `tests/Flujos` del mismo tema.
+- Correr la suite: `php artisan test --compact`. `EtiquetasProductoTest` a veces falla sola: se vuelve a correr.
