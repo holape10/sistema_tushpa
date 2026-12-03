@@ -217,6 +217,9 @@ class BuzonSol
         // En el servidor, con pantalla virtual (Xvfb o Xvnc, según lo que tenga): ver deploy/buzon-sol/pantalla.sh
         $comando = PHP_OS_FAMILY === 'Windows' ? ['node', $script] : ['bash', base_path('deploy/buzon-sol/pantalla.sh'), 'node', $script];
         $datos['login_url'] = config('services.sunat_buzon.login_url');
+        if (($datos['sistema'] ?? '') === 'SUNAFIL' && config('services.sunat_buzon.proxy_sunafil')) {
+            $datos['proxy'] = config('services.sunat_buzon.proxy_sunafil');
+        }
         $proceso = Process::timeout(isset($datos['leer']) ? 240 : 210)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
         $salida = json_decode(trim($proceso->output()), true);
         if (! is_array($salida)) {

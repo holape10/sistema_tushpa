@@ -33,18 +33,20 @@ async function visible(page, selector) {
 }
 
 /** Abre Chrome visible (en el servidor, dentro de la pantalla virtual de xvfb-run) */
-async function abrirNavegador() {
+async function abrirNavegador(proxy) {
+    const opciones = { headless: false, ...(proxy ? { proxy: { server: proxy } } : {}) };
     try {
-        return await chromium.launch({ channel: 'chrome', headless: false });
+        return await chromium.launch({ channel: 'chrome', ...opciones });
     } catch {
-        return await chromium.launch({ headless: false });
+        return await chromium.launch(opciones);
     }
 }
 
 async function login(page, d, hasta) {
     const sunafil = d.sistema === 'SUNAFIL';
-    await page.goto(sunafil ? URL_SUNAFIL : (d.login_url || (URL_MENU + '?pestana=*&agrupacion=*')), { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForSelector('#txtRuc, #btnPorRuc', { timeout: 45000 });
+    const espera = sunafil ? 90000 : 45000;
+    await page.goto(sunafil ? URL_SUNAFIL : (d.login_url || (URL_MENU + '?pestana=*&agrupacion=*')), { waitUntil: sunafil ? 'commit' : 'domcontentloaded', timeout: espera });
+    await page.waitForSelector('#txtRuc, #btnPorRuc', { timeout: espera });
     if (await visible(page, '#btnPorRuc')) await page.click('#btnPorRuc');
     if (await visible(page, '#txtCaptcha')) return { estado: 'CAPTCHA', mensaje: 'SUNAT pide un código de imagen (captcha).' };
     await page.fill('#txtRuc', String(d.ruc));
@@ -318,7 +320,7 @@ async function revisarSunafil(page, hasta) {
 async function main() {
     const d = await leerEntrada();
     const hasta = Date.now() + (Number(d.timeout_ms) || 90000);
-    const navegador = await abrirNavegador();
+    const navegador = await abrirNavegador(d.proxy);
     const contexto = await navegador.newContext({ locale: 'es-PE', viewport: { width: 1400, height: 900 } });
     const page = await contexto.newPage();
     let lista = { status: null, json: null };
@@ -398,7 +400,11 @@ async function main() {
         if (vacio) return salir({ estado: 'VACIO', mensaje: mensajesError, total: 0, origen: 'pantalla', mensajes: [] });
         return salir({ estado: 'SIN_CONFIRMAR', mensaje: 'Entró al buzón pero no pudo leer la lista.', total: pantalla.total, mensajes: [], llaves: porJson.llaves });
     } catch (e) {
-        return salir({ estado: 'ERROR', mensaje: String(e && e.message || e).slice(0, 250), mensajes: [] });
+        const texto = String(e && e.message || e);
+        if (/Timeout \d+ms exceeded/i.test(texto)) {
+            return salir({ estado: 'TIMEOUT', mensaje: (d.sistema === 'SUNAFIL' ? 'La página de SUNAFIL' : 'La página de SUNAT') + ' no cargó a tiempo desde el servidor.', mensajes: [] });
+        }
+        return salir({ estado: 'ERROR', mensaje: texto.split('\n')[0].slice(0, 250), mensajes: [] });
     } finally {
         await cerrarSesion(page).catch(() => {});
         await navegador.close().catch(() => {});
