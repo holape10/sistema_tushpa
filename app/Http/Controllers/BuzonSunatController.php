@@ -53,6 +53,8 @@ class BuzonSunatController extends Controller
             ->when($filtro === 'nuevas', fn ($q) => $q->whereNull('b.visto_at'))
             ->when($filtro === 'urgentes', fn ($q) => $q->where('b.urgente', true))
             ->when(in_array($filtro, ['notificaciones', 'mensajes', 'sunafil'], true), fn ($q) => $q->where('b.buzon', mb_strtoupper($filtro)))
+            // SUNAFIL apagado: lo que se hubiera leído de su casilla no se muestra
+            ->when(! BuzonSol::conSunafil(), fn ($q) => $q->where('b.buzon', '!=', 'SUNAFIL'))
             ->orderByDesc('b.fecha')->orderByDesc('b.id')
             ->select('b.*', 'e.NomEmpresa')->paginate(50)->withQueryString();
 

@@ -51,7 +51,7 @@
                         @else Pendiente de la primera revisión @endif
                         @if ($e->usuario) · usuario {{ $e->usuario }} @endif
                     </p>
-                    @if ($e->activo && $e->sunafil)
+                    @if ($conSunafil && $e->activo && $e->sunafil)
                         @php $us = $ultimasSunafil[$e->ruc] ?? null; @endphp
                         <p class="text-xs text-slate-500">⚖️ SUNAFIL: {{ $us ? ($estados[$us->estado] ?? $us->estado).' · '.\Carbon\Carbon::parse($us->created_at)->format('d/m H:i') : 'pendiente de la primera revisión' }}
                             @if ($us && ! in_array($us->estado, $leido, true) && $us->mensaje) · {{ \Illuminate\Support\Str::limit($us->mensaje, 90) }}@endif</p>
@@ -89,7 +89,10 @@
     {{-- Notificaciones --}}
     <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
         @forelse ($notificaciones as $n)
-            <div class="px-4 py-3 flex items-start gap-3 {{ $loop->first ? '' : 'border-t border-slate-100' }}" x-data="{ visto: @js((bool) $n->visto_at), abierta: false }">
+            {{-- Al terminar de leer, la página vuelve a esta misma notificación, abierta y resaltada --}}
+            <div id="n{{ $n->id }}" class="px-4 py-3 flex items-start gap-3 scroll-mt-24 transition {{ $loop->first ? '' : 'border-t border-slate-100' }}"
+                 x-data="{ visto: @js((bool) $n->visto_at), abierta: location.hash === '#n{{ $n->id }}' }"
+                 x-init="if (abierta) { $el.classList.add('bg-amber-50', 'ring-2', 'ring-amber-300'); $nextTick(() => $el.scrollIntoView({ block: 'start' })); setTimeout(() => $el.classList.remove('bg-amber-50', 'ring-2', 'ring-amber-300'), 4000); }">
                 <span class="text-xl">{{ $n->urgente ? '🔴' : (($n->buzon ?? '') === 'SUNAFIL' ? '⚖️' : (($n->buzon ?? '') === 'MENSAJES' ? '📨' : '📩')) }}</span>
                 <div class="flex-1 min-w-0">
                     <p class="leading-snug" :class="visto && !abierta ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'">{{ $n->asunto }}</p>
@@ -162,7 +165,7 @@
                 boton.textContent = 'Abriendo…';
                 const url = @js(url('sunat/buzon/leer')) + '/' + id;
                 const fin = (ok, texto) => {
-                    if (ok) { location.reload(); return; }
+                    if (ok) { location.hash = 'n' + id; location.reload(); return; }
                     this.avisoOk = false; this.aviso = texto || 'No se pudo abrir.';
                     boton.disabled = false; boton.textContent = '📖 Leer';
                 };

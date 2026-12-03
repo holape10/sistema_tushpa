@@ -59,7 +59,8 @@ class MenuComposer
         if (! DB::table('empresa')->whereIn('IdEmpresa', $rucs)->where('buzon_activo', true)->exists()) {
             return null;
         }
-        $base = DB::table('buzon_sunat as b')->join('empresa as e', 'e.IdEmpresa', '=', 'b.IdEmpresa')->whereIn('b.IdEmpresa', $rucs)->whereNull('b.visto_at');
+        $base = DB::table('buzon_sunat as b')->join('empresa as e', 'e.IdEmpresa', '=', 'b.IdEmpresa')->whereIn('b.IdEmpresa', $rucs)->whereNull('b.visto_at')
+            ->when(! BuzonSol::conSunafil(), fn ($q) => $q->where('b.buzon', '!=', 'SUNAFIL'));
 
         return ['total' => (clone $base)->count(), 'urgentes' => (clone $base)->where('b.urgente', true)->count(),
             'items' => (clone $base)->orderByDesc('b.urgente')->orderByDesc('b.fecha')->limit(8)

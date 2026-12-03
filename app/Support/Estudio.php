@@ -6,6 +6,7 @@ use App\Models\Almacen;
 use App\Models\Empresa;
 use App\Models\EmpresaNegocio;
 use App\Models\User;
+use App\Support\Sunat\BuzonSol;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -347,7 +348,7 @@ class Estudio
         // Buzón SUNAT (con su Clave SOL principal); solo si el formulario lo trae
         if (array_key_exists('buzon_activo', $d) && Schema::hasColumn('empresa', 'buzon_activo')) {
             $empresa->buzon_activo = (bool) $d['buzon_activo'] && ($empresa->sol_usuario || $empresa->buzon_usuario);
-            if (array_key_exists('buzon_sunafil', $d) && Schema::hasColumn('empresa', 'buzon_sunafil')) {
+            if (array_key_exists('buzon_sunafil', $d) && BuzonSol::conSunafil()) {
                 $empresa->buzon_sunafil = $empresa->buzon_activo && (bool) $d['buzon_sunafil'];
             }
         }

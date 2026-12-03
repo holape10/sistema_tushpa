@@ -141,6 +141,7 @@ class BuzonSunatTest extends FlujoTestCase
 
     public function test_con_sunafil_activo_revisa_tambien_su_casilla_con_la_misma_clave(): void
     {
+        config(['services.sunat_buzon.sunafil_activo' => true]);
         $empresa = $this->empresa();
         $empresa->forceFill(['buzon_sunafil' => true])->save();
         BuzonSol::$lector = function (array $datos) {
@@ -160,6 +161,18 @@ class BuzonSunatTest extends FlujoTestCase
         $this->assertSame(['SUNAFIL', 'SUNAT'], DB::table('buzon_sunat_revisiones')->orderBy('sistema')->pluck('sistema')->all());
         $this->get(route('sunat.buzon', ['ver' => 'sunafil']))->assertOk()->assertSee('Citación a inspección laboral')->assertSee('Abrir SUNAFIL');
         $this->postJson(route('sunat.buzon.leer', $sunafil->id))->assertStatus(422);
+    }
+
+    public function test_sunafil_apagado_no_se_revisa_ni_se_muestra(): void
+    {
+        $empresa = $this->empresa();
+        $empresa->forceFill(['buzon_sunafil' => true])->save();
+        $this->lectorDevuelve(['estado' => 'VACIO', 'total' => 0, 'mensajes' => []]);
+
+        BuzonSol::revisar($empresa->refresh(), null);
+
+        $this->assertSame(['SUNAT'], array_map(fn ($p) => $p['sistema'] ?? 'SUNAT', $this->pedidos));
+        $this->get(route('sunat.buzon'))->assertOk()->assertDontSee('SUNAFIL');
     }
 
     public function test_si_no_pudo_leer_la_lista_no_lo_da_por_vacio(): void

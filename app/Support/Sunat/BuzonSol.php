@@ -51,12 +51,21 @@ class BuzonSol
         return self::$hay[$base] ??= Schema::hasTable('buzon_sunat') && Schema::hasColumn('empresa', 'buzon_activo');
     }
 
-    /** ¿Ya se puede revisar también la casilla de SUNAFIL? */
+    /**
+     * ¿Se revisa también la casilla de SUNAFIL? Apagada mientras no haya un puente en Perú: SUNAFIL no responde a
+     * servidores de otro país. Se prende con SUNAFIL_ACTIVO=true (y SUNAFIL_PROXY) en el .env.
+     */
     public static function conSunafil(): bool
     {
-        $base = 'sunafil:'.DB::connection()->getDatabaseName();
+        return config('services.sunat_buzon.sunafil_activo') && self::conSistema() && Schema::hasColumn('empresa', 'buzon_sunafil');
+    }
 
-        return self::$hay[$base] ??= self::disponible() && Schema::hasColumn('empresa', 'buzon_sunafil') && Schema::hasColumn('buzon_sunat_revisiones', 'sistema');
+    /** ¿Las revisiones ya dicen de qué sistema son (SUNAT o SUNAFIL)? */
+    private static function conSistema(): bool
+    {
+        $base = 'sistema:'.DB::connection()->getDatabaseName();
+
+        return self::$hay[$base] ??= self::disponible() && Schema::hasColumn('buzon_sunat_revisiones', 'sistema');
     }
 
     /**
@@ -142,13 +151,13 @@ class BuzonSol
         $nuevas = in_array($estado, self::LEIDO, true) ? self::guardar((string) $empresa->IdEmpresa, $r['mensajes'] ?? []) : collect();
 
         $revisiones = fn () => DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)
-            ->when(self::conSunafil(), fn ($q) => $q->where('sistema', $sistema));
+            ->when(self::conSistema(), fn ($q) => $q->where('sistema', $sistema));
         $antes = $revisiones()->orderByDesc('id')->value('estado');
         $primeraLectura = ! $revisiones()->whereIn('estado', self::LEIDO)->exists();
         DB::table('buzon_sunat_revisiones')->insert(['IdEmpresa' => $empresa->IdEmpresa, 'estado' => $estado,
             'mensaje' => isset($r['mensaje']) ? mb_substr((string) $r['mensaje'], 0, 255) : null,
             'total' => isset($r['total']) ? (int) $r['total'] : null, 'nuevas' => $nuevas->count(), 'created_at' => now()]
-            + (self::conSunafil() ? ['sistema' => $sistema] : []));
+            + (self::conSistema() ? ['sistema' => $sistema] : []));
         self::avisar($empresa, $nuevas, $estado, $antes, $r['mensaje'] ?? null, $primeraLectura, $conAntes, $sistema);
 
         return ['estado' => $estado, 'mensaje' => $r['mensaje'] ?? null, 'nuevas' => $nuevas->count(), 'total' => isset($r['total']) ? (int) $r['total'] : null];
@@ -330,7 +339,7 @@ class BuzonSol
         if ($sistema !== 'SUNAT' && ! self::conSunafil()) {
             return collect();
         }
-        $filtro = fn ($q) => self::conSunafil() ? $q->where('sistema', $sistema) : $q;
+        $filtro = fn ($q) => self::conSistema() ? $q->where('sistema', $sistema) : $q;
 
         return DB::table('buzon_sunat_revisiones as r')->whereIn('r.IdEmpresa', $rucs)
             ->whereIn('r.id', $filtro(DB::table('buzon_sunat_revisiones')->whereIn('IdEmpresa', $rucs))->groupBy('IdEmpresa')->selectRaw('MAX(id)'))

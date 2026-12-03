@@ -21,7 +21,7 @@
         <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
             <input type="hidden" name="buzon_activo" value="0">
             <input type="checkbox" name="buzon_activo" value="1" @checked($e ? ($e->buzon_activo ?? false) : old('buzon_activo')) class="rounded text-indigo-600"> 📩 Revisar su Buzón SUNAT</label>
-        @if (\Illuminate\Support\Facades\Schema::hasColumn('empresa', 'buzon_sunafil'))
+        @if (\App\Support\Sunat\BuzonSol::conSunafil())
             <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
                 <input type="hidden" name="buzon_sunafil" value="0">
                 <input type="checkbox" name="buzon_sunafil" value="1" @checked($e ? ($e->buzon_sunafil ?? false) : old('buzon_sunafil')) class="rounded text-indigo-600"> ⚖️ Y su casilla SUNAFIL</label>

@@ -116,6 +116,8 @@ return [
         'login_url' => env('SUNAT_BUZON_LOGIN_URL'),
         // Puente en Perú solo para la casilla de SUNAFIL (si no carga desde un servidor de otro país): socks5://host:puerto o http://host:puerto
         'proxy_sunafil' => env('SUNAFIL_PROXY'),
+        // Apagado: SUNAFIL no responde a servidores fuera del Perú. Se prende cuando haya puente (SUNAFIL_PROXY)
+        'sunafil_activo' => (bool) env('SUNAFIL_ACTIVO', false),
     ],
 
 ];
