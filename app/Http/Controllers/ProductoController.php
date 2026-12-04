@@ -88,6 +88,18 @@ class ProductoController extends Controller
         'costo.gt' => 'Escribe el precio de compra del insumo (en la unidad que elegiste): sin él, el food cost de las recetas no es real.',
     ];
 
+    /** El mismo medicamento (código DIGEMID) no se crea dos veces en la sucursal: el stock quedaría partido en dos */
+    private function errorDigemidRepetido(Request $request, ?Producto $producto): ?string
+    {
+        $codigo = trim((string) $request->codigo_digemid);
+        if ($codigo === '' || ($producto && trim((string) $producto->codigo_digemid) === $codigo)) {
+            return null;
+        }
+        $otro = Farmacia::yaCreados((int) Auth::user()->id_empresa_negocio, [$codigo], $producto?->IdProducto)[$codigo] ?? null;
+
+        return $otro ? "Ya tienes este medicamento: {$otro['nombre']}. Edítalo en vez de crear otro." : null;
+    }
+
     /** Datos de botica (principio activo, laboratorio…): solo si el formulario los trae, para no borrarlos desde otro lado */
     private function datosBotica(Request $request): array
     {
@@ -374,6 +386,9 @@ class ProductoController extends Controller
         if ($error = $this->errorCodigoInterno($request, null)) {
             return back()->withInput()->withErrors(['procod' => $error]);
         }
+        if ($error = $this->errorDigemidRepetido($request, null)) {
+            return back()->withInput()->withErrors(['codigo_digemid' => $error]);
+        }
         if ($error = $this->errorCodigos($request, null, (int) $request->promocion === 0)) {
             return back()->withInput()->withErrors(['codigo_barra' => $error]);
         }
@@ -512,6 +527,9 @@ class ProductoController extends Controller
 
         if ($error = $this->errorCodigoInterno($request, $producto)) {
             return back()->withInput()->withErrors(['procod' => $error]);
+        }
+        if ($error = $this->errorDigemidRepetido($request, $producto)) {
+            return back()->withInput()->withErrors(['codigo_digemid' => $error]);
         }
         if ($error = $this->errorCodigos($request, $producto, $tipo === 0)) {
             return back()->withInput()->withErrors(['codigo_barra' => $error]);

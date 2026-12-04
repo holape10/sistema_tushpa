@@ -20,7 +20,9 @@
                 <div x-show="lista.length" x-cloak @click.outside="lista = []"
                      class="absolute z-30 left-0 right-0 mt-1 bg-white rounded-xl shadow-xl ring-1 ring-emerald-300 max-h-72 overflow-y-auto">
                     <template x-for="d in lista" :key="d.codigo">
-                        <button type="button" @click="elegir(d)" class="w-full text-left px-3 py-2 border-b border-gray-100 last:border-0 hover:bg-emerald-50">
+                        <button type="button" @click="elegir(d)" class="w-full text-left px-3 py-2 border-b border-gray-100 last:border-0 hover:bg-emerald-50"
+                                :class="d.ya ? 'bg-amber-50' : ''">
+                            <span x-show="d.ya" class="float-right ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">Ya lo tienes · Abrir</span>
                             <span class="block text-sm font-semibold text-gray-800" x-text="[d.nombre, d.concentracion].filter(Boolean).join(' ')"></span>
                             <span class="block text-xs text-emerald-700" x-text="d.principio"></span>
                             <span class="block text-xs text-gray-500" x-text="[d.forma, d.presentacion, d.titular || d.laboratorio, d.registro].filter(Boolean).join(' · ')"></span>
@@ -47,7 +49,8 @@
             <label class="block text-sm font-medium text-gray-700">Registro sanitario
                 <input name="registro_sanitario" x-ref="registro" value="{{ $valorFarmacia('registro_sanitario', null) }}" maxlength="30" class="{{ $campo }} mt-0.5 uppercase"></label>
             <label class="block text-sm font-medium text-gray-700">Código DIGEMID
-                <input name="codigo_digemid" x-ref="codigo" value="{{ $valorFarmacia('codigo_digemid', null) }}" maxlength="20" class="{{ $campo }} mt-0.5"></label>
+                <input name="codigo_digemid" x-ref="codigo" value="{{ $valorFarmacia('codigo_digemid', null) }}" maxlength="20" class="{{ $campo }} mt-0.5 @error('codigo_digemid') border-rose-400 bg-rose-50 @enderror"></label>
+            @error('codigo_digemid')<p class="sm:col-span-2 lg:col-span-3 text-sm text-rose-600 font-semibold">{{ $message }}</p>@enderror
         </div>
     </div>
     @foreach (['principios' => 'PRINCIPIO', 'laboratorios' => 'LABORATORIO', 'tipos' => 'TIPO'] as $id => $tipoLista)
@@ -67,7 +70,7 @@
                 const q = this.q.trim();
                 if (q.length < 3) { this.lista = []; this.buscado = ''; return; }
                 try {
-                    const r = await fetch(@js(route('farmacia.digemid.buscar')) + '?q=' + encodeURIComponent(this.q.trim()), { headers: { Accept: 'application/json' } });
+                    const r = await fetch(@js(route('farmacia.digemid.buscar')) + '?q=' + encodeURIComponent(q) + '&producto=' + @js($p->IdProducto ?? ''), { headers: { Accept: 'application/json' } });
                     const lista = await r.json();
                     if (this.q.trim() !== q) return;
                     this.lista = lista;
@@ -76,6 +79,8 @@
             },
             // Llena el producto con lo del catálogo; el nombre solo si aún está vacío
             elegir(d) {
+                // Ya existe en la sucursal: se abre ese producto (crear otro partiría el stock en dos)
+                if (d.ya) { window.location = d.ya.url; return; }
                 const nombre = this.$root.closest('form').querySelector('[name=pronom]');
                 if (nombre && !nombre.value.trim()) nombre.value = [d.nombre, d.concentracion, d.forma].filter(Boolean).join(' ').toUpperCase().slice(0, 150);
                 if (d.principio) this.$refs.principio.value = d.principio;

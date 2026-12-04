@@ -86,7 +86,14 @@ class FarmaciaController extends Controller
     /** Búsqueda en el catálogo DIGEMID al crear o editar un producto */
     public function buscarDigemid(Request $request)
     {
-        return response()->json(Digemid::buscar((string) $request->get('q')));
+        $lista = Digemid::buscar((string) $request->get('q'));
+        // Los que la sucursal ya creó salen marcados: se abre ese producto en vez de crear otro igual
+        $ya = Farmacia::yaCreados((int) Auth::user()->id_empresa_negocio, array_column($lista, 'codigo'), (int) $request->get('producto') ?: null);
+        foreach ($lista as &$d) {
+            $d['ya'] = isset($ya[$d['codigo']]) ? $ya[$d['codigo']] + ['url' => route('productos.edit', $ya[$d['codigo']]['id'])] : null;
+        }
+
+        return response()->json($lista);
     }
 
     /** Subir el Excel del catálogo DIGEMID: queda para todas las boticas */

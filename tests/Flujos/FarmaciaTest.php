@@ -22,7 +22,7 @@ class FarmaciaTest extends FlujoTestCase
     {
         $this->post(route('productos.store'), ['promocion' => 0, 'pronom' => $nombre, 'propun' => $precio, 'umecod' => 'NIU',
             'principio_activo' => $principio, 'laboratorio' => $laboratorio, 'tipo_medicamento' => 'Genérico', 'concentracion' => '500 mg',
-            'registro_sanitario' => 'EN-01234', 'codigo_digemid' => '12345'])->assertSessionHasNoErrors();
+            'registro_sanitario' => 'EN-01234', 'codigo_digemid' => (string) crc32($nombre)])->assertSessionHasNoErrors();
 
         return Producto::where('id_empresa_negocio', $this->sucursal)->where('pronom', $nombre)->firstOrFail();
     }
@@ -45,6 +45,20 @@ class FarmaciaTest extends FlujoTestCase
         // Editar desde una pantalla que no trae los datos de botica no los borra
         $this->put(route('productos.update', $panadol->IdProducto), ['promocion' => 0, 'pronom' => 'PANADOL 500MG', 'propun' => 7, 'umecod' => 'NIU']);
         $this->assertSame($panadol->principio_activo_id, $panadol->fresh()->principio_activo_id);
+    }
+
+    public function test_el_mismo_medicamento_digemid_no_se_crea_dos_veces(): void
+    {
+        $panadol = $this->medicamento('PANADOL 500MG', 'PARACETAMOL', 'GSK', 6);
+
+        $this->post(route('productos.store'), ['promocion' => 0, 'pronom' => 'PANADOL OTRO', 'propun' => 6, 'umecod' => 'NIU',
+            'principio_activo' => 'PARACETAMOL', 'codigo_digemid' => $panadol->codigo_digemid])
+            ->assertSessionHasErrors(['codigo_digemid' => 'Ya tienes este medicamento: PANADOL 500MG. Edítalo en vez de crear otro.']);
+        $this->assertSame(1, Producto::where('id_empresa_negocio', $this->sucursal)->where('codigo_digemid', $panadol->codigo_digemid)->count());
+
+        // Editar el mismo producto sin cambiar su código sí se puede
+        $this->put(route('productos.update', $panadol->IdProducto), ['promocion' => 0, 'pronom' => 'PANADOL 500MG', 'propun' => 7, 'umecod' => 'NIU',
+            'principio_activo' => 'PARACETAMOL', 'codigo_digemid' => $panadol->codigo_digemid])->assertSessionHasNoErrors();
     }
 
     public function test_la_caja_encuentra_por_principio_activo_todas_las_marcas(): void

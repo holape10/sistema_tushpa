@@ -99,6 +99,24 @@ class Farmacia
         ];
     }
 
+    /**
+     * Productos de la sucursal que ya tienen esos códigos DIGEMID (para no crear dos veces el mismo medicamento y partir el stock)
+     *
+     * @param  array<int, string>  $codigos
+     * @return array<string, array{id: int, nombre: string}> código => producto
+     */
+    public static function yaCreados(int $sucursal, array $codigos, ?int $sinContar = null): array
+    {
+        $codigos = array_values(array_filter(array_map(fn ($c) => trim((string) $c), $codigos)));
+        if (! $codigos || ! self::disponible()) {
+            return [];
+        }
+
+        return DB::table('productos')->where('id_empresa_negocio', $sucursal)->whereIn('codigo_digemid', $codigos)
+            ->when($sinContar, fn ($q) => $q->where('IdProducto', '!=', $sinContar))->orderBy('IdProducto')->get(['IdProducto', 'pronom', 'codigo_digemid'])
+            ->unique('codigo_digemid')->mapWithKeys(fn ($p) => [$p->codigo_digemid => ['id' => (int) $p->IdProducto, 'nombre' => $p->pronom]])->all();
+    }
+
     /** @return array<int, string> id => nombre de cualquier lista (para mostrar los nombres de unos productos) */
     public static function nombres(iterable $ids): array
     {
