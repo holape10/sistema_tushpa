@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -30,6 +31,28 @@ class Unidades
         'DS' => ['Display', 'DSP'], 'BLL' => ['Barril', 'BRL'], 'CY' => ['Cilindro', 'CIL'], 'AM' => ['Ampolla', 'AMP'],
         // Tiempo (hotel, estacionamiento, gimnasio)
         'HUR' => ['Hora', 'HR'], 'DAY' => ['Día', 'DIA'], 'MON' => ['Mes', 'MES'],
+        // Botica (códigos propios: en el XML van como NIU, en el ticket con su nombre)
+        'TAB' => ['Tableta', 'TAB'], 'CAP' => ['Cápsula', 'CAP'], 'BLI' => ['Blíster', 'BLI'], 'VIA' => ['Vial', 'VIA'],
+        'OVU' => ['Óvulo', 'OVU'], 'SUP' => ['Supositorio', 'SUP'], 'PCH' => ['Parche', 'PCH'],
+    ];
+
+    /**
+     * Las unidades que usa cada rubro, para no mostrar una lista larga a todos (sin lista = todas: comercio general).
+     * Un producto que ya tiene otra unidad la conserva.
+     */
+    public const POR_RUBRO = [
+        'FARMACIA' => ['NIU', 'TAB', 'CAP', 'BLI', 'BX', 'FR', 'AM', 'VIA', 'SOB', 'TU', 'OVU', 'SUP', 'PCH', 'BO', 'BG', 'PK', 'KT', 'MLT', 'GRM', 'ZZ'],
+        'CLINICA' => ['NIU', 'ZZ', 'TAB', 'CAP', 'BLI', 'BX', 'FR', 'AM', 'VIA', 'SOB', 'TU', 'OVU', 'SUP', 'PCH', 'KT', 'MLT', 'HUR'],
+        'RESTOBAR' => ['NIU', 'POR', 'TAP', 'BO', 'CA', 'FR', 'BX', 'BG', 'SA', 'PK', 'NMP', 'SOB', 'DZN', 'KGM', 'GRM', 'LBR', 'ONZ', 'LTR', 'MLT', 'GLL', 'BJ', 'ZZ'],
+        'HOTELERIA' => ['NIU', 'ZZ', 'DAY', 'HUR', 'POR', 'TAP', 'BO', 'CA', 'FR', 'BX', 'BG', 'PK', 'SOB', 'KGM', 'GRM', 'LTR', 'MLT', 'ONZ'],
+        'CLUB' => ['NIU', 'ZZ', 'MON', 'DAY', 'HUR', 'POR', 'TAP', 'BO', 'CA', 'BX', 'BG', 'PK', 'KGM', 'GRM', 'LTR', 'MLT', 'ONZ'],
+        'GRIFO' => ['NIU', 'GLL', 'LTR', 'BO', 'CA', 'BX', 'BJ', 'PK', 'KT', 'ZZ'],
+        'GIMNASIO' => ['NIU', 'ZZ', 'MON', 'DAY', 'HUR', 'BO', 'CA', 'BX', 'SOB', 'PK', 'KGM', 'GRM', 'LBR'],
+        'ESTACIONAMIENTO' => ['NIU', 'ZZ', 'HUR', 'DAY', 'MON'],
+        'COLEGIO' => ['NIU', 'ZZ', 'MON', 'KT', 'SET', 'BX', 'PK'],
+        'COURIER' => ['NIU', 'ZZ', 'KGM', 'BX', 'BG', 'SA', 'PK', 'MTQ'],
+        'TRANSPORTES' => ['NIU', 'ZZ', 'KGM', 'BX', 'BG', 'SA'],
+        'AVICOLA' => ['NIU', 'KGM', 'GRM', 'LBR', 'TNE', 'BX', 'SA', 'BJ', 'BG', 'DZN', 'CEN', 'MIL', 'ZZ'],
     ];
 
     /** Cómo escribían la unidad los sistemas antiguos o los Excel => código SUNAT */
@@ -39,6 +62,8 @@ class Unidades
         'LT' => 'LTR', 'L' => 'LTR', 'LTS' => 'LTR', 'ML' => 'MLT', 'GL' => 'GLL', 'GAL' => 'GLL', 'M3' => 'MTQ',
         'M' => 'MTR', 'MT' => 'MTR', 'MTS' => 'MTR', 'CM' => 'CMT', 'MM' => 'MMT', 'PLG' => 'INH', 'PUL' => 'INH', 'PIE' => 'FOT', 'M2' => 'MTK', 'P2' => 'FTK',
         'BOL' => 'BG', 'CJA' => 'BX', 'CJ' => 'BX', 'CAJ' => 'BX', 'SAC' => 'SA', 'BOT' => 'BO', 'LAT' => 'CA', 'FCO' => 'FR', 'BAL' => 'BJ',
+        'BLISTER' => 'BLI', 'BLIS' => 'BLI', 'TABLETA' => 'TAB', 'TABL' => 'TAB', 'CAPSULA' => 'CAP', 'CAPS' => 'CAP', 'AMP' => 'AM', 'AMPOLLA' => 'AM',
+        'VIAL' => 'VIA', 'OVULO' => 'OVU', 'SUPOSITORIO' => 'SUP', 'PARCHE' => 'PCH', 'FRASCO' => 'FR', 'SOBRE' => 'SOB', 'TUBO' => 'TU',
         'PAQ' => 'NMP', 'PQT' => 'NMP', 'PAK' => 'PK', 'ROL' => 'RO', 'DOC' => 'DZN', 'PAR' => 'PR', 'NPR' => 'PR', 'JGO' => 'SET', 'HR' => 'HUR', 'DIA' => 'DAY',
     ];
 
@@ -54,6 +79,24 @@ class Unidades
         'MTR', 'KMT', 'CMT', 'MMT', 'INH', 'FOT', 'YRD', 'MTK', 'CMK', 'MMK', 'FTK',
         'SEC', 'MIN', 'HUR', 'DAY', 'WEE', 'MON', 'ANN', 'KWH', 'MWH',
     ];
+
+    /**
+     * Las unidades para elegir según el rubro de la empresa; $conservar = las que ya usa el producto (no se pierden)
+     *
+     * @param  Collection<int, object>  $unidades  con umecod
+     * @param  array<int, ?string>  $conservar
+     * @return Collection<int, object>
+     */
+    public static function delRubro(Collection $unidades, array $conservar = []): Collection
+    {
+        $lista = self::POR_RUBRO[Rubros::actual() ?? ''] ?? null;
+        if ($lista === null) {
+            return $unidades;
+        }
+        $ver = array_flip(array_merge($lista, array_filter($conservar)));
+
+        return $unidades->filter(fn ($u) => isset($ver[$u->umecod]))->values();
+    }
 
     /** Códigos antiguos que tienen un reemplazo vigente */
     private const REEMPLAZO_SUNAT = ['NPR' => 'PR', 'KTM' => 'KMT', 'UND' => 'NIU', 'UNI' => 'NIU'];

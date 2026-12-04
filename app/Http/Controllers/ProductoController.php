@@ -23,6 +23,7 @@ use App\Support\KardexSunat;
 use App\Support\Recetas;
 use App\Support\Rubros;
 use App\Support\Seguridad\Dispositivos;
+use App\Support\Unidades;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +67,7 @@ class ProductoController extends Controller
         $sucursal = Auth::user()->id_empresa_negocio;
         $categorias = Categoria::where('id_empresa_negocio', $sucursal)->get();
         $subcategorias = Subcategoria::where('id_empresa_negocio', $sucursal)->get();
-        $unidades = UnidadMedida::orderBy('umenom')->get();
+        $unidades = Unidades::delRubro(UnidadMedida::orderBy('umenom')->get());
 
         // para armar combos: productos y preparados ya existentes
         $itemsParaCombo = Producto::where('id_empresa_negocio', $sucursal)
@@ -479,7 +480,9 @@ class ProductoController extends Controller
         $sucursal = Auth::user()->id_empresa_negocio;
         $categorias = Categoria::where('id_empresa_negocio', $sucursal)->get();
         $subcategorias = Subcategoria::where('id_empresa_negocio', $sucursal)->get();
-        $unidades = UnidadMedida::orderBy('umenom')->get();
+        // Las del rubro, más las que ya usa el producto (unidad, equivalente y presentaciones)
+        $unidades = Unidades::delRubro(UnidadMedida::orderBy('umenom')->get(), [$producto->umecod, $producto->ume_equivalente ?? null,
+            ...DB::table('producto_presentacion')->where('IdProducto', $producto->IdProducto)->pluck('umecod')->all()]);
         $itemsParaCombo = Producto::where('id_empresa_negocio', $sucursal)
             ->whereIn('promocion', [0, 2])
             ->where('IdProducto', '!=', $producto->IdProducto)

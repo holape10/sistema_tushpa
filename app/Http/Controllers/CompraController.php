@@ -21,6 +21,7 @@ use App\Support\Recetas;
 use App\Support\Requerimientos;
 use App\Support\Rubros;
 use App\Support\Sunat\Ssco;
+use App\Support\Unidades;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -561,7 +562,7 @@ class CompraController extends Controller
             'documentosIdentidad' => DB::table('tipo_documento_identidad')->orderBy('orden')->get(['tdicod', 'tdides']),
             // Para crear un producto sin salir de la compra
             'categorias' => DB::table('categorias')->where('id_empresa_negocio', $user->id_empresa_negocio)->orderBy('cat_nom')->get(['cat_id', 'cat_nom']),
-            'unidades' => UnidadMedida::orderBy('umenom')->get(['umecod', 'umenom']),
+            'unidades' => Unidades::delRubro(UnidadMedida::orderBy('umenom')->get(['umecod', 'umenom'])),
             'tiposNuevo' => array_values(array_intersect(Compras::TIPOS_CON_STOCK, Rubros::tiposProducto())),
         ];
     }

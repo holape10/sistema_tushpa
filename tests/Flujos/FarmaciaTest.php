@@ -6,6 +6,7 @@ use App\Models\Central\Cliente;
 use App\Models\Producto;
 use App\Support\Digemid;
 use App\Support\Farmacia;
+use App\Support\Unidades;
 use Illuminate\Support\Facades\DB;
 
 /** Botica: principio activo, laboratorio y tipo de cada producto; las alternativas en la caja y el catálogo DIGEMID */
@@ -90,6 +91,21 @@ class FarmaciaTest extends FlujoTestCase
         // El genérico de ibuprofeno está agotado: no cuenta
         $this->assertSame(['marca' => 3, 'con_generico' => 1, 'porcentaje' => 33.3], array_intersect_key($ley, array_flip(['marca', 'con_generico', 'porcentaje'])));
         $this->assertSame(['AMOXICILINA', 'IBUPROFENO'], $ley['faltan']);
+    }
+
+    public function test_cada_rubro_ve_sus_unidades_y_el_producto_conserva_la_suya(): void
+    {
+        $todas = DB::table('unidad_medida')->get(['umecod', 'umenom']);
+        $botica = Unidades::delRubro($todas)->pluck('umecod')->all();
+
+        $this->assertContains('BLI', $botica, 'La botica tiene blíster, tableta y cápsula.');
+        $this->assertContains('TAB', $botica);
+        $this->assertNotContains('GLL', $botica, 'Ni galones ni porciones.');
+        $this->assertNotContains('POR', $botica);
+        $this->assertContains('GLL', Unidades::delRubro($todas, ['GLL'])->pluck('umecod')->all(), 'Un producto que ya usa galón lo conserva.');
+
+        app()->instance('tenancy.cliente', new Cliente(['rubro' => 'GENERAL']));
+        $this->assertCount($todas->count(), Unidades::delRubro($todas), 'El comercio general ve todas.');
     }
 
     public function test_el_catalogo_digemid_se_lee_por_los_titulos_de_sus_columnas(): void
