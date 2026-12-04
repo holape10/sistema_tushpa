@@ -446,6 +446,14 @@ document.addEventListener('alpine:init', () => {
         },
 
         // ---------- Búsqueda ----------
+        // Botica: todas las marcas con el mismo principio activo
+        async alternativas(p) {
+            if (!p.principio) return;
+            this.busqueda = p.principio;
+            const lista = await this.buscar();
+            if (lista.length <= 1) this.aviso('No hay otro producto con ' + p.principio + '.', 'info');
+        },
+
         async buscar() {
             const q = this.busqueda.trim();
             if (q.length < 2) { this.resultados = []; this.resultadosAbiertos = false; return []; }

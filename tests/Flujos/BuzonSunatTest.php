@@ -123,7 +123,7 @@ class BuzonSunatTest extends FlujoTestCase
         // El Inicio avisa solo las notificaciones (lo legal), no los mensajes
         $this->get(route('inicio'))->assertOk()->assertSee('1 notificación(es) de SUNAT sin ver');
         // La campanita de arriba muestra lo que nadie vio, de los dos buzones
-        $this->get(route('sunat.buzon'))->assertOk()->assertSee('title="Buzón SUNAT"', false)->assertSee('>3<', false);
+        $this->assertMatchesRegularExpression('/title="Buzón SUNAT".*?<span[^>]*>\s*3\s*<\/span>/s', $this->get(route('sunat.buzon'))->assertOk()->getContent());
         // Filtro Mensajes (la notificación ya vista no sale ni en la campanita)
         DB::table('buzon_sunat')->where('buzon', 'NOTIFICACIONES')->update(['visto_at' => now()]);
         $this->get(route('sunat.buzon', ['ver' => 'mensajes']))->assertOk()->assertSee('Recuerda tu fecha de vencimiento')->assertDontSee('000185820267M0300');

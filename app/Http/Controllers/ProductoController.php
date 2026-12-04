@@ -16,6 +16,7 @@ use App\Support\Bitacora;
 use App\Support\Buscar;
 use App\Support\Excel;
 use App\Support\ExcelLector;
+use App\Support\Farmacia;
 use App\Support\ImagenProducto;
 use App\Support\Kardex;
 use App\Support\KardexSunat;
@@ -85,6 +86,12 @@ class ProductoController extends Controller
         'costo.required' => 'Escribe el precio de compra del insumo (en la unidad que elegiste): sin él, el food cost de las recetas no es real.',
         'costo.gt' => 'Escribe el precio de compra del insumo (en la unidad que elegiste): sin él, el food cost de las recetas no es real.',
     ];
+
+    /** Datos de botica (principio activo, laboratorio…): solo si el formulario los trae, para no borrarlos desde otro lado */
+    private function datosBotica(Request $request): array
+    {
+        return $request->has('principio_activo') ? Farmacia::camposProducto($request->all(), (string) Auth::user()->IdEmpresa) : [];
+    }
 
     /** Precio 2 o 3: vacío o 0 = sin ese precio; los insumos y lo que no se vende no lo llevan */
     private static function precioExtra($valor, int $tipo): ?float
@@ -399,7 +406,7 @@ class ProductoController extends Controller
                 'proest' => 'Activo',
                 'IdEmpresa' => Auth::user()->IdEmpresa,
                 'id_empresa_negocio' => Auth::user()->id_empresa_negocio,
-            ] + $this->equivalencia($request, $tipo));
+            ] + $this->equivalencia($request, $tipo) + $this->datosBotica($request));
 
             // si es COMBO, guardamos qué productos/preparados lleva dentro
             if ($tipo === 6 && ! empty($request->combo_items)) {
@@ -535,7 +542,7 @@ class ProductoController extends Controller
                         ? (min(120, max(0, (int) $request->garantia_meses)) ?: null) : null,
                     'es_combustible' => $tipo === 0 && $request->boolean('es_combustible') && (Rubros::permite('combustible') || $producto->es_combustible),
                     'icbper' => $request->boolean('icbper')]
-                + $this->equivalencia($request, $tipo));
+                + $this->equivalencia($request, $tipo) + $this->datosBotica($request));
 
             if ($tipo === 6) {
                 $producto->itemsCombo()->delete();

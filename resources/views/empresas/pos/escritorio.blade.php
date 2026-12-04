@@ -111,6 +111,10 @@
                                         <span x-text="' · ' + p.presentaciones.map(x => x.nombre).join(', ')"></span>
                                     </template>
                                 </span>
+                                {{-- Botica: principio activo, concentración y laboratorio --}}
+                                <template x-if="p.principio">
+                                    <span class="block text-sm font-semibold opacity-80" x-text="'💊 ' + [p.principio, p.concentracion, p.laboratorio].filter(Boolean).join(' · ')"></span>
+                                </template>
                                 {{-- Productos con lote (farmacia, minimarket…): el lote que saldrá primero --}}
                                 <template x-if="p.lotes && p.lotes.length">
                                     <span class="mt-1 inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold">
@@ -126,6 +130,9 @@
                             <span class="text-right whitespace-nowrap">
                                 <span class="block text-xl font-extrabold" x-text="soles(p.precio)"></span>
                                 <span x-show="p.dinamico" class="block text-xs font-bold opacity-80" x-text="'⚡ precio dinámico · normal ' + soles(p.precio_normal)"></span>
+                                {{-- Las otras marcas con el mismo principio activo (si este falta o el cliente busca algo más barato) --}}
+                                <span x-show="p.principio" role="button" tabindex="-1" @click.stop="alternativas(p)"
+                                      class="mt-1 inline-block text-xs font-bold px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200">Alternativas</span>
                             </span>
                         </button>
                     </template>

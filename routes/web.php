@@ -69,6 +69,7 @@ use App\Http\Controllers\EntradaController;
 use App\Http\Controllers\EntrenadorController;
 use App\Http\Controllers\EstacionamientoController;
 use App\Http\Controllers\EstudioController;
+use App\Http\Controllers\FarmaciaController;
 use App\Http\Controllers\FidelizacionController;
 use App\Http\Controllers\FlujoCajaController;
 use App\Http\Controllers\GastoController;
@@ -989,6 +990,14 @@ Route::middleware('auth')->group(function () {
     // PV Farmacia: punto de venta con lotes y vencimientos (FEFO)
     Route::get('/pv-farmacia', [PuntoVentaController::class, 'farmacia'])->name('pv.farmacia');
     Route::post('/pv-farmacia/registrar', [PuntoVentaController::class, 'registrarFarmacia'])->name('pv.farmacia.registrar');
+
+    // Botica: principios activos, laboratorios, tipos de medicamento y el catálogo DIGEMID
+    Route::get('/farmacia/digemid/buscar', [FarmaciaController::class, 'buscarDigemid'])->middleware('throttle:120,1')->name('farmacia.digemid.buscar');
+    Route::post('/farmacia/digemid', [FarmaciaController::class, 'subirDigemid'])->middleware('throttle:5,1')->name('farmacia.digemid.subir');
+    Route::get('/farmacia/{lista}', [FarmaciaController::class, 'index'])->whereIn('lista', ['principios', 'laboratorios', 'tipos'])->name('farmacia.lista');
+    Route::post('/farmacia/{lista}', [FarmaciaController::class, 'guardar'])->whereIn('lista', ['principios', 'laboratorios', 'tipos'])->name('farmacia.lista.guardar');
+    Route::put('/farmacia/{lista}/{id}', [FarmaciaController::class, 'actualizar'])->whereIn('lista', ['principios', 'laboratorios', 'tipos'])->whereNumber('id')->name('farmacia.lista.actualizar');
+    Route::delete('/farmacia/{lista}/{id}', [FarmaciaController::class, 'eliminar'])->whereIn('lista', ['principios', 'laboratorios', 'tipos'])->whereNumber('id')->name('farmacia.lista.eliminar');
 
     // Lotes y vencimientos
     Route::get('/lotes', [LoteController::class, 'index'])->name('lotes.index');

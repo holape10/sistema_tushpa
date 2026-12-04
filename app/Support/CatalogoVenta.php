@@ -38,10 +38,14 @@ class CatalogoVenta
                 ->when($presentacion, fn ($y) => $y->orWhere('productos.IdProducto', $presentacion->IdProducto))))
             ->when($codigo === '', function ($w) use ($q) {
                 // Cada palabra debe aparecer en el nombre (sirve para la voz: "inca kola 500")
+                // Botica: también por principio activo ("paracetamol" trae todas las marcas que lo tienen)
+                $botica = Farmacia::disponible();
                 foreach (preg_split('/\s+/', $q) as $palabra) {
                     $w->where(fn ($x) => $x->where('productos.pronom', 'like', '%'.$palabra.'%')
                         ->orWhere('productos.procod', 'like', $palabra.'%')
-                        ->orWhere('productos.codigo_barra', $palabra));
+                        ->orWhere('productos.codigo_barra', $palabra)
+                        ->when($botica, fn ($y) => $y->orWhereIn('productos.principio_activo_id', DB::table('farmacia_listas')
+                            ->where('tipo', 'PRINCIPIO')->where('nombre', 'like', '%'.$palabra.'%')->select('id'))));
                 }
                 $w->orderByRaw('productos.procod = ? DESC, productos.pronom LIKE ? DESC', [$q, $q.'%']);
             })
@@ -118,7 +122,8 @@ class CatalogoVenta
             ->select(['productos.IdProducto', 'productos.procod', 'productos.codigo_barra', 'productos.pronom', 'productos.propun',
                 'productos.umecod', 'productos.promocion', 'productos.control_lote', 'productos.control_serie', 'productos.garantia_meses',
                 'productos.imagenproducto', 'productos.precio2', 'productos.precio3', 'producto_stock.stock',
-                ...(Schema::hasColumn('productos', 'mayor_desde') ? ['productos.mayor_desde'] : [])]);
+                ...(Schema::hasColumn('productos', 'mayor_desde') ? ['productos.mayor_desde'] : []),
+                ...(Farmacia::disponible() ? ['productos.principio_activo_id', 'productos.laboratorio_id', 'productos.concentracion'] : [])]);
     }
 
     /** @return array<int, array{nombre: string, precio: float}> */
@@ -148,7 +153,10 @@ class CatalogoVenta
         // Electrodomésticos: series disponibles para elegir al vender
         $series = Series::disponibles($productos->where('control_serie', true)->pluck('IdProducto')->all());
 
-        return $productos->map(function ($p) use ($precios, $presentaciones, $unidades, $lotes, $hoy, $presentacionElegida, $deProducto, $series) {
+        // Botica: principio activo y laboratorio (para buscar las alternativas con el mismo principio)
+        $botica = Farmacia::nombres($productos->pluck('principio_activo_id')->merge($productos->pluck('laboratorio_id')));
+
+        return $productos->map(function ($p) use ($precios, $presentaciones, $unidades, $lotes, $hoy, $presentacionElegida, $deProducto, $series, $botica) {
             $suyos = Lotes::ordenar($lotes[$p->IdProducto] ?? collect());
             $stock = (int) $p->promocion === 0 ? (float) ($p->stock ?? 0) : null;
             $precio = $precios[$p->IdProducto] ?? (float) $p->propun;
@@ -186,6 +194,9 @@ class CatalogoVenta
                 'control_serie' => (bool) $p->control_serie,
                 'garantia' => (int) $p->garantia_meses,
                 'series' => $p->control_serie ? ($series[$p->IdProducto] ?? collect())->all() : [],
+                'principio' => $botica[$p->principio_activo_id ?? 0] ?? null,
+                'laboratorio' => $botica[$p->laboratorio_id ?? 0] ?? null,
+                'concentracion' => $p->concentracion ?? null,
             ];
         })->values()->all();
     }

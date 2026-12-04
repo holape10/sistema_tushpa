@@ -64,7 +64,7 @@ class Rubros
             '/series',
         ]],
         'FARMACIA' => ['icono' => 'fa-briefcase-medical', 'nombre' => 'Farmacia / botica', 'ejemplos' => 'Farmacia, botica (PV Farmacia con lotes y vencimientos)', 'modulos' => [
-            '/pv-farmacia', '/lotes', '/inventarios', '/transferencias', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E',
+            '/pv-farmacia', '/lotes', '/farmacia/principios', '/farmacia/laboratorios', '/farmacia/tipos', '/inventarios', '/transferencias', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E',
             '/proformas', '/reportes/rentabilidad', '/reportes/compras',
         ]],
         'GRIFO' => ['icono' => 'fa-gas-pump', 'nombre' => 'Grifo', 'ejemplos' => 'Grifo, estación de servicio (PV Grifo)', 'modulos' => [
@@ -138,6 +138,7 @@ class Rubros
         'insumos' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
         'combustible' => ['GRIFO'],
         'lotes' => ['FARMACIA', 'GENERAL', 'CLINICA'],
+        'farmacia' => ['FARMACIA', 'CLINICA'],
         'series' => ['GENERAL'],
         'restaurante' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
         'doctores' => ['CLINICA'],

@@ -156,6 +156,11 @@
                 </div>
             </section>
 
+            {{-- Botica: principio activo, laboratorio, tipo y el catálogo DIGEMID --}}
+            @if (\App\Support\Farmacia::seUsa($p))
+                @include('empresas.productos.partials.farmacia')
+            @endif
+
             @include('empresas.productos.partials.presentaciones')
 
             {{-- Contenido del combo. Al guardar solo se envían las cantidades usadas (ver @submit del formulario):
