@@ -165,9 +165,13 @@ class Digemid
             return [];
         }
         $consulta = self::db()->table('digemid_catalogo');
+        // Lo que trae impreso la caja: nombre, concentración, forma, laboratorio o el registro sanitario (único de cada producto)
         foreach ($palabras as $palabra) {
+            $registro = strtoupper(str_replace([' ', '-', '.'], '', $palabra));
             $consulta->where(fn ($w) => $w->where('nombre', 'like', '%'.$palabra.'%')->orWhere('principio', 'like', '%'.$palabra.'%')
-                ->orWhere('concentracion', 'like', $palabra.'%')->orWhere('codigo', $palabra));
+                ->orWhere('concentracion', 'like', $palabra.'%')->orWhere('forma', 'like', '%'.$palabra.'%')
+                ->orWhere('titular', 'like', '%'.$palabra.'%')->orWhere('laboratorio', 'like', '%'.$palabra.'%')
+                ->orWhere('codigo', $palabra)->orWhere('registro', $registro));
         }
 
         // Primero los que empiezan con lo escrito (el genérico «AMOXICILINA» antes que las marcas que lo llevan)

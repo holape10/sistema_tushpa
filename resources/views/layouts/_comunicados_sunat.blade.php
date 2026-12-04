@@ -2,7 +2,8 @@
 @php $comunicadosSunat = auth()->check() && (auth()->user()->esAdminOCaja() || auth()->user()->esContador()) ? \App\Support\Sunat\Comunicados::recientes(8) : collect(); @endphp
 @if ($comunicadosSunat->isNotEmpty())
     @php $ultimoComunicado = (int) $comunicadosSunat->max('id'); @endphp
-    <div class="relative" x-data="{ abierto: false, visto: (() => { try { return +localStorage.getItem('comunicados_sunat_visto') || 0 } catch (e) { return 0 } })() }"
+    <div class="relative" x-data="{ abierto: false, visto: 0, previo: 0 }"
+         x-init="try { visto = previo = +localStorage.getItem('comunicados_sunat_visto') || 0 } catch (e) {}"
          @click.outside="abierto = false" @keydown.escape.window="abierto = false">
         <button type="button" title="Comunicados de SUNAT" class="relative p-2 rounded-full hover:bg-gray-100 text-gray-600"
                 @click="abierto = !abierto; if (abierto) { visto = {{ $ultimoComunicado }}; try { localStorage.setItem('comunicados_sunat_visto', visto) } catch (e) {} }">
@@ -19,8 +20,10 @@
                 <p class="text-[11px] text-gray-400">Avisos públicos de su web. No son de tu buzón.</p>
             </div>
             <div class="overflow-y-auto overscroll-contain">
+                {{-- Solo los nuevos (los que no había visto al abrir la pantalla); los demás quedan en «Ver todos» --}}
+                <p x-show="previo >= {{ $ultimoComunicado }}" class="px-4 py-5 text-center text-sm text-gray-400">No hay comunicados nuevos.</p>
                 @foreach ($comunicadosSunat as $c)
-                    <a href="{{ $c->url }}" target="_blank" rel="noopener" class="flex gap-2 px-4 py-2.5 hover:bg-gray-50 border-b border-gray-50 text-sm">
+                    <a href="{{ $c->url }}" target="_blank" rel="noopener" x-show="previo < {{ (int) $c->id }}" class="flex gap-2 px-4 py-2.5 hover:bg-gray-50 border-b border-gray-50 text-sm">
                         <span>{{ $c->mantenimiento ? '🛠' : '📢' }}</span>
                         <span class="min-w-0">
                             <span class="block text-gray-800 leading-snug line-clamp-2">{{ $c->titulo }}</span>

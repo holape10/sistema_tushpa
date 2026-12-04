@@ -15,8 +15,8 @@
     <div class="p-4 space-y-3">
         @if ($hayDigemid)
             <div class="relative">
-                <input type="text" x-model="q" @input.debounce.300ms="buscar()" @keydown.escape="lista = []"
-                       placeholder="Buscar en el catálogo DIGEMID (ej. amoxicilina 500)" class="{{ $campo }} bg-emerald-50 border-emerald-300">
+                <input type="text" x-model="q" @input.debounce.300ms="buscar()" @keydown.escape="lista = []; buscado = ''"
+                       placeholder="Catálogo DIGEMID: escribe lo que dice la caja (nombre, mg, laboratorio o R.S.)" class="{{ $campo }} bg-emerald-50 border-emerald-300">
                 <div x-show="lista.length" x-cloak @click.outside="lista = []"
                      class="absolute z-30 left-0 right-0 mt-1 bg-white rounded-xl shadow-xl ring-1 ring-emerald-300 max-h-72 overflow-y-auto">
                     <template x-for="d in lista" :key="d.codigo">
@@ -27,6 +27,7 @@
                         </button>
                     </template>
                 </div>
+                <p x-show="buscado && !lista.length" x-cloak class="mt-1 text-xs text-gray-500">No está en el catálogo: llena los datos a mano.</p>
             </div>
         @endif
 
@@ -61,11 +62,16 @@
         return {
             q: '',
             lista: [],
+            buscado: '',
             async buscar() {
-                if (this.q.trim().length < 3) { this.lista = []; return; }
+                const q = this.q.trim();
+                if (q.length < 3) { this.lista = []; this.buscado = ''; return; }
                 try {
                     const r = await fetch(@js(route('farmacia.digemid.buscar')) + '?q=' + encodeURIComponent(this.q.trim()), { headers: { Accept: 'application/json' } });
-                    this.lista = await r.json();
+                    const lista = await r.json();
+                    if (this.q.trim() !== q) return;
+                    this.lista = lista;
+                    this.buscado = q;
                 } catch (e) { this.lista = []; }
             },
             // Llena el producto con lo del catálogo; el nombre solo si aún está vacío
@@ -82,6 +88,7 @@
                 this.$refs.codigo.value = d.codigo;
                 this.lista = [];
                 this.q = '';
+                this.buscado = '';
             },
         };
     }
