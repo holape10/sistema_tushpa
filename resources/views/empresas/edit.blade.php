@@ -8,6 +8,7 @@
         $input = 'block w-full mt-1 rounded-xl border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
         $secciones = ['datos' => ['Datos', 'fa-building'], 'logo' => ['Logo', 'fa-image'], 'sunat' => ['SUNAT', 'fa-file-code'],
                       'bancos' => ['Cuentas bancarias', 'fa-building-columns'], 'sire' => ['SIRE / API', 'fa-book'], 'certificado' => ['Certificado', 'fa-key']]
+            + (\App\Support\MenuNegocio::disponible() ? ['menu' => ['Menú', 'fa-bars']] : [])
             + ($contrato ? ['contrato' => ['Contrato', 'fa-file-signature']] : []);
         $sireListo = \App\Support\Sunat\Sire::configurado($empresa);
         $logo = $empresa->LogEmpresa && is_file(public_path($empresa->LogEmpresa)) ? $empresa->LogEmpresa : null;
@@ -196,6 +197,31 @@
                         </label>
                     </div>
                 </section>
+
+                {{-- Menú: que cada negocio vea solo sus opciones --}}
+                @if (\App\Support\MenuNegocio::disponible())
+                <section id="menu" class="bg-white rounded-2xl shadow-sm scroll-mt-4">
+                    <header class="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+                        <span class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center"><i class="fas fa-bars"></i></span>
+                        <div class="flex-1"><h3 class="font-bold text-gray-800">Menú</h3><p class="text-xs text-gray-400">Muestra solo lo que usa tu negocio.</p></div>
+                    </header>
+                    <div class="p-5 grid gap-4 sm:grid-cols-2">
+                        @if (\App\Support\MenuNegocio::eligeTipoLocal())
+                        <label class="text-sm font-medium text-gray-700">Tipo de local
+                            <select name="tipo_local" class="mt-1 block w-full h-10 rounded-xl border-gray-300 text-sm">
+                                @foreach (\App\Support\MenuNegocio::TIPOS_LOCAL as $clave => $nombre)
+                                    <option value="{{ $clave }}" @selected(old('tipo_local', \App\Support\MenuNegocio::tipoLocal($empresa->IdEmpresa)) === $clave)>{{ $nombre }}</option>
+                                @endforeach
+                            </select></label>
+                        @endif
+                        <label class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 cursor-pointer self-end">
+                            <input type="hidden" name="menu_completo" value="0">
+                            <input type="checkbox" name="menu_completo" value="1" @checked(old('menu_completo', $empresa->menu_completo ?? false)) class="mt-0.5 rounded text-indigo-600">
+                            <span class="text-sm font-semibold text-gray-800">Ver todas las opciones del menú</span>
+                        </label>
+                    </div>
+                </section>
+                @endif
 
                 {{-- Detracciones (SPOT) --}}
                 @if (\App\Support\Detracciones::disponible())

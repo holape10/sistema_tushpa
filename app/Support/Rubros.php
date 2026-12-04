@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -53,8 +54,8 @@ class Rubros
 
     public const RUBROS = [
         'RESTOBAR' => ['icono' => 'fa-utensils', 'nombre' => 'Restobar', 'ejemplos' => 'Restaurante, cafetería, discoteca, bar', 'modulos' => [
-            '/comandas', '/comandas/punto-venta', '/promotores', '/discoteca', '/pv', '/punto-venta', '/pisos', '/mesas', '/cocina', '/llamador', '/reservas', '/motorizados', '/delivery', '/delivery/liquidacion', '/delivery/reporte', '/carta/configuracion', '/recetas', '/entradas', '/preparados', '/mermas', '/reportes/consumo-insumos', '/productos?tipo=4', '/productos?tipo=6',
-            '/reportes/ventas-vendedor', '/reportes/ventas-delivery',
+            '/comandas', '/comandas/punto-venta', '/promotores', '/discoteca', '/dedicatorias', '/pv', '/punto-venta', '/pisos', '/mesas', '/cocina', '/llamador', '/reservas', '/motorizados', '/delivery', '/delivery/liquidacion', '/delivery/reporte', '/carta/configuracion', '/recetas', '/entradas', '/preparados', '/mermas', '/reportes/consumo-insumos', '/productos?tipo=4', '/productos?tipo=6',
+            '/reportes/ventas-vendedor', '/reportes/ventas-delivery', '/reportes/consumo-cajas', '/reportes/descuentos-cortesias', '/control-insumos',
             '/cupones', '/promociones', '/reportes/propinas', '/metas-mozos', '/encuestas', '/autoservicio',
         ]],
         'GENERAL' => ['icono' => 'fa-cart-shopping', 'nombre' => 'Comercio general', 'ejemplos' => 'Comercio, ferretería, construcción, lavandería', 'modulos' => [
@@ -71,6 +72,7 @@ class Rubros
         ]],
         'HOTELERIA' => ['icono' => 'fa-bed', 'nombre' => 'Hotelería', 'ejemplos' => 'Hotel, hospedaje con restaurante', 'modulos' => [
             '/hotel', '/hotel/reporte', '/reservas', '/comandas', '/comandas/punto-venta', '/promotores', '/pv', '/punto-venta', '/pisos', '/mesas', '/cocina', '/llamador', '/productos?tipo=4',
+            '/reportes/consumo-cajas', '/control-insumos',
         ]],
         'GIMNASIO' => ['icono' => 'fa-dumbbell', 'nombre' => 'Gimnasio', 'ejemplos' => 'Gimnasio, academia (membresías y control de ingreso)', 'modulos' => [
             '/gimnasio', '/gimnasio/acceso', '/gimnasio/entrenador', '/gimnasio/reporte', '/pv',
@@ -204,16 +206,32 @@ class Rubros
         }));
     }
 
-    /** Deja solo las opciones del rubro elegido en el login; sin elección se ve todo el menú del usuario */
+    /**
+     * El menú que se ve: en la demo, solo el del rubro elegido en el login; además lo que no corresponde al negocio
+     * (MenuNegocio: tipo de local, «Tomar Pedido» sin pedidos, lo de otro rubro) se oculta.
+     */
     public static function filtrarMenu(Collection $modulos): Collection
     {
         $rubro = session(self::SESION);
-        if (! $rubro || ! isset(self::RUBROS[$rubro]) || ! self::eligeEnLogin()) {
-            return $modulos;
+        if ($rubro && isset(self::RUBROS[$rubro]) && self::eligeEnLogin()) {
+            $urls = self::urls($rubro);
+            $modulos = $urls === ['*'] ? $modulos : $modulos->filter(fn ($m) => in_array($m->mod_url, $urls, true))->values();
         }
-        $urls = self::urls($rubro);
 
-        return $urls === ['*'] ? $modulos : $modulos->filter(fn ($m) => in_array($m->mod_url, $urls, true))->values();
+        return MenuNegocio::filtrar($modulos, Auth::user());
+    }
+
+    /**
+     * Opciones propias de algún rubro (las que no son de todos ni se agregan desde el panel): a otro rubro no le sirven.
+     *
+     * @return array<int, string>
+     */
+    public static function exclusivas(): array
+    {
+        $deTodos = array_merge(self::BASE, ...array_column(self::ADICIONALES, 'modulos'));
+        $propias = array_merge(...array_map(fn ($r) => $r['modulos'], array_values(array_filter(self::RUBROS, fn ($r) => $r['modulos'] !== ['*']))));
+
+        return array_values(array_diff(array_unique($propias), $deTodos));
     }
 
     /** @return array<int, string> URLs del menú de un rubro */

@@ -8,6 +8,7 @@ use App\Support\ConsultaPeru;
 use App\Support\Detracciones;
 use App\Support\EmpresaInicial;
 use App\Support\LogoNegocio;
+use App\Support\MenuNegocio;
 use App\Support\Seguridad\Dispositivos;
 use App\Support\Sunat\Certificado;
 use App\Support\Sunat\EnvioProgramado;
@@ -116,7 +117,7 @@ class EmpresaController extends Controller
         'fec_fin_cer' => 'Certificado vigente hasta', 'icbper' => 'ICBPER', 'tip_env_fac_id' => 'Envío de facturas', 'tipo_envio' => 'Tipo de envío', 'envio_hora' => 'Hora del envío programado',
         'client_id' => 'ID API SUNAT (SIRE)', 'client_secret' => 'Clave API SUNAT (SIRE)', 'sire_usuario' => 'Usuario SOL del SIRE', 'sire_clave' => 'Clave SOL del SIRE',
         'cuentas_bancarias' => 'Cuentas bancarias del A4', 'anular_sin_enviar' => 'Anular boletas y facturas no enviadas a SUNAT',
-        'usa_contingencia' => 'Usa comprobantes de contingencia (en papel)'];
+        'usa_contingencia' => 'Usa comprobantes de contingencia (en papel)', 'tipo_local' => 'Tipo de local', 'menu_completo' => 'Ver todas las opciones del menú'];
 
     public function update(Request $request, $id)
     {
@@ -279,11 +280,21 @@ class EmpresaController extends Controller
             }
         }
 
+        // Menú según el negocio (tipo de local y «ver todo»): solo si la pantalla lo mandó
+        if ($request->has('menu_completo') && MenuNegocio::disponible()) {
+            if (MenuNegocio::eligeTipoLocal()) {
+                $tipo = (string) $request->input('tipo_local');
+                $empresa->tipo_local = isset(MenuNegocio::TIPOS_LOCAL[$tipo]) ? $tipo : null;
+            }
+            $empresa->menu_completo = $request->boolean('menu_completo');
+        }
+
         // Bitácora: solo lo que cambió (las claves y el certificado se anotan sin su valor)
         $sucio = array_keys($empresa->getDirty());
         $antesEmpresa = Arr::only($empresa->getRawOriginal(), $sucio) + ($pfxNuevo !== null ? ['certificado_archivo' => 'anterior'] : []);
         $despuesEmpresa = Arr::only($empresa->getAttributes(), $sucio) + ($pfxNuevo !== null ? ['certificado_archivo' => 'nuevo'] : []);
         $empresa->save();
+        MenuNegocio::olvidar();
         $cambiosEmpresa = Bitacora::diferencias($antesEmpresa, $despuesEmpresa, self::ETIQUETAS_BITACORA);
         if ($cambiosEmpresa) {
             Bitacora::registrar('config.empresa', 'Cambió la configuración de la empresa '.$empresa->NomEmpresa, $cambiosEmpresa, [

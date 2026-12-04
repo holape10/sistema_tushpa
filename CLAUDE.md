@@ -181,6 +181,9 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - PDF grandes: Dompdf con tablas de miles de filas se queda sin memoria. Desde 1,000 filas los reportes usan
   `App\Support\Impresion\TablaPdf` (escribe directo sobre el lienzo).
 - Trabajos en cola: `Colas::despachar` (cola `database`, trabajos con `$timeout` 300).
+- Menú: una opción nueva va en su rubro en `Rubros::RUBROS` (o en `BASE` si es de todos). No se le da a todos los
+  administradores en una migración. `MenuNegocio` oculta lo de otro rubro, y en restobar lo de discoteca o restaurante
+  según el tipo de local (Editar empresa › Menú).
 
 ## Pantallas
 - Todo en español, con textos cortos y directos. Nada de explicaciones largas en la interfaz.
