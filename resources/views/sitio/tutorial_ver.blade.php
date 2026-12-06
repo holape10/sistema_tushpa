@@ -15,10 +15,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $t->titulo }} · Tutorial | TUSHPA</title>
-    <meta name="description" content="{{ \Illuminate\Support\Str::limit($t->resumen ?: collect($t->pasos)->pluck('texto')->implode(' '), 155) }}">
+    <meta name="description" content="{{ \Illuminate\Support\Str::limit($t->resumen ?: (collect($t->pasos)->pluck('texto')->implode(' ') ?: 'Video tutorial de TUSHPA: '.$t->titulo), 155) }}">
     <link rel="canonical" href="{{ route('sitio.tutorial.ver', $t->slug) }}">
     <meta property="og:title" content="{{ $t->titulo }}">
-    @if ($img = collect($t->pasos)->pluck('imagen')->filter()->first())<meta property="og:image" content="{{ asset($img) }}">@endif
+    @if ($img = \App\Support\Tutoriales::portada($t))<meta property="og:image" content="{{ $img }}">@endif
     <meta name="theme-color" content="#1e40af">
     <link rel="icon" href="{{ asset('web/img/favicon.ico') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -51,7 +51,7 @@
             <a href="{{ route('sitio.tutorial', ['rubro' => $t->rubro]) }}"><i class="fas {{ $rubro['icono'] }} me-1"></i>{{ $rubro['nombre'] }}</a></p>
         <h1 class="fw-bold" style="font-size: clamp(1.8rem, 4vw, 2.8rem)">{{ $t->titulo }}</h1>
         @if ($t->resumen)<p class="bajada">{{ $t->resumen }}</p>@endif
-        <p class="small mb-0" style="color: rgba(255,255,255,.75)"><i class="far fa-clock me-1"></i>{{ $t->minutos }} min · {{ count($t->pasos) }} pasos</p>
+        <p class="small mb-0" style="color: rgba(255,255,255,.75)"><i class="far fa-clock me-1"></i>{{ \App\Support\Tutoriales::meta($t) }}</p>
     </div>
 </section>
 
@@ -60,6 +60,7 @@
         @if ($video)
             <div class="tut-video"><iframe src="https://www.youtube-nocookie.com/embed/{{ $video }}" title="{{ $t->titulo }}" loading="lazy" allowfullscreen></iframe></div>
         @endif
+        @if (count($t->pasos))
         <article class="bg-white rounded-4 p-4 p-md-5" style="border: 1px solid rgba(30,41,59,.07)">
             @foreach ($t->pasos as $i => $p)
                 <div class="tut-paso">
@@ -74,6 +75,7 @@
                 </div>
             @endforeach
         </article>
+        @endif
 
         <div class="text-center mt-4">
             <p class="texto-gris mb-2">¿Te quedó alguna duda?</p>

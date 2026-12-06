@@ -39,7 +39,7 @@ class TutorialController extends Controller
             'rubro' => ['required', Rule::in(array_keys(Tutoriales::rubros()))], 'titulo' => 'required|string|max:150',
             'resumen' => 'nullable|string|max:300', 'video_url' => 'nullable|url|max:255', 'minutos' => 'nullable|integer|min:1|max:120',
             'orden' => 'nullable|integer|min:0|max:999',
-            'pasos' => 'required|array|min:1|max:30', 'pasos.*.titulo' => 'nullable|string|max:150', 'pasos.*.texto' => 'nullable|string|max:3000',
+            'pasos' => 'nullable|array|max:30', 'pasos.*.titulo' => 'nullable|string|max:150', 'pasos.*.texto' => 'nullable|string|max:3000',
             'pasos.*.imagen_actual' => 'nullable|string|max:255', 'pasos.*.quitar' => 'nullable|boolean',
             'pasos.*.imagen' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:8192',
         ], ['video_url.url' => 'Pega el enlace completo del video de YouTube.'], ['pasos.*.imagen' => 'imagen del paso', 'video_url' => 'video']);
@@ -50,7 +50,7 @@ class TutorialController extends Controller
         // Pasos: texto y su imagen (nueva, la que ya tenía, o ninguna). Las imágenes que ya no se usan se borran
         $antes = collect($actual ? Tutoriales::preparar($actual)->pasos : [])->pluck('imagen')->filter()->all();
         $pasos = [];
-        foreach ($d['pasos'] as $i => $paso) {
+        foreach ($d['pasos'] ?? [] as $i => $paso) {
             $imagen = in_array($paso['imagen_actual'] ?? null, $antes, true) ? $paso['imagen_actual'] : null;
             if ($request->hasFile("pasos.$i.imagen")) {
                 $imagen = Tutoriales::guardarImagen($request->file("pasos.$i.imagen"));
@@ -62,8 +62,9 @@ class TutorialController extends Controller
             }
             $pasos[] = ['titulo' => trim((string) ($paso['titulo'] ?? '')), 'texto' => trim((string) ($paso['texto'] ?? '')), 'imagen' => $imagen];
         }
-        if (! $pasos) {
-            return back()->withInput()->withErrors(['pasos' => 'Escribe al menos un paso.']);
+        // Basta el video de YouTube (un tutorial puede ser solo el video, sin pasos escritos)
+        if (! $pasos && empty($d['video_url'])) {
+            return back()->withInput()->withErrors(['pasos' => 'Pega el video de YouTube o escribe al menos un paso.']);
         }
         foreach (array_diff($antes, array_column($pasos, 'imagen')) as $sobra) {
             Tutoriales::borrarImagen($sobra);

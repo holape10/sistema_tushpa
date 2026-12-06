@@ -52,6 +52,24 @@ class Tutoriales
         return $url && preg_match('~(?:youtu\.be/|v=|embed/|shorts/)([\w-]{11})~', $url, $m) ? $m[1] : null;
     }
 
+    /** La imagen de portada: la primera de sus pasos o, si es solo video, la miniatura de YouTube (null si no hay ninguna) */
+    public static function portada(object $t): ?string
+    {
+        $imagen = collect($t->pasos)->pluck('imagen')->filter()->first();
+        if ($imagen) {
+            return asset($imagen);
+        }
+        $video = self::youtube($t->video_url);
+
+        return $video ? "https://i.ytimg.com/vi/{$video}/hqdefault.jpg" : null;
+    }
+
+    /** «5 min · 4 pasos», o «5 min · Video» si es solo video */
+    public static function meta(object $t): string
+    {
+        return $t->minutos.' min · '.(count($t->pasos) ? count($t->pasos).' pasos' : 'Video');
+    }
+
     /** Imagen de un paso: se guarda optimizada (capturas de pantalla legibles pero livianas) */
     public static function guardarImagen(UploadedFile $archivo): string
     {

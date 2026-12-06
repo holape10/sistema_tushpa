@@ -74,19 +74,19 @@
             </div>
             <div class="row g-4" id="tutLista">
                 @foreach ($tutoriales as $t)
-                    @php $portada = collect($t->pasos)->pluck('imagen')->filter()->first(); @endphp
+                    @php $portada = \App\Support\Tutoriales::portada($t); @endphp
                     <div class="col-sm-6 col-lg-4 tut-item" data-rubro="{{ $t->rubro }}"
                          data-texto="{{ \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($t->titulo.' '.$t->resumen.' '.collect($t->pasos)->pluck('titulo')->implode(' ').' '.($rubros[$t->rubro]['nombre'] ?? ''))) }}">
                         <a class="tut-card" href="{{ route('sitio.tutorial.ver', $t->slug) }}">
                             <div class="tut-portada">
-                                @if ($portada)<img src="{{ asset($portada) }}" alt="" loading="lazy">@else<i class="fas {{ $rubros[$t->rubro]['icono'] ?? 'fa-book-open' }}"></i>@endif
+                                @if ($portada)<img src="{{ $portada }}" alt="" loading="lazy">@else<i class="fas {{ $rubros[$t->rubro]['icono'] ?? 'fa-book-open' }}"></i>@endif
                                 @if (\App\Support\Tutoriales::youtube($t->video_url))<span class="tut-video"><i class="fas fa-play me-1"></i>Con video</span>@endif
                             </div>
                             <div class="tut-cuerpo">
                                 <span class="tut-rubro"><i class="fas {{ $rubros[$t->rubro]['icono'] ?? 'fa-star' }} me-1"></i>{{ $rubros[$t->rubro]['nombre'] ?? $t->rubro }}</span>
                                 <h3>{{ $t->titulo }}</h3>
                                 @if ($t->resumen)<p class="texto-gris small mb-0">{{ $t->resumen }}</p>@endif
-                                <div class="tut-meta"><i class="far fa-clock me-1"></i>{{ $t->minutos }} min · {{ count($t->pasos) }} pasos</div>
+                                <div class="tut-meta"><i class="far fa-clock me-1"></i>{{ \App\Support\Tutoriales::meta($t) }}</div>
                             </div>
                         </a>
                     </div>

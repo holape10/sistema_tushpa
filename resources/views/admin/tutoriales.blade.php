@@ -33,7 +33,7 @@
                         <a href="{{ route('admin.tutoriales.index', ['editar' => $t->id]) }}"
                            class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm {{ $e && $e->id === $t->id ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'hover:bg-slate-50' }} {{ $t->activo ? '' : 'opacity-50' }}">
                             <span class="flex-1 truncate">{{ $t->titulo }}</span>
-                            <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ count($t->pasos) }} pasos · {{ collect($t->pasos)->whereNotNull('imagen')->count() }} 🖼 · {{ $t->vistas }} 👁</span>
+                            <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ count($t->pasos) ? count($t->pasos).' pasos' : '▶ Solo video' }} · {{ collect($t->pasos)->whereNotNull('imagen')->count() }} 🖼 · {{ $t->vistas }} 👁</span>
                         </a>
                     @endforeach
                 </div>
@@ -54,18 +54,18 @@
             <div class="grid sm:grid-cols-3 gap-2">
                 <label class="block text-sm">Rubro
                     <select name="rubro" class="{{ $in }}">@foreach ($rubros as $clave => $r)<option value="{{ $clave }}" @selected(old('rubro', $e->rubro ?? 'TODOS') === $clave)>{{ $r['nombre'] }}</option>@endforeach</select></label>
-                <label class="block text-sm sm:col-span-2">Título *<input name="titulo" value="{{ old('titulo', $e->titulo ?? '') }}" required maxlength="150" placeholder="Ej.: Cómo cobrar una mesa" class="{{ $in }}"></label>
+                <label class="block text-sm sm:col-span-2">Título *<input name="titulo" value="{{ old('titulo', $e->titulo ?? '') }}" required maxlength="150" placeholder="Ej.: Emite tu primera venta" class="{{ $in }}"></label>
             </div>
             <label class="block text-sm">Resumen <span class="text-xs text-slate-400">(una línea: qué aprende)</span>
                 <input name="resumen" value="{{ old('resumen', $e->resumen ?? '') }}" maxlength="300" class="{{ $in }}"></label>
             <div class="grid sm:grid-cols-4 gap-2">
-                <label class="block text-sm sm:col-span-2">Video de YouTube <span class="text-xs text-slate-400">(opcional)</span>
+                <label class="block text-sm sm:col-span-2">Video de YouTube
                     <input name="video_url" type="url" value="{{ old('video_url', $e->video_url ?? '') }}" placeholder="https://youtu.be/…" class="{{ $in }}"></label>
                 <label class="block text-sm">Minutos<input type="number" name="minutos" min="1" max="120" value="{{ old('minutos', $e->minutos ?? 5) }}" class="{{ $in }}"></label>
                 <label class="block text-sm">Orden<input type="number" name="orden" min="0" max="999" value="{{ old('orden', $e->orden ?? 0) }}" class="{{ $in }}"></label>
             </div>
 
-            <p class="font-semibold text-sm pt-2">Pasos</p>
+            <p class="font-semibold text-sm pt-2">Pasos <span class="text-xs font-normal text-slate-400">(opcional si pegas el video)</span></p>
             <template x-for="(p, i) in pasos" :key="p.uid">
                 <div class="rounded-xl border border-slate-200 p-3 space-y-2">
                     <div class="flex items-center gap-2">
