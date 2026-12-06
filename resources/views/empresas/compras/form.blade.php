@@ -300,13 +300,13 @@
             <p class="text-lg font-extrabold text-slate-800 leading-tight mb-1" x-text="elegir?.nombre"></p>
             <p class="text-xs text-slate-400 mb-3">Elige la presentación (o su número). Esc para cancelar.</p>
             <div class="space-y-2 max-h-[60vh] overflow-y-auto">
-                <button type="button" @click="agregar(elegir, null)" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-left">
+                <button type="button" @click="agregar(elegir, null)" @mouseenter="elegirActivo = 0" :class="elegirActivo === 0 ? 'ring-2 ring-indigo-500' : ''" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-left">
                     <span class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center font-bold text-indigo-600">1</span>
                     <span class="flex-1"><span class="block font-bold" x-text="elegir?.unidad || 'Unidad'"></span><span class="block text-xs text-slate-500">Unidad base</span></span>
                     <span class="text-sm font-bold text-slate-600" x-text="'Costo S/ ' + num(elegir?.costo)"></span>
                 </button>
                 <template x-for="(pr, k) in (elegir?.presentaciones || [])" :key="pr.id">
-                    <button type="button" @click="agregar(elegir, pr)" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-left">
+                    <button type="button" @click="agregar(elegir, pr)" @mouseenter="elegirActivo = k + 1" :class="elegirActivo === k + 1 ? 'ring-2 ring-indigo-500' : ''" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-left">
                         <span class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center font-bold text-indigo-600" x-text="k + 2"></span>
                         <span class="flex-1"><span class="block font-bold text-indigo-900" x-text="pr.nombre"></span>
                             <span class="block text-xs text-indigo-500" x-text="'Trae ' + num(pr.factor) + ' ' + (elegir?.unidad || '') + ' · entran ' + num(pr.factor) + ' al stock por cada una'"></span></span>
@@ -323,7 +323,7 @@
         <div x-show="elegir" x-transition class="bg-white rounded-2xl shadow-2xl w-full max-w-xl p-4">
             <p class="text-xs font-bold uppercase tracking-wide text-indigo-600">¿Cómo lo compras?</p>
             <p class="text-lg font-extrabold text-slate-800 leading-tight" x-text="elegir?.nombre"></p>
-            <p class="text-xs text-slate-400 mb-2">Elige la fila o su número · Esc para cancelar</p>
+            <p class="text-xs text-slate-400 mb-2">Flechas + Enter, o el número · Esc para cancelar</p>
             <div class="max-h-[60vh] overflow-y-auto">
                 <table class="w-full text-sm">
                     <thead>
@@ -337,11 +337,13 @@
                     </thead>
                     <tbody>
                         <template x-for="(pr, k) in opcionesElegir()" :key="pr ? pr.id : 'base'">
-                            <tr @click="agregar(elegir, pr)" class="cursor-pointer border-b border-slate-100 last:border-0 hover:bg-indigo-50">
-                                <td class="py-2 pl-2 font-bold text-indigo-600" x-text="k + 1"></td>
+                            <tr @click="agregar(elegir, pr)" @mouseenter="elegirActivo = k"
+                                :class="k === elegirActivo ? 'bg-indigo-600 text-white' : 'hover:bg-indigo-50'"
+                                class="cursor-pointer border-b border-slate-100 last:border-0">
+                                <td class="py-2 pl-2 font-bold" :class="k === elegirActivo ? '' : 'text-indigo-600'" x-text="k + 1"></td>
                                 <td class="py-2">
-                                    <span class="font-bold text-slate-800" x-text="pr ? (pr.unidad || pr.nombre) : (elegir?.unidad || 'Unidad')"></span>
-                                    <span x-show="pr && pr.nombre && pr.nombre !== elegir?.nombre" class="block text-[11px] text-slate-500 leading-tight" x-text="pr?.nombre"></span>
+                                    <span class="font-bold" x-text="pr ? (pr.unidad || pr.nombre) : (elegir?.unidad || 'Unidad')"></span>
+                                    <span x-show="pr && pr.nombre && pr.nombre !== elegir?.nombre" class="block text-[11px] opacity-75 leading-tight" x-text="pr?.nombre"></span>
                                 </td>
                                 <td class="py-2 text-right" x-text="num(pr ? pr.factor : 1)"></td>
                                 <td class="py-2 text-right font-extrabold whitespace-nowrap" x-text="'S/ ' + num((elegir?.costo || 0) * (pr ? pr.factor : 1))"></td>

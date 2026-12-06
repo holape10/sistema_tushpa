@@ -20,6 +20,7 @@ document.addEventListener('alpine:init', () => {
         buscandoProv: false, sugerencias: [], sugActiva: 0, msgProv: { texto: '', ok: true }, _ultimoProv: '',
         avisos: [],
         elegir: null, // producto con presentaciones esperando que se elija cómo se compra
+        elegirActivo: 0, // fila marcada en el modal (flechas arriba/abajo + Enter, como en la caja)
 
         iniciar() {
             const c = CFG.compra;
@@ -178,6 +179,8 @@ document.addEventListener('alpine:init', () => {
                     pres = p.presentaciones[0];
                 } else if ((p.presentaciones || []).length) {
                     this.elegir = p;
+                    this.elegirActivo = 0;
+                    this.$refs.buscador.blur();
                     this.busqueda = ''; this.resultados = []; this.resultadosAbiertos = false;
                     return;
                 }
@@ -413,9 +416,17 @@ document.addEventListener('alpine:init', () => {
 
         teclaGlobal(e) {
             if (this.elegir) {
+                const ops = this.opcionesElegir();
                 if (e.key === 'Escape') { e.preventDefault(); this.elegir = null; }
-                else if (/^[1-9]$/.test(e.key)) {
-                    const ops = this.opcionesElegir();
+                else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    this.elegirActivo = Math.min(Math.max(this.elegirActivo + (e.key === 'ArrowDown' ? 1 : -1), 0), ops.length - 1);
+                } else if (e.key === 'Enter') {
+                    // El mismo Enter del buscador que abrió el modal llega aquí: ese no elige
+                    if (e.target === this.$refs.buscador) return;
+                    e.preventDefault();
+                    this.agregar(this.elegir, ops[this.elegirActivo] ?? null);
+                } else if (/^[1-9]$/.test(e.key)) {
                     if (Number(e.key) <= ops.length) { e.preventDefault(); this.agregar(this.elegir, ops[Number(e.key) - 1]); }
                 }
                 return;
