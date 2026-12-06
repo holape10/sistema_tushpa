@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** Mantenimiento › Apariencia: el administrador elige el color, el fondo y el tamaño de letra del sistema de su empresa */
+/** Mantenimiento › Apariencia: el administrador elige el diseño, el color, el fondo y el tamaño de letra del sistema de su empresa */
 class AparienciaController extends Controller
 {
     private function autorizar(): void
@@ -36,12 +36,13 @@ class AparienciaController extends Controller
             'color' => ['required', Rule::in(array_keys(Apariencia::PALETAS))],
             'fondo' => ['required', Rule::in(array_keys(Apariencia::FONDOS))],
             'letra' => ['required', Rule::in(array_keys(Apariencia::LETRAS))],
+            'diseno' => ['nullable', Rule::in(array_keys(Apariencia::DISENOS))],
         ]);
         $empresa = (string) Auth::user()->IdEmpresa;
         $antes = Apariencia::de($empresa);
         Apariencia::guardar($empresa, $d);
         Bitacora::siCambio('config.apariencia', 'Cambió la apariencia del sistema', $antes, Apariencia::de($empresa),
-            ['color' => 'Color', 'fondo' => 'Fondo', 'letra' => 'Tamaño de letra']);
+            ['color' => 'Color', 'fondo' => 'Fondo', 'letra' => 'Tamaño de letra', 'diseno' => 'Diseño']);
 
         return redirect()->route('apariencia.index')->with('success', 'Listo: así se verá el sistema para todos en tu empresa.');
     }

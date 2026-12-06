@@ -19,8 +19,8 @@ class Apariencia
 
     /** nombre => [etiqueta, tonos 50…950 en hex] (paletas de Tailwind) */
     public const PALETAS = [
-        'indigo' => ['Índigo (el de siempre)', ['eef2ff', 'e0e7ff', 'c7d2fe', 'a5b4fc', '818cf8', '6366f1', '4f46e5', '4338ca', '3730a3', '312e81', '1e1b4b']],
-        'azul' => ['Azul', ['eff6ff', 'dbeafe', 'bfdbfe', '93c5fd', '60a5fa', '3b82f6', '2563eb', '1d4ed8', '1e40af', '1e3a8a', '172554']],
+        'indigo' => ['Índigo (el clásico)', ['eef2ff', 'e0e7ff', 'c7d2fe', 'a5b4fc', '818cf8', '6366f1', '4f46e5', '4338ca', '3730a3', '312e81', '1e1b4b']],
+        'azul' => ['Azul TUSHPA', ['eff6ff', 'dbeafe', 'bfdbfe', '93c5fd', '60a5fa', '3b82f6', '2563eb', '1d4ed8', '1e40af', '1e3a8a', '172554']],
         'celeste' => ['Celeste', ['f0f9ff', 'e0f2fe', 'bae6fd', '7dd3fc', '38bdf8', '0ea5e9', '0284c7', '0369a1', '075985', '0c4a6e', '082f49']],
         'turquesa' => ['Turquesa', ['f0fdfa', 'ccfbf1', '99f6e4', '5eead4', '2dd4bf', '14b8a6', '0d9488', '0f766e', '115e59', '134e4a', '042f2e']],
         'esmeralda' => ['Esmeralda', ['ecfdf5', 'd1fae5', 'a7f3d0', '6ee7b7', '34d399', '10b981', '059669', '047857', '065f46', '064e3b', '022c22']],
@@ -49,7 +49,20 @@ class Apariencia
         'muy_grande' => ['Muy grande', '125%'],
     ];
 
-    public const PREDETERMINADA = ['color' => 'indigo', 'fondo' => 'gris', 'letra' => 'normal'];
+    /** nombre => etiqueta. Ejecutivo: tarjetas con borde fino, sin sombras, títulos de tabla discretos y números alineados (el menú no cambia) */
+    public const DISENOS = [
+        'ejecutivo' => 'Ejecutivo',
+        'clasico' => 'Clásico (el anterior)',
+    ];
+
+    /** Fondo del diseño Ejecutivo cuando la empresa no eligió otro (el gris de siempre se ve apagado con él) */
+    private const FONDO_EJECUTIVO = '#f5f7fb';
+
+    /** Lo que ve toda empresa que no eligió otra cosa: Azul TUSHPA con el diseño Ejecutivo */
+    public const PREDETERMINADA = ['color' => 'azul', 'fondo' => 'gris', 'letra' => 'normal', 'diseno' => 'ejecutivo'];
+
+    /** El sistema tal como está compilado (índigo, sin capa de diseño): con esto no hace falta poner ningún estilo */
+    public const CLASICA = ['color' => 'indigo', 'fondo' => 'gris', 'letra' => 'normal', 'diseno' => 'clasico'];
 
     private static array $cache = [];
 
@@ -58,7 +71,7 @@ class Apariencia
         return Schema::hasTable('empresa') && Schema::hasColumn('empresa', 'apariencia');
     }
 
-    /** @return array{color: string, fondo: string, letra: string} la elegida por la empresa (o la de siempre) */
+    /** @return array{color: string, fondo: string, letra: string, diseno: string} la elegida por la empresa (o la de siempre) */
     public static function de(?string $idEmpresa): array
     {
         if (! $idEmpresa || ! self::disponible()) {
@@ -75,7 +88,7 @@ class Apariencia
     /**
      * La apariencia del login (antes de entrar no hay usuario): la de la empresa de esta base, si es una sola.
      *
-     * @return array{color: string, fondo: string, letra: string}
+     * @return array{color: string, fondo: string, letra: string, diseno: string}
      */
     public static function deLaBase(): array
     {
@@ -118,6 +131,7 @@ class Apariencia
             'color' => isset(self::PALETAS[$a['color'] ?? '']) ? $a['color'] : self::PREDETERMINADA['color'],
             'fondo' => isset(self::FONDOS[$a['fondo'] ?? '']) ? $a['fondo'] : self::PREDETERMINADA['fondo'],
             'letra' => isset(self::LETRAS[$a['letra'] ?? '']) ? $a['letra'] : self::PREDETERMINADA['letra'],
+            'diseno' => isset(self::DISENOS[$a['diseno'] ?? '']) ? $a['diseno'] : self::PREDETERMINADA['diseno'],
         ];
     }
 
@@ -145,13 +159,32 @@ class Apariencia
     public static function estilo(?array $a = null): string
     {
         $a ??= Auth::check() ? self::de((string) Auth::user()->IdEmpresa) : self::PREDETERMINADA;
-        if ($a === self::PREDETERMINADA) {
+        if ($a === self::CLASICA) {
             return '';
         }
         $vars = collect(self::variables($a['color']))->map(fn ($v, $k) => "{$k}:{$v}")->implode(';');
+        $ejecutivo = $a['diseno'] === 'ejecutivo';
+        $fondo = $ejecutivo && $a['fondo'] === 'gris' ? self::FONDO_EJECUTIVO : self::FONDOS[$a['fondo']][1];
 
         return '<style id="apariencia">:root{'.$vars.'}'
             .'html{font-size:'.self::LETRAS[$a['letra']][1].'}'
-            .'body.bg-gray-100{background-color:'.self::FONDOS[$a['fondo']][1].'}</style>';
+            .'body.bg-gray-100{background-color:'.$fondo.'}'
+            .($ejecutivo ? self::cssEjecutivo() : '').'</style>';
+    }
+
+    /**
+     * El diseño Ejecutivo: solo el contenido (main) y la barra de arriba; el menú lateral queda como siempre.
+     * Bordes finos en vez de sombras, sin la textura kené dentro de las pantallas, encabezados de tabla discretos
+     * y números de ancho fijo para que las columnas de montos queden alineadas.
+     */
+    public static function cssEjecutivo(): string
+    {
+        return 'header.bg-white{box-shadow:none;border-bottom:1px solid #e6eaf0}'
+            .'header h1{color:#0f172a;font-weight:700;letter-spacing:-.01em}'
+            .'main{font-variant-numeric:tabular-nums}'
+            .'main .bg-white:is(.shadow,.shadow-sm,.shadow-md,.shadow-lg){box-shadow:0 1px 2px rgb(15 23 42/.04);border:1px solid #e6eaf0}'
+            .'main .kene{display:none}'
+            .'main table thead th{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#64748b;font-weight:600}'
+            .'main table tbody tr{border-color:#eef1f5}';
     }
 }

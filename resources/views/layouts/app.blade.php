@@ -240,8 +240,9 @@
         </nav>
     </aside>
 
-    <!-- Botón del menú: se abre con clic o pasando el mouse; se cierra con clic fuera, Esc o la X -->
-    <button x-show="!anclado && !abierto" @mouseenter="abrir()" @click="abierto ? cerrar() : abrir()"
+    <!-- Botón del menú: se abre con clic o pasando el mouse; se cierra con clic fuera, Esc o la X.
+         En celular el toque también dispara el «pasar el mouse»: abría y el clic lo cerraba (había que tocar 2 veces) -->
+    <button x-show="!anclado && !abierto" @pointerenter="$event.pointerType === 'mouse' && abrir()" @click="abierto ? cerrar() : abrir()"
             class="fixed top-3 left-3 z-50 bg-indigo-900 text-white p-2.5 rounded-xl shadow-lg hover:bg-indigo-800 transition" aria-label="Menú">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -259,7 +260,7 @@
              (o al tocarlo en una tablet). Los 3 palitos del menú siguen siempre a la vista. --}}
         <div @if ($barraCompacta) x-data="{ verBarra: false }" @mouseleave="verBarra = false" class="fixed top-0 inset-x-0 z-30" @endif>
         @if ($barraCompacta)
-            <div @mouseenter="verBarra = true" @click="verBarra = !verBarra" class="h-2.5 w-full" aria-hidden="true"></div>
+            <div @pointerenter="$event.pointerType === 'mouse' && (verBarra = true)" @click="verBarra = !verBarra" class="h-2.5 w-full" aria-hidden="true"></div>
         @endif
         <header class="bg-white shadow-sm px-4 py-3 flex items-center justify-between {{ $barraCompacta ? 'absolute top-0 inset-x-0 transition-transform duration-200' : 'relative z-20' }}"
                 :class="[anclado ? 'pl-6' : 'pl-16'{{ $barraCompacta ? ", verBarra ? 'translate-y-0' : '-translate-y-full'" : '' }}]">
