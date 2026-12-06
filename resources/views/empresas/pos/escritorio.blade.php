@@ -221,7 +221,9 @@
                                                class="w-full bg-transparent border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-400 focus:ring-0 px-0 py-1 font-semibold uppercase text-slate-800">
                                         <span class="block text-[11px] text-slate-400 -mt-0.5">
                                             <span class="sm:hidden font-bold text-slate-700" x-text="soles(totalDe(it)) + ' · '"></span>
-                                            <span x-text="it.id ? it.codigo + (it.unidad ? ' · ' + it.unidad : '') : (esTexto(it) ? '📝 Texto (S/ 0): se imprime, no va a SUNAT' : 'Línea libre · no mueve stock')"></span>
+                                            {{-- «Vender solo por presentaciones»: en la misma línea, lo que se vende según su unidad (Docena x12), sin la etiqueta de abajo --}}
+                                            <template x-if="cfg.soloPresentaciones"><span><span x-text="it.id ? it.codigo + ' · ' : ''"></span><span x-show="it.id" class="font-bold text-indigo-700" x-text="nombrePresentacion(it)"></span><span x-show="!it.id" x-text="esTexto(it) ? '📝 Texto (S/ 0): se imprime, no va a SUNAT' : 'Línea libre · no mueve stock'"></span></span></template>
+                                            <template x-if="!cfg.soloPresentaciones"><span x-text="it.id ? it.codigo + (it.unidad ? ' · ' + it.unidad : '') : (esTexto(it) ? '📝 Texto (S/ 0): se imprime, no va a SUNAT' : 'Línea libre · no mueve stock')"></span></template>
                                             {{-- Línea libre: la caja elige la unidad (los productos llevan la suya y no se cambia) --}}
                                             <template x-if="!it.id">
                                                 <select x-model="it.umecod" title="Unidad de medida" class="ml-1 h-6 py-0 pl-1.5 pr-6 rounded-md border-slate-200 text-[11px] font-semibold text-slate-600">
@@ -232,7 +234,7 @@
                                             <span x-show="it.stock !== null && it.cantidad * (it.factor || 1) > it.stock" class="text-rose-500" x-text="' · Stock disponible: ' + num(it.stock) + ' ' + (it.unidad || '')"></span>
                                         </span>
                                         {{-- Presentación elegida al agregar (para cambiarla, quita la línea y agrégala otra vez) --}}
-                                        <template x-if="it.presentaciones && it.presentaciones.length">
+                                        <template x-if="!cfg.soloPresentaciones && it.presentaciones && it.presentaciones.length">
                                             <span class="mt-1 inline-block px-2 py-0.5 rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-800" x-text="'📦 ' + nombrePresentacion(it)"></span>
                                         </template>
                                         {{-- Electrodomésticos: la serie (o IMEI) de cada unidad; se escanea o se elige de las disponibles --}}
@@ -701,6 +703,7 @@
                     <p class="text-xs text-slate-400 mt-1">Flechas + Enter, o el número de la opción · Esc para cancelar</p>
                 </div>
             </div>
+            <template x-if="!cfg.soloPresentaciones">
             <div class="px-4 pb-4 space-y-2 max-h-[60vh] overflow-y-auto">
                 <template x-for="(op, i) in (elegir?.opciones || [])" :key="i">
                     <button type="button" @click="elegirOpcion(i)" @mouseenter="elegirActivo = i"
@@ -718,6 +721,44 @@
                     </button>
                 </template>
             </div>
+            </template>
+            <template x-if="cfg.soloPresentaciones">
+            {{-- Tabla compacta como el sistema antiguo: unidad de medida, factor, precios y stock de cada forma de venta --}}
+            <div class="px-4 pb-4 max-h-[60vh] overflow-y-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-[11px] font-bold uppercase text-slate-400 border-b border-slate-200">
+                            <th class="py-1.5 pl-2 text-left w-8">#</th>
+                            <th class="py-1.5 text-left">U.M.</th>
+                            <th class="py-1.5 text-right">Factor</th>
+                            <th class="py-1.5 text-right">Precio</th>
+                            <th x-show="elegirTiene('precio2')" class="py-1.5 text-right">May.</th>
+                            <th x-show="elegirTiene('precio3')" class="py-1.5 text-right">Esp.</th>
+                            <th class="py-1.5 pr-2 text-right">Stock</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="(op, i) in (elegir?.opciones || [])" :key="i">
+                            <tr @click="elegirOpcion(i)" @mouseenter="elegirActivo = i"
+                                :class="i === elegirActivo ? 'bg-indigo-600 text-white' : 'hover:bg-slate-50 text-slate-700'"
+                                class="cursor-pointer border-b border-slate-100 last:border-0">
+                                <td class="py-2 pl-2 font-bold" :class="i === elegirActivo ? '' : 'text-indigo-600'" x-text="i + 1"></td>
+                                <td class="py-2">
+                                    <span class="font-bold" x-text="op && !op.alterno ? (op.unidad || op.nombre) : (elegir?.p.unidad || 'Unidad')"></span>
+                                    <span x-show="op && op.alterno" class="text-xs opacity-75" x-text="' · ' + (op?.nombre || 'otro precio')"></span>
+                                    <span x-show="op && !op.alterno && op.nombre && op.nombre !== elegir?.p.nombre" class="block text-[11px] opacity-75 leading-tight" x-text="op?.nombre"></span>
+                                </td>
+                                <td class="py-2 text-right" x-text="num(op ? op.factor : 1)"></td>
+                                <td class="py-2 text-right font-extrabold whitespace-nowrap" x-text="soles(op ? op.precio : elegir?.p.precio)"></td>
+                                <td x-show="elegirTiene('precio2')" class="py-2 text-right whitespace-nowrap" x-text="op?.precio2 ? soles(op.precio2) : ''"></td>
+                                <td x-show="elegirTiene('precio3')" class="py-2 text-right whitespace-nowrap" x-text="op?.precio3 ? soles(op.precio3) : ''"></td>
+                                <td class="py-2 pr-2 text-right" x-text="elegir?.p.stock !== null && elegir?.p.stock !== undefined ? num(elegir.p.stock / (op ? op.factor : 1)) : ''"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            </template>
         </div>
     </div>
 

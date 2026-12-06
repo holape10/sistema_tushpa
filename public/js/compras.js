@@ -102,6 +102,21 @@ document.addEventListener('alpine:init', () => {
         },
 
         num(n) { return String(r2(n)); },
+        /** ¿Este producto se compra solo por sus presentaciones? (sucursal con «Vender solo por presentaciones») */
+        soloPresentaciones(p) {
+            return !!CFG.soloPresentaciones && (p.presentaciones || []).length > 0;
+        },
+        /** Opciones del modal: la unidad base (null) y las presentaciones, igual que en la caja */
+        opcionesElegir() {
+            if (!this.elegir) return [];
+            return [...(this.soloPresentaciones(this.elegir) ? [] : [null]), ...this.elegir.presentaciones];
+        },
+        /** Con «Vender solo por presentaciones», lo que se compra según su unidad de medida: «Docena x12» (factor 1: «Paquete») */
+        unidadPresentacion(pr, p) {
+            if (!CFG.soloPresentaciones) return pr.nombre + ' x' + this.num(pr.factor) + ' ' + (p?.unidad || '');
+            const um = pr.unidad || pr.nombre;
+            return Number(pr.factor) === 1 ? um : um + ' x' + this.num(pr.factor);
+        },
         num2(n) { return (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
         fmt4(n) { return String(r4(n)); },
         enfocar(id) { this.$nextTick(() => { const el = document.getElementById(id); el?.focus(); el?.select?.(); }); },
@@ -138,7 +153,7 @@ document.addEventListener('alpine:init', () => {
                 try {
                     const r = await fetch(`${CFG.rutas.productos}?codigo=${encodeURIComponent(q)}&almacen=${this.doc.id_almacen}`, { headers: { Accept: 'application/json' } });
                     const exacto = (await r.json())[0];
-                    if (exacto) { this.agregar(exacto, exacto.presentacion ? (exacto.presentaciones.find(x => x.id === exacto.presentacion) || null) : null, true); return; }
+                    if (exacto) { this.agregar(exacto, exacto.presentacion ? (exacto.presentaciones.find(x => x.id === exacto.presentacion) || null) : (this.soloPresentaciones(exacto) ? undefined : null), true); return; }
                 } catch (e) { /* sigue con la búsqueda por nombre */ }
             }
             const lista = this.resultadosAbiertos && this.resultados.length ? this.resultados : await this.buscar();
@@ -158,7 +173,10 @@ document.addEventListener('alpine:init', () => {
          */
         agregar(p, pres, directo = false, cantidad = 1, costoElegido = null) {
             if (pres === undefined) {
-                if ((p.presentaciones || []).length) {
+                // Sucursal que vende solo por presentaciones: tampoco se compra por la unidad base (con una sola, entra directo)
+                if (this.soloPresentaciones(p) && p.presentaciones.length === 1) {
+                    pres = p.presentaciones[0];
+                } else if ((p.presentaciones || []).length) {
                     this.elegir = p;
                     this.busqueda = ''; this.resultados = []; this.resultadosAbiertos = false;
                     return;
@@ -179,7 +197,7 @@ document.addEventListener('alpine:init', () => {
                 // El costo sugerido de una presentación es el costo unitario x factor
                 this.items.push({ key: this._key++, id: p.id, codigo: p.codigo, nombre: p.nombre, tip_igv: CFG.tipIgvPred,
                     presentacion: pres?.id ?? null, factor: pres?.factor ?? 1,
-                    presentacion_nombre: pres ? pres.nombre + ' x' + this.num(pres.factor) + ' ' + (p.unidad || '') : null,
+                    presentacion_nombre: pres ? this.unidadPresentacion(pres, p) : null,
                     cantidad: r2(cantidad), costo: confirmado ? r4(costoElegido) : this.costoSugerido(p, pres), flete: 0, lote: '', vencimiento: '', control_lote: !!p.control_lote,
                     control_serie: !!p.control_serie, series: '', flash: false, venta: Number(p.venta) || 0 });
                 it = this.items[this.items.length - 1];
@@ -397,7 +415,7 @@ document.addEventListener('alpine:init', () => {
             if (this.elegir) {
                 if (e.key === 'Escape') { e.preventDefault(); this.elegir = null; }
                 else if (/^[1-9]$/.test(e.key)) {
-                    const ops = [null, ...this.elegir.presentaciones];
+                    const ops = this.opcionesElegir();
                     if (Number(e.key) <= ops.length) { e.preventDefault(); this.agregar(this.elegir, ops[Number(e.key) - 1]); }
                 }
                 return;

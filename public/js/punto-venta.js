@@ -722,7 +722,18 @@ document.addEventListener('alpine:init', () => {
         /** Nombre de la presentación elegida en una línea del detalle */
         nombrePresentacion(it) {
             const pr = it.presentacion ? (it.presentaciones || []).find(x => x.id === it.presentacion) : null;
-            return pr ? pr.nombre + ' x' + this.num(pr.factor) + ' ' + (it.unidad || '') : (it.unidad || 'Unidad');
+            if (!pr) return it.unidad || 'Unidad';
+            // «Vender solo por presentaciones»: por su unidad de medida (Docena x12); si no, con su nombre
+            return CFG.soloPresentaciones ? this.unidadPresentacion(pr) : pr.nombre + ' x' + this.num(pr.factor) + ' ' + (it.unidad || '');
+        },
+        /** Lo que se vende según su unidad de medida: «Docena x12» (con factor 1, solo «Paquete») */
+        unidadPresentacion(pr) {
+            const um = pr.unidad || pr.nombre;
+            return Number(pr.factor) === 1 ? um : um + ' x' + this.num(pr.factor);
+        },
+        /** ¿Alguna opción del modal tiene precio por mayor o especial? (si no, esas columnas no salen) */
+        elegirTiene(campo) {
+            return (this.elegir?.opciones || []).some(op => op && Number(op[campo]) > 0);
         },
 
         // Línea libre en S/ 0: es texto (ej. el detalle de un servicio en varias líneas); se imprime con el ítem de al lado y no va a SUNAT

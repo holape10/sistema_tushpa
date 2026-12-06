@@ -219,8 +219,8 @@
                                 </td>
                                 <td class="px-2 py-1">
                                     <span class="block font-semibold leading-tight" x-text="it.nombre"></span>
-                                    <span x-show="it.presentacion_nombre" class="inline-block mt-0.5 px-2 py-0.5 rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-800" x-text="'📦 ' + it.presentacion_nombre + ' (entran ' + num(it.cantidad * it.factor) + ')'"></span>
-                                    <span class="block text-[11px] text-slate-400"><span x-text="it.codigo"></span><span x-show="it.control_lote" class="ml-1 px-1.5 rounded bg-teal-100 text-teal-700 font-semibold">LOTE</span><span x-show="it.control_serie" class="ml-1 px-1.5 rounded bg-sky-100 text-sky-700 font-semibold">SERIE</span></span>
+                                    <span x-show="it.presentacion_nombre && !cfg.soloPresentaciones" class="inline-block mt-0.5 px-2 py-0.5 rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-800" x-text="'📦 ' + it.presentacion_nombre + ' (entran ' + num(it.cantidad * it.factor) + ')'"></span>
+                                    <span class="block text-[11px] text-slate-400"><span x-text="it.codigo"></span><span x-show="it.presentacion_nombre && cfg.soloPresentaciones" class="font-bold text-indigo-700" x-text="' · ' + it.presentacion_nombre + ' (entran ' + num(it.cantidad * it.factor) + ')'"></span><span x-show="it.control_lote" class="ml-1 px-1.5 rounded bg-teal-100 text-teal-700 font-semibold">LOTE</span><span x-show="it.control_serie" class="ml-1 px-1.5 rounded bg-sky-100 text-sky-700 font-semibold">SERIE</span></span>
                                     {{-- Electrodomésticos: una serie por línea (el lector de código de barras escribe y salta de línea) --}}
                                     <template x-if="it.control_serie">
                                         <div class="mt-1">
@@ -294,7 +294,7 @@
         </template>
     </div>
     {{-- Modal: elegir presentación al seleccionar un producto que se compra de varias formas --}}
-    <div x-show="elegir" x-cloak class="fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4" @click.self="elegir = null">
+    <div x-show="elegir && !cfg.soloPresentaciones" x-cloak class="fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4" @click.self="elegir = null">
         <div x-show="elegir" x-transition class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-5">
             <p class="text-xs font-bold uppercase tracking-wide text-indigo-600">¿Cómo lo compras?</p>
             <p class="text-lg font-extrabold text-slate-800 leading-tight mb-1" x-text="elegir?.nombre"></p>
@@ -315,6 +315,43 @@
                 </template>
             </div>
             <button type="button" @click="elegir = null; $refs.buscador.focus()" class="mt-3 w-full h-11 rounded-xl bg-slate-200 font-bold">Cancelar</button>
+        </div>
+    </div>
+
+    {{-- «Vender solo por presentaciones»: tabla compacta con las mismas opciones que en la caja --}}
+    <div x-show="elegir && cfg.soloPresentaciones" x-cloak class="fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4" @click.self="elegir = null">
+        <div x-show="elegir" x-transition class="bg-white rounded-2xl shadow-2xl w-full max-w-xl p-4">
+            <p class="text-xs font-bold uppercase tracking-wide text-indigo-600">¿Cómo lo compras?</p>
+            <p class="text-lg font-extrabold text-slate-800 leading-tight" x-text="elegir?.nombre"></p>
+            <p class="text-xs text-slate-400 mb-2">Elige la fila o su número · Esc para cancelar</p>
+            <div class="max-h-[60vh] overflow-y-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-[11px] font-bold uppercase text-slate-400 border-b border-slate-200">
+                            <th class="py-1.5 pl-2 text-left w-8">#</th>
+                            <th class="py-1.5 text-left">U.M.</th>
+                            <th class="py-1.5 text-right">Factor</th>
+                            <th class="py-1.5 text-right">Costo</th>
+                            <th class="py-1.5 pr-2 text-right">Stock</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="(pr, k) in opcionesElegir()" :key="pr ? pr.id : 'base'">
+                            <tr @click="agregar(elegir, pr)" class="cursor-pointer border-b border-slate-100 last:border-0 hover:bg-indigo-50">
+                                <td class="py-2 pl-2 font-bold text-indigo-600" x-text="k + 1"></td>
+                                <td class="py-2">
+                                    <span class="font-bold text-slate-800" x-text="pr ? (pr.unidad || pr.nombre) : (elegir?.unidad || 'Unidad')"></span>
+                                    <span x-show="pr && pr.nombre && pr.nombre !== elegir?.nombre" class="block text-[11px] text-slate-500 leading-tight" x-text="pr?.nombre"></span>
+                                </td>
+                                <td class="py-2 text-right" x-text="num(pr ? pr.factor : 1)"></td>
+                                <td class="py-2 text-right font-extrabold whitespace-nowrap" x-text="'S/ ' + num((elegir?.costo || 0) * (pr ? pr.factor : 1))"></td>
+                                <td class="py-2 pr-2 text-right" x-text="num((elegir?.stock || 0) / (pr ? pr.factor : 1))"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" @click="elegir = null; $refs.buscador.focus()" class="mt-3 w-full h-10 rounded-xl bg-slate-200 font-bold">Cancelar</button>
         </div>
     </div>
 
@@ -414,6 +451,8 @@
         almacenes: @json($almacenes),
         documentosIdentidad: @json($documentosIdentidad),
         factorIgv: @json(\App\Support\Comprobante::FACTOR_IGV),
+        // «Vender solo por presentaciones» de la sucursal: en la compra salen las mismas opciones que en la caja
+        soloPresentaciones: @json((bool) (\Illuminate\Support\Facades\DB::table('empresa_negocios')->where('id_empresa_negocio', auth()->user()->id_empresa_negocio)->first()->solo_presentaciones ?? false)),
         hoy: @json(now()->toDateString()),
         rutas: {
             guardar: @json($compra ? route('compras.update', $compra['id']) : route('compras.store')),

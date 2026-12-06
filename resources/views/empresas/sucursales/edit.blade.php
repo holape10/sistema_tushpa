@@ -525,7 +525,7 @@
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
                             <input type="checkbox" name="solo_presentaciones" value="1" @checked($campo('solo_presentaciones')) class="mt-0.5 rounded text-indigo-600">
                             <span><span class="font-semibold text-gray-800">📦 Vender solo por presentaciones</span>
-                                <span class="block text-xs text-gray-500">Si el producto tiene presentaciones, al vender solo salen ellas (no la unidad base).</span></span>
+                                <span class="block text-xs text-gray-500">Al vender y comprar solo salen las presentaciones, en tabla, con su unidad de medida.</span></span>
                         </label>
                         {{-- Fotos de los productos en los botones de venta (miniaturas livianas) --}}
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">

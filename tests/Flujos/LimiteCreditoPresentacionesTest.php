@@ -84,7 +84,11 @@ class LimiteCreditoPresentacionesTest extends FlujoTestCase
         $this->assertEquals([5.2, null, 3.9], [(float) $pres->precio2, $pres->precio3, (float) $pres->costo]);
         $this->getJson(route('pos.productos', ['q' => 'vaso descartable']))->assertOk()
             ->assertJsonPath('0.presentaciones.0.precio2', 5.2)->assertJsonMissingPath('0.presentaciones.0.costo');
-        $this->getJson(route('compras.productos', ['q' => 'vaso descartable']))->assertOk()->assertJsonPath('0.presentaciones.0.costo', 3.9);
+        // La caja y la compra muestran la unidad de medida de la presentación (Caja, Docena…), no la del producto
+        $caja = DB::table('unidad_medida')->where('umecod', 'BX')->value('umenom');
+        $this->getJson(route('pos.productos', ['q' => 'vaso descartable']))->assertJsonPath('0.presentaciones.0.unidad', $caja);
+        $this->getJson(route('compras.productos', ['q' => 'vaso descartable']))->assertOk()->assertJsonPath('0.presentaciones.0.costo', 3.9)
+            ->assertJsonPath('0.presentaciones.0.unidad', $caja);
 
         $linea = ['IdProducto' => $vaso->IdProducto, 'presentacion' => $pres->id_presentacion, 'descripcion' => 'VASO', 'cantidad' => 1];
         $this->assertSame([], VentaDirecta::preciosDistintos([$linea + ['precio' => 5.2]]), 'Su Precio x Mayor es de lista.');

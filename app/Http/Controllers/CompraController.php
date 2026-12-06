@@ -437,6 +437,19 @@ class CompraController extends Controller
         ]));
     }
 
+    /** Lo que se compra según su unidad de medida: «Docena x12» (igual que en la caja) */
+    private function unidadPresentacion(int $id): ?string
+    {
+        $pr = DB::table('producto_presentacion as pp')->leftJoin('unidad_medida as u', 'u.umecod', '=', 'pp.umecod')
+            ->where('pp.id_presentacion', $id)->first(['pp.nombre', 'pp.factor', 'u.umenom']);
+        if (! $pr) {
+            return null;
+        }
+        $factor = (float) $pr->factor;
+
+        return ($pr->umenom ?: $pr->nombre).($factor == 1 ? '' : ' x'.rtrim(rtrim(number_format($factor, 3, '.', ''), '0'), '.'));
+    }
+
     /**
      * Producto nuevo creado desde la compra (sin salir de la pantalla): lo básico para comprarlo y venderlo.
      * Responde con el mismo formato del buscador para agregarlo de frente al detalle.
@@ -529,6 +542,8 @@ class CompraController extends Controller
 
         if ($cab) {
             $prov = DB::table('proveedor')->where('prov_id', $cab->prov_id)->first();
+            // «Vender solo por presentaciones»: la presentación se nombra por su unidad de medida, como al agregarla
+            $soloPresentaciones = (bool) (DB::table('empresa_negocios')->where('id_empresa_negocio', $user->id_empresa_negocio)->first()->solo_presentaciones ?? false);
             $items = DB::table('compras_detalle as d')->leftJoin('productos as p', 'p.IdProducto', '=', 'd.pro_id')
                 ->where('d.com_cab_id', $cab->com_cab_id)->orderBy('d.com_det_id')
                 ->get(['d.*', 'p.pronom', 'p.procod', 'p.control_lote', 'p.control_serie']);
@@ -544,7 +559,8 @@ class CompraController extends Controller
                 'items' => $items->map(fn ($i) => [
                     'id' => $i->pro_id, 'codigo' => $i->procod, 'nombre' => $i->pronom, 'tip_igv' => $i->tip_igv,
                     'presentacion' => $i->id_presentacion ? (int) $i->id_presentacion : null, 'factor' => (float) ($i->factor ?: 1),
-                    'presentacion_nombre' => $i->id_presentacion ? DB::table('producto_presentacion')->where('id_presentacion', $i->id_presentacion)->value('nombre') : null,
+                    'presentacion_nombre' => $i->id_presentacion ? ($soloPresentaciones ? $this->unidadPresentacion((int) $i->id_presentacion)
+                        : DB::table('producto_presentacion')->where('id_presentacion', $i->id_presentacion)->value('nombre')) : null,
                     'cantidad' => (float) $i->cantidad, 'costo' => (float) $i->pre_uni, 'flete' => (float) $i->flete,
                     'lote' => $i->lote, 'vencimiento' => $i->vencimiento, 'control_lote' => (bool) $i->control_lote,
                     'control_serie' => (bool) $i->control_serie, 'series' => (string) $i->series,

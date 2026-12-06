@@ -95,7 +95,9 @@ class Precios
     /**
      * Presentaciones activas de varios productos para mostrarlas en las cajas.
      *
-     * @return Collection [IdProducto => [['id', 'nombre', 'umecod', 'factor', 'precio', 'codigo_barra'], ...]]
+     * La «unidad» es el nombre de su unidad de medida (Docena, Caja…): es lo que la caja muestra al elegirla y en el detalle.
+     *
+     * @return Collection [IdProducto => [['id', 'nombre', 'umecod', 'unidad', 'factor', 'precio', 'codigo_barra'], ...]]
      */
     public static function presentaciones(iterable $ids, bool $conCosto = false): Collection
     {
@@ -103,12 +105,13 @@ class Precios
         if ($ids->isEmpty()) {
             return collect();
         }
+        $unidades = DB::table('unidad_medida')->pluck('umenom', 'umecod');
 
         return ProductoPresentacion::whereIn('IdProducto', $ids)->where('estado', 1)
             ->orderBy('factor')->get()
             ->groupBy('IdProducto')
             ->map(fn ($g) => $g->map(fn ($x) => [
-                'id' => $x->id_presentacion, 'nombre' => $x->nombre, 'umecod' => $x->umecod,
+                'id' => $x->id_presentacion, 'nombre' => $x->nombre, 'umecod' => $x->umecod, 'unidad' => $unidades[$x->umecod] ?? $x->umecod,
                 'factor' => (float) $x->factor, 'precio' => (float) $x->precio, 'codigo_barra' => $x->codigo_barra,
                 // Precio x Mayor y Especial de la presentación (lista del cliente)
                 'precio2' => (float) $x->precio2 > 0 ? round((float) $x->precio2, 2) : null,
