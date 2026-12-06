@@ -110,6 +110,11 @@ class Rubros
             '/punto-venta', '/pv-movil', '/proformas', '/guias', '/inventarios', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E',
             '/reportes/rentabilidad', '/reportes/compras', '/cuentas/cobrar/reporte',
         ]],
+        // Panadería: receta por bolsa con su rendimiento, producción por turno (saca insumos y suma panes) y cuadre del día
+        'PANADERIA' => ['icono' => 'fa-bread-slice', 'nombre' => 'Panadería / pastelería', 'ejemplos' => 'Producción por bolsa, costo por pan y sobrantes', 'modulos' => [
+            '/panaderia/produccion', '/panaderia/recetas', '/panaderia/cuadre', '/panaderia/panaderos', '/panaderia/reparto', '/punto-venta', '/pv-movil', '/proformas', '/productos?tipo=4', '/mermas',
+            '/inventarios', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E', '/reportes/rentabilidad', '/reportes/compras', '/cuentas/cobrar/reporte',
+        ]],
         // Estudio contable o empresa que solo lleva su contabilidad (sin vender con el sistema)
         'CONTABLE' => ['icono' => 'fa-calculator', 'nombre' => 'Contabilidad', 'ejemplos' => 'Estudio contable, contabilidad de la empresa, SIRE, planilla', 'sin_base' => true, 'modulos' => [
             '/inicio', '/usuarios', '/empresas', '/sucursales', '/clientes', '/proveedores', '/soporte', '/respaldo', '/bitacora',
@@ -135,13 +140,14 @@ class Rubros
      */
     private const FUNCIONES = [
         'preparados' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
-        'insumos' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
+        'insumos' => ['RESTOBAR', 'HOTELERIA', 'CLUB', 'PANADERIA'],
         'combustible' => ['GRIFO'],
         'lotes' => ['FARMACIA', 'GENERAL', 'CLINICA'],
         'farmacia' => ['FARMACIA', 'CLINICA'],
         'series' => ['GENERAL'],
         'restaurante' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
         'doctores' => ['CLINICA'],
+        'panaderia' => ['PANADERIA'],
         'entrenadores' => ['GIMNASIO'],
         'cobradores' => ['PRESTAMOS'],
     ];

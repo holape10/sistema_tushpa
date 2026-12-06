@@ -105,6 +105,11 @@ class InicioController extends Controller
         '/avicola/mermas' => ['fa-skull-crossbones', '#64748b'],
         '/avicola/reportes' => ['fa-chart-column', '#7c3aed'],
         '/avicola/configuracion' => ['fa-gear', '#475569'],
+        '/panaderia/produccion' => ['fa-bread-slice', '#b45309'],
+        '/panaderia/recetas' => ['fa-scroll', '#0f766e'],
+        '/panaderia/cuadre' => ['fa-scale-balanced', '#7c3aed'],
+        '/panaderia/panaderos' => ['fa-users', '#15803d'],
+        '/panaderia/reparto' => ['fa-truck', '#0369a1'],
     ];
 
     /** Ícono de reserva por grupo del menú, cuando el módulo no tiene uno propio */
@@ -113,7 +118,7 @@ class InicioController extends Controller
         'Mantenimiento' => 'fa-gear', 'Contactos' => 'fa-address-book', 'Asistencia' => 'fa-user-clock',
         'Planilla' => 'fa-money-check', 'Contabilidad' => 'fa-scale-balanced', 'SUNAT' => 'fa-cloud-arrow-up',
         'SIRE' => 'fa-landmark', 'Cuentas' => 'fa-hand-holding-dollar', 'Restaurante' => 'fa-utensils', 'Gimnasio' => 'fa-dumbbell', 'Estacionamiento' => 'fa-square-parking', 'Clínica' => 'fa-stethoscope',
-        'Courier' => 'fa-truck-fast', 'Transportes' => 'fa-bus', 'Avícola' => 'fa-pollo',
+        'Courier' => 'fa-truck-fast', 'Transportes' => 'fa-bus', 'Avícola' => 'fa-pollo', 'Panadería' => 'fa-bread-slice',
     ];
 
     private const COLORES = ['#2563eb', '#16a34a', '#dc2626', '#7c3aed', '#ea580c', '#0891b2', '#db2777', '#ca8a04', '#0f766e', '#4f46e5'];

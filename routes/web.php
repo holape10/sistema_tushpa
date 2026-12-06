@@ -96,6 +96,9 @@ use App\Http\Controllers\ModoSoporteController;
 use App\Http\Controllers\MotorizadoController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\OrdenCompraController;
+use App\Http\Controllers\PanaderiaController;
+use App\Http\Controllers\PanaderiaRepartoController;
+use App\Http\Controllers\PanaderoController;
 use App\Http\Controllers\PanelDuenoController;
 use App\Http\Controllers\PasajesWebController;
 use App\Http\Controllers\PisoController;
@@ -1103,6 +1106,46 @@ Route::middleware('auth')->prefix('entradas')->name('entradas.')->controller(Ent
     Route::post('/', 'guardar')->name('guardar');
     Route::post('/platos', 'platos')->name('platos');
     Route::post('/{id}', 'actualizar')->whereNumber('id')->name('actualizar');
+});
+
+// Panadería: recetas por bolsa, producción por turno y cuadre del día
+Route::middleware('auth')->prefix('panaderia')->name('panaderia.')->controller(PanaderiaController::class)->group(function () {
+    Route::get('/produccion', 'produccion')->name('produccion');
+    Route::post('/produccion', 'producir')->name('producir');
+    Route::post('/produccion/{id}/anular', 'anular')->whereNumber('id')->name('anular');
+    Route::get('/recetas', 'recetas')->name('recetas');
+    Route::post('/recetas', 'guardarReceta')->name('recetas.guardar');
+    Route::delete('/recetas/{id}', 'eliminarReceta')->whereNumber('id')->name('recetas.eliminar');
+    Route::get('/cuadre', 'cuadre')->name('cuadre');
+    Route::post('/cuadre/baja', 'darDeBaja')->name('baja');
+});
+Route::middleware('auth')->prefix('panaderia')->name('panaderia.')->group(function () {
+    Route::controller(PanaderoController::class)->group(function () {
+        Route::get('/panaderos', 'index')->name('panaderos');
+        Route::post('/panaderos', 'guardar')->name('panaderos.guardar');
+        Route::post('/panaderos/{id}', 'guardar')->whereNumber('id')->name('panaderos.actualizar');
+        Route::post('/panaderos/{id}/movimiento', 'movimiento')->whereNumber('id')->name('panaderos.movimiento');
+        Route::post('/panaderos/movimientos/{id}/anular', 'anularMovimiento')->whereNumber('id')->name('panaderos.movimiento.anular');
+        Route::get('/panaderos/{id}/pagar', 'pagar')->whereNumber('id')->name('panaderos.pagar');
+        Route::post('/panaderos/{id}/pagar', 'registrarPago')->whereNumber('id')->name('panaderos.pagar.guardar');
+        Route::get('/pagos/{id}', 'verPago')->whereNumber('id')->name('pagos.ver');
+        Route::post('/pagos/{id}/anular', 'anularPago')->whereNumber('id')->name('pagos.anular');
+    });
+    Route::controller(PanaderiaRepartoController::class)->prefix('reparto')->name('reparto')->group(function () {
+        Route::get('/', 'index');
+        Route::get('/clientes', 'clientes')->name('.clientes');
+        Route::post('/clientes', 'crearCliente')->name('.clientes.crear');
+        Route::get('/precios/{clicod}', 'precios')->whereNumber('clicod')->name('.precios');
+        Route::post('/', 'salida')->name('.salida');
+        Route::get('/bodegas', 'bodegas')->name('.bodegas');
+        Route::get('/bodegas/{clicod}', 'cuenta')->whereNumber('clicod')->name('.cuenta');
+        Route::post('/bodegas/{clicod}/cobrar', 'cobrar')->whereNumber('clicod')->name('.cobrar');
+        Route::post('/cobros/{id}/anular', 'anularCobro')->whereNumber('id')->name('.cobro.anular');
+        Route::get('/{id}', 'ver')->whereNumber('id')->name('.ver');
+        Route::post('/{id}/liquidar', 'liquidar')->whereNumber('id')->name('.liquidar');
+        Route::post('/{id}/anular', 'anular')->whereNumber('id')->name('.anular');
+        Route::get('/{id}/nota', 'nota')->whereNumber('id')->name('.nota');
+    });
 });
 
 // Mermas: lo que se pierde sin venderse
