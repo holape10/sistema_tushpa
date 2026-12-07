@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Producto;
 use App\Support\Bitacora;
+use App\Support\Kardex;
 use App\Support\Mermas;
 use App\Support\Panaderia;
 use App\Support\PanaderiaEncargos;
@@ -43,16 +44,21 @@ class PanaderiaController extends Controller
     {
         $sucursal = $this->sucursal();
         $fecha = $this->fecha($request);
+        $almacen = Kardex::almacenPredeterminado($sucursal);
+        $recetas = Panaderia::recetas($sucursal);
+        $stock = DB::table('producto_stock')->where('id_almacen', $almacen?->id_almacen)->whereIn('IdProducto', $recetas->pluck('IdProducto'))->pluck('stock', 'IdProducto');
+        $sugerido = Panaderia::sugerencia($sucursal, $fecha)->pluck('panes', 'id');
+        $hora = (int) now()->format('H');
 
         return view('empresas.panaderia.produccion', [
             'fecha' => $fecha,
-            'recetas' => Panaderia::recetas($sucursal)->map(fn ($r) => ['id' => $r->IdProducto, 'nombre' => $r->pronom, 'costo_pan' => $r->costo_pan])->values(),
+            'turno' => $hora < 11 ? 'MADRUGADA' : ($hora < 18 ? 'TARDE' : 'NOCHE'),
+            'panes' => $recetas->map(fn ($r) => ['id' => $r->IdProducto, 'nombre' => $r->pronom, 'precio' => $r->precio, 'costo' => $r->costo_pan,
+                'receta' => $r->con_receta, 'stock' => (float) ($stock[$r->IdProducto] ?? 0), 'sugerido' => (float) ($sugerido[$r->IdProducto] ?? 0)])->values(),
             'producciones' => DB::table('pan_producciones as p')->join('productos as x', 'x.IdProducto', '=', 'p.IdProducto')
-                ->leftJoin('users as u', 'u.IdUsuario', '=', 'p.IdUsuario')
                 ->where('p.id_empresa_negocio', $sucursal)->where('p.fecha', $fecha)->orderByDesc('p.id')
-                ->get(['p.*', 'x.pronom', 'u.name']),
+                ->get(['p.*', 'x.pronom']),
             'esAdmin' => Auth::user()->esAdmin(),
-            'sugerencia' => Panaderia::sugerencia($sucursal, $fecha),
             'encargos' => PanaderiaEncargos::lista($sucursal, 'pendientes', $fecha, $fecha),
             'panaderos' => DB::table('pan_panaderos')->where('id_empresa_negocio', $sucursal)->where('activo', true)->where('cargo', '!=', 'REPARTIDOR')
                 ->orderBy('nombre')->get(['id', 'nombre']),
@@ -62,28 +68,38 @@ class PanaderiaController extends Controller
         ]);
     }
 
+    /** Lo que salió en el turno: todos los panes de una vez */
     public function producir(Request $request): RedirectResponse
     {
         $this->sucursal();
         $d = $request->validate([
-            'IdProducto' => 'required|integer',
             'fecha' => 'required|date',
             'turno' => ['required', Rule::in(array_keys(Panaderia::TURNOS))],
-            'producido' => 'required|numeric|min:1|max:999999',
+            'panes' => 'required|array|max:200',
+            'panes.*' => 'nullable|numeric|min:0|max:999999',
             'observacion' => 'nullable|string|max:150',
             'panaderos' => 'nullable|array',
             'panaderos.*' => 'integer',
-        ], [], ['producido' => 'panes']);
+        ], [], ['panes.*' => 'panes']);
 
         try {
-            $id = Panaderia::producir(Auth::user(), (int) $d['IdProducto'], $d);
+            $hecho = Panaderia::producirTurno(Auth::user(), $d);
         } catch (\RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
-        $p = DB::table('pan_producciones')->where('id', $id)->first();
 
         return redirect()->route('panaderia.produccion', ['fecha' => $d['fecha']])
-            ->with('success', 'Producción registrada: '.(float) $p->producido.' panes.');
+            ->with('success', 'Guardado: '.number_format($hecho['panes']).' panes.');
+    }
+
+    /** Pan nuevo sin salir de Producción */
+    public function nuevoPan(Request $request): RedirectResponse
+    {
+        $this->sucursal(true);
+        $d = $request->validate(['nombre' => 'required|string|max:150', 'precio' => 'required|numeric|min:0|max:99999'], [], ['nombre' => 'nombre del pan']);
+        Panaderia::crearPan(Auth::user(), $d['nombre'], (float) $d['precio']);
+
+        return back()->with('success', 'Pan agregado.');
     }
 
     public function anular(int $id): RedirectResponse

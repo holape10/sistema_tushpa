@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Categoria;
+use App\Models\Producto;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -59,6 +61,7 @@ class Panaderia
 
         return $recetas->map(function ($r) use ($costos) {
             $r->rendimiento = (float) $r->rendimiento;
+            $r->con_receta = isset($costos[$r->id]);
             $r->costo_tanda = (float) ($costos[$r->id] ?? 0);
             $r->costo_pan = $r->rendimiento > 0 ? round($r->costo_tanda / $r->rendimiento, 4) : 0.0;
             $r->precio = (float) $r->propun;
@@ -76,20 +79,18 @@ class Panaderia
     public static function producir(User $user, int $idProducto, array $d): int
     {
         $sucursal = (int) $user->id_empresa_negocio;
+        if (! DB::table('productos')->where('IdProducto', $idProducto)->where('id_empresa_negocio', $sucursal)->exists()) {
+            throw new \RuntimeException('Ese pan no existe.');
+        }
         $receta = DB::table('pan_recetas')->where('IdProducto', $idProducto)->where('id_empresa_negocio', $sucursal)->first();
-        if (! $receta) {
-            throw new \RuntimeException('Ese pan no tiene receta.');
-        }
-        $insumos = self::insumos($receta->id);
-        if ($insumos->isEmpty()) {
-            throw new \RuntimeException('La receta no tiene insumos.');
-        }
+        // Sin receta también se produce (como el plato sin receta del restobar): suma los panes y no saca insumos
+        $insumos = $receta ? self::insumos($receta->id) : collect();
         $producido = round((float) ($d['producido'] ?? 0), 2);
         if ($producido <= 0) {
             throw new \RuntimeException('Escribe cuántos panes salieron.');
         }
         // Veces que se aplica la receta: con la receta de un pan es igual a los panes
-        $tandas = round($producido / max((float) $receta->rendimiento, 0.0001), 4);
+        $tandas = round($producido / max((float) ($receta->rendimiento ?? 1), 0.0001), 4);
 
         return DB::transaction(function () use ($user, $sucursal, $idProducto, $d, $insumos, $tandas, $producido) {
             $almacen = Kardex::almacenPredeterminado($sucursal);
@@ -127,6 +128,54 @@ class Panaderia
             // El pan queda con el costo de su última producción: así la rentabilidad usa lo que de verdad cuesta hoy
             if ($costoUnitario > 0) {
                 DB::table('productos')->where('IdProducto', $idProducto)->update(['costo' => $costoUnitario]);
+            }
+
+            return $id;
+        });
+    }
+
+    /**
+     * Lo que salió en un turno, todos los panes de una vez (así lo cuenta el maestro al terminar).
+     *
+     * @param  array{fecha: string, turno: string, panes: array<int|string, mixed>, observacion?: ?string, panaderos?: array<int, int>}  $d
+     * @return array{panes: float, producciones: int}
+     */
+    public static function producirTurno(User $user, array $d): array
+    {
+        $panes = collect($d['panes'])->map(fn ($n) => round((float) $n, 2))->filter(fn ($n) => $n > 0);
+        if ($panes->isEmpty()) {
+            throw new \RuntimeException('Escribe cuántos panes salieron.');
+        }
+
+        return DB::transaction(function () use ($user, $d, $panes) {
+            foreach ($panes as $id => $cantidad) {
+                self::producir($user, (int) $id, ['fecha' => $d['fecha'], 'turno' => $d['turno'], 'producido' => $cantidad,
+                    'observacion' => $d['observacion'] ?? null, 'panaderos' => $d['panaderos'] ?? []]);
+            }
+
+            return ['panes' => (float) $panes->sum(), 'producciones' => $panes->count()];
+        });
+    }
+
+    /** Pan nuevo desde Producción: el producto (categoría PANES, se vende en caja) y su receta vacía para que salga en la lista */
+    public static function crearPan(User $user, string $nombre, float $precio): int
+    {
+        $sucursal = (int) $user->id_empresa_negocio;
+        $nombre = mb_strtoupper(trim($nombre));
+
+        return DB::transaction(function () use ($user, $sucursal, $nombre, $precio) {
+            $id = (int) DB::table('productos')->where('id_empresa_negocio', $sucursal)->where('pronom', $nombre)->where('proest', 'Activo')->value('IdProducto');
+            if (! $id) {
+                $categoria = Categoria::firstOrCreate(['cat_nom' => 'PANES', 'id_empresa_negocio' => $sucursal], ['IdEmpresa' => $user->IdEmpresa]);
+                $id = (int) Producto::create([
+                    'procod' => mb_substr('P'.time().random_int(10, 99), 0, 20), 'pronom' => $nombre, 'promocion' => 0, 'umecod' => 'NIU',
+                    'costo' => 0, 'propun' => $precio, 'cat_id' => $categoria->cat_id, 'stock_min' => 0, 'proest' => 'Activo',
+                    'IdEmpresa' => $user->IdEmpresa, 'id_empresa_negocio' => $sucursal,
+                ])->IdProducto;
+            }
+            if (! DB::table('pan_recetas')->where('IdProducto', $id)->exists()) {
+                DB::table('pan_recetas')->insert(['IdProducto' => $id, 'rendimiento' => 1, 'tanda' => 'UNIDAD', 'id_empresa_negocio' => $sucursal,
+                    'created_at' => now(), 'updated_at' => now()]);
             }
 
             return $id;

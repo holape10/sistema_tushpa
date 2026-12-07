@@ -50,8 +50,8 @@ class PanaderiaTest extends FlujoTestCase
 
     public function test_producir_saca_los_insumos_suma_los_panes_y_anular_lo_devuelve(): void
     {
-        $this->post(route('panaderia.producir'), ['IdProducto' => $this->pan->IdProducto, 'fecha' => '2026-10-30', 'turno' => 'MADRUGADA',
-            'producido' => 2000])->assertSessionHasNoErrors()->assertRedirect();
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'MADRUGADA',
+            'panes' => [$this->pan->IdProducto => 2000]])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertEqualsWithDelta(0, $this->stock($this->harina), 0.001);
         $this->assertEqualsWithDelta(7, $this->stock($this->manteca), 0.001);
@@ -70,17 +70,27 @@ class PanaderiaTest extends FlujoTestCase
         $this->assertEqualsWithDelta(0, $this->stock($this->pan), 0.001);
     }
 
-    public function test_un_pan_sin_receta_no_se_produce(): void
+    public function test_el_turno_se_guarda_de_una_vez_y_el_pan_nuevo_sin_receta_solo_suma_panes(): void
     {
-        $otro = $this->producto('PAN DE YEMA', 0.30);
-        $this->post(route('panaderia.producir'), ['IdProducto' => $otro->IdProducto, 'fecha' => '2026-10-30', 'turno' => 'TARDE', 'producido' => 100])
-            ->assertSessionHas('error', 'Ese pan no tiene receta.');
-        $this->assertSame(0, DB::table('pan_producciones')->count());
+        $this->post(route('panaderia.pan.nuevo'), ['nombre' => 'pan de yema', 'precio' => 0.30])->assertSessionHasNoErrors();
+        $yema = Producto::where('pronom', 'PAN DE YEMA')->firstOrFail();
+        $this->assertEqualsWithDelta(0.30, (float) $yema->propun, 0.001);
+        $this->get(route('panaderia.produccion', ['fecha' => '2026-10-30']))->assertOk()->assertSee('PAN DE YEMA');
+
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'MADRUGADA', 'panes' => [$yema->IdProducto => 0]])
+            ->assertSessionHas('error', 'Escribe cuántos panes salieron.');
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'MADRUGADA',
+            'panes' => [$this->pan->IdProducto => 1000, $yema->IdProducto => 300]])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, DB::table('pan_producciones')->count());
+        $this->assertEqualsWithDelta(300, $this->stock($yema), 0.001);
+        $this->assertEqualsWithDelta(50, $this->stock($this->harina), 0.001);
+        $this->assertSame(0, DB::table('movimientos_productos')->where('IdProducto_rel', $yema->IdProducto)->count());
     }
 
     public function test_el_cuadre_compara_lo_producido_con_lo_vendido_y_lo_dado_de_baja(): void
     {
-        $this->post(route('panaderia.producir'), ['IdProducto' => $this->pan->IdProducto, 'fecha' => '2026-10-30', 'turno' => 'MADRUGADA', 'producido' => 1000]);
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'MADRUGADA', 'panes' => [$this->pan->IdProducto => 1000]]);
         VentaDirecta::registrar($this->usuario, $this->venta([[$this->pan, 800]]), 'PV');
         $this->post(route('panaderia.baja'), ['IdProducto' => $this->pan->IdProducto, 'cantidad' => 50, 'motivo' => 'MALOGRADO'])->assertSessionHasNoErrors();
 
@@ -103,10 +113,10 @@ class PanaderiaTest extends FlujoTestCase
             ['insumo' => $saco->IdProducto, 'cantidad' => 20, 'umecod' => 'GRM'],
         ]])->assertSessionHasNoErrors();
 
-        $this->post(route('panaderia.producir'), ['IdProducto' => $cuernito->IdProducto, 'fecha' => '2026-10-30', 'turno' => 'MADRUGADA', 'producido' => 50])
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'MADRUGADA', 'panes' => [$cuernito->IdProducto => 50]])
             ->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(2.98, $this->stock($saco), 0.0001);
-        $this->post(route('panaderia.producir'), ['IdProducto' => $cuernito->IdProducto, 'fecha' => '2026-10-30', 'turno' => 'TARDE', 'producido' => 2500])
+        $this->post(route('panaderia.producir'), ['fecha' => '2026-10-30', 'turno' => 'TARDE', 'panes' => [$cuernito->IdProducto => 2500]])
             ->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(1.98, $this->stock($saco), 0.0001);
         $this->assertEqualsWithDelta(0.048, (float) DB::table('pan_producciones')->where('turno', 'TARDE')->value('costo_unitario'), 0.0001);
@@ -144,7 +154,7 @@ class PanaderiaTest extends FlujoTestCase
 
     private function producir(array $panaderos, float $panes = 1000, string $turno = 'MADRUGADA', string $fecha = '2026-10-30'): void
     {
-        $this->post(route('panaderia.producir'), ['IdProducto' => $this->pan->IdProducto, 'fecha' => $fecha, 'turno' => $turno, 'producido' => $panes,
+        $this->post(route('panaderia.producir'), ['fecha' => $fecha, 'turno' => $turno, 'panes' => [$this->pan->IdProducto => $panes],
             'panaderos' => $panaderos])->assertSessionHasNoErrors();
     }
 
