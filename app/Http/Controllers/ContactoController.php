@@ -131,7 +131,8 @@ class ContactoController extends Controller
             $datos = ['tdicod' => $d['tdicod'], 'clinum' => $d['doc'], 'clinom' => $nombre, 'clidir' => $dir, 'telefono' => $d['telefono'] ?? null,
                 'clicor' => $d['correo'] ?? null, 'cliest' => $activo ? 'Activo' : 'Inactivo',
                 // Facturación mensual (Venta Masiva)
-                'mensual' => $request->boolean('mensual'), 'comprobante' => $d['comprobante'] ?? null, 'monto' => round((float) ($d['monto'] ?? 0), 2)]
+                'mensual' => $request->boolean('mensual'),
+                'comprobante' => $request->boolean('mensual') ? VentaMasivaController::comprobanteDe($d['comprobante'] ?? null, $d['tdicod'], $d['doc']) : ($d['comprobante'] ?? null), 'monto' => round((float) ($d['monto'] ?? 0), 2)]
                 // Lista de precios: la caja le cobra el Precio x Mayor o el Especial sola
                 + (Schema::hasColumn('cliente', 'lista_precio') ? ['lista_precio' => $d['lista_precio'] ?? null] : [])
                 // Límite de crédito: vacío o 0 = sin límite

@@ -373,13 +373,18 @@
             },
 
             async enviarFacturas() {
-                for (const f of this.filas.filter(x => x.estado === 'ok' && x.tdocod === '01' && !x.sunat)) {
-                    f.sunat = 'Enviando a SUNAT…';
-                    try {
-                        const d = await (await post(CFG.rutas.sunat + '/' + f.idCpe)).json();
-                        f.sunat = d.success ? 'SUNAT: ' + (d.estado || 'ACEPTADO') : 'SUNAT: ' + (d.mensaje || 'no enviado');
-                    } catch (e) { f.sunat = 'SUNAT: sin conexión'; }
-                }
+                // De 3 en 3 a la vez: con 100 facturas no se espera una por una (los números ya están puestos)
+                const cola = this.filas.filter(x => x.estado === 'ok' && x.tdocod === '01' && !x.sunat);
+                const enviar = async () => {
+                    for (let f = cola.shift(); f; f = cola.shift()) {
+                        f.sunat = 'Enviando a SUNAT…';
+                        try {
+                            const d = await (await post(CFG.rutas.sunat + '/' + f.idCpe)).json();
+                            f.sunat = d.success ? 'SUNAT: ' + (d.estado || 'ACEPTADO') : 'SUNAT: ' + (d.mensaje || 'no enviado');
+                        } catch (e) { f.sunat = 'SUNAT: sin conexión'; }
+                    }
+                };
+                await Promise.all([enviar(), enviar(), enviar()]);
             },
         };
     }

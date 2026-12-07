@@ -26,8 +26,22 @@ class VentaMasivaController extends Controller
 
     private const MESES = ['', 'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SETIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 
-    /** Comprobantes por pedido: menos viajes al servidor sin que un lote tarde demasiado */
-    public const POR_LOTE = 5;
+    /** Comprobantes por pedido: menos viajes al servidor sin que un lote tarde demasiado (100 comprobantes = 10 pedidos) */
+    public const POR_LOTE = 10;
+
+    /**
+     * El comprobante mensual del cliente. Si no se eligió (clientes de antes, o guardados cuando la ventana mostraba
+     * "Factura" sin haberla elegido), con RUC sale factura y con DNI boleta, que es lo que la ventana muestra.
+     */
+    public static function comprobanteDe(?string $comprobante, ?string $tdicod, ?string $documento = null): string
+    {
+        if (in_array($comprobante, ['01', '03', '13'], true)) {
+            return $comprobante;
+        }
+        $conRuc = $tdicod === '6' || ($tdicod === null || $tdicod === '') && strlen((string) $documento) === 11;
+
+        return $conRuc ? '01' : '03';
+    }
 
     private function autorizar(): void
     {
@@ -57,7 +71,8 @@ class VentaMasivaController extends Controller
 
         // Comprobantes de venta masiva ya emitidos a cada cliente en el mes de la fecha (para no duplicar), con su descripción
         $emitidos = DB::table('cpe_cabecera')->where('id_empresa_negocio', $user->id_empresa_negocio)->where('ped_tip', 'MASIVO')
-            ->whereYear('ccafem', $fecha->year)->whereMonth('ccafem', $fecha->month)->whereNull('ccabaj')
+            // Por rango de fechas (usa el índice de sucursal y fecha); whereYear/whereMonth recorría todas las ventas
+            ->whereBetween('ccafem', [$fecha->copy()->startOfMonth()->toDateString(), $fecha->copy()->endOfMonth()->toDateString()])->whereNull('ccabaj')
             ->orderBy('IdCpe_cabecera')->get(['ccandi', 'serdoc', 'numdoc', 'IdCpe_cabecera']);
         $detalles = DB::table('cpe_detalle')->whereIn('IdCpe_cabecera', $emitidos->pluck('IdCpe_cabecera'))
             ->orderBy('IdCpe_detalle')->get(['IdCpe_cabecera', 'cdedes'])->unique('IdCpe_cabecera')->pluck('cdedes', 'IdCpe_cabecera');
@@ -69,7 +84,7 @@ class VentaMasivaController extends Controller
                 'clicod' => $c->clicod, 'tdicod' => $c->tdicod, 'doc' => $c->clinum, 'nombre' => $c->clinom,
                 'dir' => $c->clidir && $c->clidir !== '--' ? $c->clidir : '',
             ];
-            $tipo = fn ($t) => in_array($t, ['01', '03', '13'], true) ? $t : '13';
+            $tipo = fn ($t) => self::comprobanteDe($t, $c->tdicod, $c->clinum);
             $delCliente = [$base + ['key' => 'c'.$c->clicod, 'extra' => null, 'etiqueta' => (string) $c->etiqueta_mensual, 'tdocod' => $tipo($c->comprobante), 'monto' => (float) $c->monto]];
             foreach ($extras[$c->clicod] ?? [] as $e) {
                 $delCliente[] = $base + ['key' => 'e'.$e->id, 'extra' => $e->id, 'etiqueta' => (string) $e->etiqueta, 'tdocod' => $tipo($e->comprobante), 'monto' => (float) $e->monto];

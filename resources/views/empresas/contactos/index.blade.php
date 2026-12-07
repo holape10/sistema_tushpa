@@ -77,7 +77,7 @@
                                 <button type="button" title="Editar" class="text-indigo-600 px-1"
                                         @click="editar({{ $c->id }}, @js(['tdicod' => $c->tdicod ?: ($c->doc && strlen($c->doc) === 11 ? '6' : '1'), 'doc' => $c->doc, 'nombre' => $c->nombre,
                                             'direccion' => $c->direccion === '--' ? '' : $c->direccion, 'telefono' => $c->telefono, 'correo' => $c->correo, 'contacto' => $c->contacto, 'activo' => (bool) $c->activo,
-                                            'mensual' => (bool) ($c->mensual ?? false), 'comprobante' => $c->comprobante ?? '', 'monto' => (float) ($c->monto ?? 0),
+                                            'mensual' => (bool) ($c->mensual ?? false), 'comprobante' => \App\Http\Controllers\VentaMasivaController::comprobanteDe($c->comprobante ?? null, $c->tdicod, $c->doc), 'monto' => (float) ($c->monto ?? 0),
                                             'lista_precio' => $c->lista_precio ?? '', 'limite_credito' => (float) ($c->limite_credito ?? 0) ?: '']))"><i class="fas fa-pen"></i></button>
                                 <form method="POST" action="{{ route('contactos.eliminar', [$tipo, $c->id]) }}" class="inline"
                                       onsubmit="return confirm('{{ $c->operaciones ? 'Tiene operaciones: se desactivará. ¿Continuar?' : '¿Eliminar este ' . $singular . '?' }}')">
