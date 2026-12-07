@@ -133,7 +133,7 @@ class ComprobantesTelegram
         foreach ($chats as $chat) {
             try {
                 $r = Http::timeout(20)->attach('document', $pdf, $nombre)
-                    ->post('https://api.telegram.org/bot'.TelegramCitas::token().'/sendDocument', ['chat_id' => $chat, 'caption' => $texto, 'parse_mode' => 'HTML']);
+                    ->post('https://api.telegram.org/bot'.TelegramCitas::tokenPara((string) $chat).'/sendDocument', ['chat_id' => $chat, 'caption' => $texto, 'parse_mode' => 'HTML']);
                 $r->json('ok') ? $enviados++ : $error = mb_substr((string) ($r->json('description') ?: 'error '.$r->status()), 0, 250);
             } catch (\Throwable $e) {
                 $error = mb_substr('Sin conexión con Telegram: '.$e->getMessage(), 0, 250);

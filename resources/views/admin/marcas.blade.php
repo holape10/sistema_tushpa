@@ -72,6 +72,15 @@
                             <input name="icono" type="file" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700">
                         </span>
                         <span class="block font-normal text-[11px] text-slate-400">Vacío = se arma solo con el logo.</span></label>
+                    <div class="text-xs font-semibold text-slate-500 sm:col-span-2"><label>Bot de Telegram <span class="font-normal text-slate-400">(token de @BotFather; vacío = el de TUSHPA)</span>
+                        <input name="telegram_token" type="password" autocomplete="off" maxlength="100" placeholder="{{ ! $nueva && $m->telegram_token ? 'Pega otro token para cambiarlo' : '123456789:AAF…' }}" class="{{ $in }} font-mono"></label>
+                        @if (! $nueva && $m->telegram_token)
+                            <span class="mt-1 flex items-center gap-3 font-normal text-[11px]">
+                                <span class="text-emerald-700 font-semibold">✓ {{ ($bot = \App\Support\TelegramCitas::bot($m->telegram_token)) ? '@'.$bot : 'Bot guardado' }}</span>
+                                <label class="inline-flex items-center gap-1 text-slate-500"><input type="checkbox" name="quitar_telegram" value="1" class="rounded"> Quitar</label>
+                            </span>
+                        @endif
+                    </div>
                 </div>
                 @if ($fija)<p class="text-[11px] text-slate-400">Ya tiene empresas: el prefijo de las bases queda fijo.</p>@endif
                 <div class="flex items-center justify-between gap-3">

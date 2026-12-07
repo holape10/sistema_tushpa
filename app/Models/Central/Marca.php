@@ -17,7 +17,10 @@ class Marca extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['activa' => 'boolean'];
+    /** telegram_token: el bot propio de la marca (ALERTAS WS), guardado cifrado */
+    protected $casts = ['activa' => 'boolean', 'telegram_token' => 'encrypted'];
+
+    protected $hidden = ['telegram_token'];
 
     public function clientes(): HasMany
     {

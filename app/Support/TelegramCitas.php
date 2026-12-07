@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Central\Marca;
 use App\Support\Asistente\TelegramAsistente;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Collection;
@@ -15,9 +16,16 @@ use Illuminate\Support\Str;
  * Recordatorios de citas por Telegram, gratis: un bot (uno para todas las empresas) le escribe al doctor. Telegram solo
  * deja que un bot le escriba a quien antes le escribió, por eso cada doctor se vincula una vez: abre el enlace
  * t.me/elbot?start=CODIGO y toca Iniciar; el sistema lee ese mensaje (getUpdates) y anota su chat.
+ *
+ * Una marca puede tener su propio bot (ALERTAS WS): sus clientes se vinculan con ese y sus avisos salen por él. Cada
+ * vínculo guarda su bot (marca_id; sin marca = el de TUSHPA), porque un bot solo le escribe a quien le dio Iniciar.
  */
 class TelegramCitas
 {
+    /** Mientras se leen los mensajes de un bot, las respuestas salen por ese mismo bot */
+    private static ?string $tokenEnUso = null;
+
+    /** El bot de TUSHPA */
     public static function token(): ?string
     {
         return config('services.telegram.citas_token') ?: (config('services.telegram.token') ?: null);
@@ -29,19 +37,64 @@ class TelegramCitas
     }
 
     /** Usuario del bot (para el enlace t.me/...), se pregunta una vez al día */
-    public static function bot(): ?string
+    public static function bot(?string $token = null): ?string
     {
-        if (! self::configurado()) {
+        $token ??= self::token();
+        if (! $token) {
             return null;
         }
 
-        return Cache::remember('telegram-citas-bot:'.md5((string) self::token()), now()->addDay(), function () {
+        return Cache::remember('telegram-citas-bot:'.md5($token), now()->addDay(), function () use ($token) {
             try {
-                return Http::timeout(8)->get('https://api.telegram.org/bot'.self::token().'/getMe')->json('result.username');
+                return Http::timeout(8)->get('https://api.telegram.org/bot'.$token.'/getMe')->json('result.username');
             } catch (\Throwable) {
                 return null;
             }
         });
+    }
+
+    /** El bot propio de una marca (null si no tiene: se usa el de TUSHPA) */
+    public static function tokenDeMarca(?int $marca): ?string
+    {
+        if (! $marca || ! Schema::connection('central')->hasColumn('marcas', 'telegram_token')) {
+            return null;
+        }
+        try {
+            return Marca::where('id', $marca)->where('activa', true)->first()?->telegram_token ?: null;
+        } catch (\Throwable) {
+            // Un token que ya no se puede descifrar (cambió la APP_KEY): se sigue con el de TUSHPA
+            return null;
+        }
+    }
+
+    /** La marca de una empresa (por su base) o, en el panel, la del usuario */
+    public static function marcaDe(string $base, int $usuario): ?int
+    {
+        $marca = $base === self::PANEL
+            ? DB::connection('central')->table('superadmins')->where('id', $usuario)->value('marca_id')
+            : DB::connection('central')->table('clientes')->where('base_datos', $base)->value('marca_id');
+
+        return $marca ? (int) $marca : null;
+    }
+
+    /**
+     * Por qué bot se le escribe a un chat: el que lee sus mensajes en este momento o, si no, aquel con el que se vinculó
+     * (primero su vínculo en la empresa conectada). Los chats sin vínculo (los antiguos) siguen con el de TUSHPA.
+     */
+    public static function tokenPara(string $chat): ?string
+    {
+        if (self::$tokenEnUso) {
+            return self::$tokenEnUso;
+        }
+        if ($chat !== '' && Schema::connection('central')->hasColumn('telegram_vinculos', 'marca_id')) {
+            $vinculo = DB::connection('central')->table('telegram_vinculos')->where('chat_id', $chat)
+                ->orderByRaw('base = ? desc', [Tenancy::baseActual()])->orderByDesc('id')->first(['marca_id']);
+            if ($vinculo?->marca_id && ($propio = self::tokenDeMarca((int) $vinculo->marca_id))) {
+                return $propio;
+            }
+        }
+
+        return self::token();
     }
 
     /** Base "de mentira" de los usuarios del panel TUSHPA (su agenda), para no confundirlos con los de una empresa */
@@ -53,14 +106,18 @@ class TelegramCitas
      */
     public static function enlace(int $usuario, ?string $base = null): ?string
     {
-        $bot = self::bot();
+        $base ??= Tenancy::baseActual();
+        // Los clientes de una marca con bot propio se vinculan con ese bot
+        $marca = Schema::connection('central')->hasColumn('telegram_vinculos', 'marca_id') ? self::marcaDe($base, $usuario) : null;
+        $propio = self::tokenDeMarca($marca);
+        $bot = self::bot($propio);
         if (! $bot) {
             return null;
         }
-        $base ??= Tenancy::baseActual();
         $codigo = Str::lower(Str::random(16));
         DB::connection('central')->table('telegram_vinculos')->where('base', $base)->where('IdUsuario', $usuario)->whereNull('chat_id')->delete();
-        DB::connection('central')->table('telegram_vinculos')->insert(['codigo' => $codigo, 'base' => $base, 'IdUsuario' => $usuario, 'created_at' => now()]);
+        DB::connection('central')->table('telegram_vinculos')->insert(['codigo' => $codigo, 'base' => $base, 'IdUsuario' => $usuario, 'created_at' => now()]
+            + ($propio ? ['marca_id' => $marca] : []));
 
         return "https://t.me/{$bot}?start={$codigo}";
     }
@@ -71,12 +128,47 @@ class TelegramCitas
      */
     public static function recibir(): int
     {
-        if (! self::configurado() || ! Schema::connection('central')->hasTable('telegram_vinculos')) {
+        if (! Schema::connection('central')->hasTable('telegram_vinculos')) {
             return 0;
         }
-        $clave = 'telegram-citas-offset:'.md5((string) self::token());
+        $vinculados = 0;
+        foreach (self::bots() as $marca => $token) {
+            self::$tokenEnUso = $token;
+            try {
+                $vinculados += self::recibirDe($token, $marca ?: null);
+            } finally {
+                self::$tokenEnUso = null;
+            }
+        }
+
+        return $vinculados;
+    }
+
+    /**
+     * El bot de TUSHPA (clave 0) y el de cada marca que tiene uno propio.
+     *
+     * @return array<int, string>
+     */
+    private static function bots(): array
+    {
+        $bots = self::token() ? [0 => self::token()] : [];
+        if (Schema::connection('central')->hasColumn('marcas', 'telegram_token') && Schema::connection('central')->hasColumn('telegram_vinculos', 'marca_id')) {
+            foreach (Marca::where('activa', true)->whereNotNull('telegram_token')->pluck('id') as $id) {
+                if (($propio = self::tokenDeMarca((int) $id)) && ! in_array($propio, $bots, true)) {
+                    $bots[(int) $id] = $propio;
+                }
+            }
+        }
+
+        return $bots;
+    }
+
+    /** Lee los mensajes de un bot; quien se vincula con él queda anotado con ese bot ($marca, o null el de TUSHPA) */
+    private static function recibirDe(string $token, ?int $marca): int
+    {
+        $clave = 'telegram-citas-offset:'.md5($token);
         try {
-            $r = Http::timeout(10)->get('https://api.telegram.org/bot'.self::token().'/getUpdates', ['offset' => (int) Cache::get($clave, 0), 'timeout' => 0]);
+            $r = Http::timeout(10)->get('https://api.telegram.org/bot'.$token.'/getUpdates', ['offset' => (int) Cache::get($clave, 0), 'timeout' => 0]);
         } catch (\Throwable) {
             return 0;
         }
@@ -114,7 +206,8 @@ class TelegramCitas
                 continue;
             }
             DB::connection('central')->table('telegram_vinculos')->where('id', $fila->id)
-                ->update(['chat_id' => (string) $mensaje['chat']['id'], 'nombre' => mb_substr($nombre, 0, 120) ?: null, 'vinculado_at' => now()]);
+                ->update(['chat_id' => (string) $mensaje['chat']['id'], 'nombre' => mb_substr($nombre, 0, 120) ?: null, 'vinculado_at' => now()]
+                    + (Schema::connection('central')->hasColumn('telegram_vinculos', 'marca_id') ? ['marca_id' => $marca] : []));
             self::enviar((string) $mensaje['chat']['id'], '✅ Listo'.($nombre ? ", {$nombre}" : '').'. Desde ahora te llegarán aquí tus avisos: '
                 .($fila->base === self::PANEL ? 'los recordatorios de tu agenda y las alertas de tus empresas.'
                     : 'tus avisos del sistema. Si eres el administrador, también puedes preguntarme por tu negocio: "¿cuánto vendí hoy?"'));
@@ -227,11 +320,12 @@ class TelegramCitas
     /** @return array{0: bool, 1: string} */
     public static function enviar(string $chat, string $texto): array
     {
-        if (! self::configurado()) {
+        $token = self::tokenPara($chat);
+        if (! $token) {
             return [false, 'Telegram no está configurado en el servidor.'];
         }
         try {
-            $r = Http::timeout(10)->asForm()->post('https://api.telegram.org/bot'.self::token().'/sendMessage',
+            $r = Http::timeout(10)->asForm()->post('https://api.telegram.org/bot'.$token.'/sendMessage',
                 ['chat_id' => $chat, 'text' => mb_substr($texto, 0, 4000), 'disable_web_page_preview' => 'true']);
         } catch (\Throwable $e) {
             return [false, mb_substr('Sin conexión con Telegram: '.$e->getMessage(), 0, 250)];

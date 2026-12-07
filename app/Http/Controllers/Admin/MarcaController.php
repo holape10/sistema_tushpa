@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Central\Marca;
 use App\Models\Central\Superadmin;
+use App\Support\TelegramCitas;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -65,6 +67,7 @@ class MarcaController extends Controller
             'correo' => 'nullable|email|max:150',
             'logo' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:4096',
             'icono' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:4096',
+            'telegram_token' => ['nullable', 'string', 'max:100', 'regex:/^\d{5,}:[A-Za-z0-9_-]{30,}$/'],
         ];
     }
 
@@ -76,9 +79,20 @@ class MarcaController extends Controller
         $d = $request->validate(self::reglas($marca), [
             'dominio.regex' => 'Escribe solo el dominio, sin https:// ni www (ej. wilcatsystems.pe).',
             'prefijo_bd.regex' => 'El prefijo va así: bd_ + letras o números + _ (ej. bd_ws_).',
+            'telegram_token.regex' => 'Ese no es un token de bot. Cópialo completo de @BotFather.',
         ], ['prefijo_bd' => 'prefijo de las bases', 'representante_dni' => 'DNI del representante', 'color_secundario' => 'color secundario']);
-        if ($error = self::bloqueo($marca, $d)) {
-            return back()->withInput()->with('error', $error);
+        if ($error = self::bloqueo($marca, $d) ?? self::revisarBot($d['telegram_token'] ?? null)) {
+            return back()->withInput($request->except('telegram_token'))->with('error', $error);
+        }
+        // El token no se muestra: vacío deja el que ya tenía, salvo que pidan quitarlo
+        if (empty($d['telegram_token'])) {
+            unset($d['telegram_token']);
+        }
+        if ($request->boolean('quitar_telegram') && empty($d['telegram_token'])) {
+            $d['telegram_token'] = null;
+        }
+        if (! Schema::connection('central')->hasColumn('marcas', 'telegram_token')) {
+            unset($d['telegram_token']);
         }
         $nuevoDominio = $marca && $d['dominio'] !== $marca->dominio ? $d['dominio'] : null;
         $logo = $request->file('logo');
@@ -117,6 +131,24 @@ class MarcaController extends Controller
         }
 
         return null;
+    }
+
+    /** El token tiene que ser de un bot que existe y no el de TUSHPA (Telegram responde quién es con getMe) */
+    private static function revisarBot(?string $token): ?string
+    {
+        if (! $token) {
+            return null;
+        }
+        if ($token === TelegramCitas::token()) {
+            return 'Ese es el bot de TUSHPA. Crea otro en @BotFather para la marca.';
+        }
+        try {
+            $ok = Http::timeout(8)->get('https://api.telegram.org/bot'.$token.'/getMe')->json('ok');
+        } catch (\Throwable) {
+            return 'No se pudo revisar el bot con Telegram. Intenta de nuevo.';
+        }
+
+        return $ok ? null : 'Telegram no reconoce ese token. Cópialo otra vez de @BotFather.';
     }
 
     /** Dónde está el ícono cuadrado de la marca (no va en la base: si el archivo existe, se usa) */
