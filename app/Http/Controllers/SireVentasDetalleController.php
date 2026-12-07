@@ -5,10 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Empresa;
 use App\Support\Concar;
 use App\Support\Contabilidad\SireDbf;
+use App\Support\Contabilidad\SirePdf;
 use App\Support\Sunat\CompraXml;
 use App\Support\VentasDetalle;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -78,22 +77,28 @@ class SireVentasDetalleController extends Controller
         $ruc = $this->autorizar();
         $xml = DB::table('ventas_xml')->where('id', $id)->where('IdEmpresa', $ruc)->first();
         abort_unless($xml, 404);
-        $empresa = Empresa::find($ruc);
-        $lineas = DB::table('ventas_xml_lineas')->where('venta_xml_id', $xml->id)->orderBy('orden')->get();
         $numero = $xml->serie.'-'.str_pad($xml->numero, 8, '0', STR_PAD_LEFT);
 
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->setChroot(public_path());
-        $pdf = new Dompdf($opciones);
-        $pdf->loadHtml(view('empresas.sire.compra_pdf', ['x' => $xml, 'lineas' => $lineas, 'numero' => $numero,
-            'emisor' => ['ruc' => $ruc, 'nombre' => (string) ($empresa->NomEmpresa ?? ''), 'nota' => 'Comprobante emitido'],
-            'receptor' => ['doc' => (string) $xml->doc_cliente, 'nombre' => (string) $xml->razon_cliente, 'direccion' => '']])->render(), 'UTF-8');
-        $pdf->setPaper('A4');
-        $pdf->render();
-        $nombre = mb_substr(trim($numero.' '.preg_replace('/[^A-Za-z0-9 &.-]/', '', (string) $xml->razon_cliente)), 0, 90).'.pdf';
+        return response(SirePdf::generar('ventas', $ruc, [$xml->id], $numero), 200,
+            ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.SirePdf::nombre($numero.' '.$xml->razon_cliente).'"']);
+    }
 
-        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$nombre.'"']);
+    /** Todas las ventas del mes que tienen su XML, en un solo PDF (cada una en su hoja), en el orden de la lista */
+    public function pdfMes(Request $request)
+    {
+        $ruc = $this->autorizar();
+        $periodo = $this->periodo($request);
+        $ids = collect(SireDbf::delPeriodo($ruc, 'ventas', $periodo)['comprobantes'])->pluck('xml_id')->filter()->unique()->values()->all();
+        if (! $ids) {
+            return back()->with('error', 'No hay ventas con XML en ese mes. Sube sus XML primero.');
+        }
+        if (count($ids) > SirePdf::MAXIMO) {
+            return back()->with('error', 'Son '.count($ids).' ventas: el PDF del mes llega hasta '.SirePdf::MAXIMO.'. Descárgalas con su PDF de cada una.');
+        }
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
+
+        return response(SirePdf::generar('ventas', $ruc, $ids, "Ventas {$periodo}"), 200, ['Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.SirePdf::nombre("VENTAS {$ruc} {$periodo}").'"']);
     }
 }

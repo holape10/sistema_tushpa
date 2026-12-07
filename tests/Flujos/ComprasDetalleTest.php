@@ -58,6 +58,20 @@ class ComprasDetalleTest extends FlujoTestCase
         $this->get(route('sire.detalle.pdf', $ajena))->assertNotFound();
     }
 
+    public function test_el_pdf_del_mes_junta_cada_compra_con_xml_en_su_hoja(): void
+    {
+        $ruc = $this->usuario->IdEmpresa;
+        ComprasDetalle::guardar($ruc, [CompraXml::leer(CompraXmlTest::factura($ruc)), CompraXml::leer(CompraXmlTest::factura($ruc, 'F001-00134278', 'ROUTER'))]);
+        // La de otra empresa no entra
+        DB::table('compras_xml')->insert(['IdEmpresa' => '20999999990', 'ruc_emisor' => '20553510661', 'tipo' => '01', 'serie' => 'F001', 'numero' => '9', 'fecha' => '2026-07-10']);
+
+        $r = $this->get(route('sire.detalle.pdf_mes', ['periodo' => '202607']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame(2, preg_match_all('#/Type\s*/Page\b(?!s)#', $r->getContent()));
+
+        $this->from(route('sire.detalle', ['periodo' => '202606']))->get(route('sire.detalle.pdf_mes', ['periodo' => '202606']))
+            ->assertSessionHas('error', 'No hay compras con XML en ese mes. Sube sus XML primero.');
+    }
+
     /** La propuesta del RCE como la baja SUNAT (columnas reales del .txt) */
     private function propuesta(): void
     {

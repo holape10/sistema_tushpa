@@ -64,6 +64,8 @@
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50">⬇ Excel (DBF)</a>
                 <a href="{{ route('sire.dbf.imprimir', ['ventas', 'periodo' => $periodo]) }}" target="_blank"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-slate-400 text-slate-700 hover:bg-slate-50">🖨 Imprimir</a>
+                <a href="{{ route('sire.ventas.pdf_mes', ['periodo' => $periodo]) }}" title="Todas las ventas con XML del mes en un solo PDF"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-red-300 text-red-700 hover:bg-red-50">📄 PDF del mes</a>
                 @if (\App\Http\Controllers\SireDbfController::puedeRegistrar('ventas'))
                     {{-- Lo revisado pasa a la Contabilidad del sistema, con el mismo asiento de «Ver asiento» (lo ya registrado no se repite) --}}
                     <form method="POST" action="{{ route('sire.dbf.registrar', ['ventas', 'periodo' => $periodo]) }}" class="flex sm:ml-auto"

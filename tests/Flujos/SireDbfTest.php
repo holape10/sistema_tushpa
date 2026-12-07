@@ -376,6 +376,9 @@ class SireDbfTest extends FlujoTestCase
         $this->get(route('sire.ventas.detalle', ['periodo' => '202605']))->assertOk()
             ->assertSee('SERVICIO DE INSTALACION')->assertSee('CLIENTE LIMA SAC')->assertSee('⬇ tienfact.dbf')->assertSee('⬇ voucher.dbf')->assertSee('⬇ asiento5.dbf');
         $this->get(route('sire.ventas.pdf', DB::table('ventas_xml')->value('id')))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        // Todas las ventas del mes con XML en un solo PDF (aquí, la única que lo tiene)
+        $mes = $this->get(route('sire.ventas.pdf_mes', ['periodo' => '202605']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame(1, preg_match_all('#/Type\s*/Page\b(?!s)#', $mes->getContent()));
 
         // Los montos de una venta se editan; el IGV tiene que ir con su base gravada
         $guardar = fn (array $montos) => $this->postJson(route('sire.dbf.guardar'), ['libro' => 'ventas', 'periodo' => '202605', 'clave' => '20100070970|01|F001|8067', 'montos' => $montos])->assertOk();

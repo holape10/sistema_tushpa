@@ -9,13 +9,12 @@ use App\Support\Concar;
 use App\Support\Contabilidad\CuentasCompras;
 use App\Support\Contabilidad\SireAuditoria;
 use App\Support\Contabilidad\SireDbf;
+use App\Support\Contabilidad\SirePdf;
 use App\Support\Excel;
 use App\Support\Sunat\CompraXml;
 use App\Support\Sunat\Sire;
 use App\Support\Sunat\Ssco;
 use App\Support\Sunat\XmlJsonPe;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -74,21 +73,30 @@ class SireDetalleController extends Controller
         $ruc = $this->autorizar();
         $xml = DB::table('compras_xml')->where('id', $id)->where('IdEmpresa', $ruc)->first();
         abort_unless($xml, 404);
-        $lineas = DB::table('compras_xml_lineas')->where('compra_xml_id', $xml->id)->orderBy('orden')->get();
         $numero = $xml->serie.'-'.str_pad($xml->numero, 8, '0', STR_PAD_LEFT);
+        $nombre = SirePdf::nombre($xml->ruc_emisor.' '.$numero.' '.$xml->razon_emisor);
 
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->setChroot(public_path());
-        $pdf = new Dompdf($opciones);
-        $pdf->loadHtml(view('empresas.sire.compra_pdf', ['x' => $xml, 'lineas' => $lineas, 'numero' => $numero,
-            'comprador' => Empresa::find($ruc)])->render(), 'UTF-8');
-        $pdf->setPaper('A4');
-        $pdf->render();
-        $nombre = mb_substr(trim($xml->ruc_emisor.' '.$numero.' '.preg_replace('/[^A-Za-z0-9 &.-]/', '', (string) $xml->razon_emisor)), 0, 90).'.pdf';
+        return response(SirePdf::generar('compras', $ruc, [$xml->id], $numero), 200,
+            ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$nombre.'"']);
+    }
 
-        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$nombre.'"']);
+    /** Todas las compras del mes que tienen su XML, en un solo PDF (cada una en su hoja), en el orden de la lista */
+    public function pdfMes(Request $request)
+    {
+        $ruc = $this->autorizar();
+        $periodo = $this->periodo($request);
+        $ids = collect($this->datos($ruc, $periodo)['comprobantes'])->pluck('xml.id')->filter()->unique()->values()->all();
+        if (! $ids) {
+            return back()->with('error', 'No hay compras con XML en ese mes. Sube sus XML primero.');
+        }
+        if (count($ids) > SirePdf::MAXIMO) {
+            return back()->with('error', 'Son '.count($ids).' compras: el PDF del mes llega hasta '.SirePdf::MAXIMO.'. Descárgalas con su PDF de cada una.');
+        }
+        set_time_limit(300);
+        ini_set('memory_limit', '1024M');
+
+        return response(SirePdf::generar('compras', $ruc, $ids, "Compras {$periodo}"), 200, ['Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.SirePdf::nombre("COMPRAS {$ruc} {$periodo}").'"']);
     }
 
     public function subir(Request $request): RedirectResponse
