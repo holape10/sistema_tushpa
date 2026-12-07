@@ -68,6 +68,15 @@ class ComprasDetalleTest extends FlujoTestCase
         $r = $this->get(route('sire.detalle.pdf_mes', ['periodo' => '202607']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame(2, preg_match_all('#/Type\s*/Page\b(?!s)#', $r->getContent()));
 
+        // O un PDF por compra, en un ZIP
+        $zip = $this->get(route('sire.detalle.pdf_mes', ['periodo' => '202607', 'zip' => 1]))->assertOk()->assertDownload("COMPRAS {$ruc} 202607.zip");
+        $archivo = new \ZipArchive;
+        $archivo->open($zip->baseResponse->getFile()->getPathname());
+        $nombres = collect(range(0, $archivo->numFiles - 1))->map(fn ($i) => $archivo->getNameIndex($i))->sort()->values()->all();
+        $this->assertSame(['20553510661 F001-00134277 LLAMA PE SA.pdf', '20553510661 F001-00134278 LLAMA PE SA.pdf'], $nombres);
+        $this->assertStringStartsWith('%PDF', $archivo->getFromIndex(0));
+        $archivo->close();
+
         $this->from(route('sire.detalle', ['periodo' => '202606']))->get(route('sire.detalle.pdf_mes', ['periodo' => '202606']))
             ->assertSessionHas('error', 'No hay compras con XML en ese mes. Sube sus XML primero.');
     }

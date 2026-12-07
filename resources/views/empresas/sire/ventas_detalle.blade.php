@@ -66,6 +66,8 @@
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-slate-400 text-slate-700 hover:bg-slate-50">🖨 Imprimir</a>
                 <a href="{{ route('sire.ventas.pdf_mes', ['periodo' => $periodo]) }}" title="Todas las ventas con XML del mes en un solo PDF"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-red-300 text-red-700 hover:bg-red-50">📄 PDF del mes</a>
+                <a href="{{ route('sire.ventas.pdf_mes', ['periodo' => $periodo, 'zip' => 1]) }}" title="Un PDF por cada venta con XML, en un ZIP"
+                   class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-red-300 text-red-700 hover:bg-red-50">🗂 ZIP de PDFs</a>
                 @if (\App\Http\Controllers\SireDbfController::puedeRegistrar('ventas'))
                     {{-- Lo revisado pasa a la Contabilidad del sistema, con el mismo asiento de «Ver asiento» (lo ya registrado no se repite) --}}
                     <form method="POST" action="{{ route('sire.dbf.registrar', ['ventas', 'periodo' => $periodo]) }}" class="flex sm:ml-auto"

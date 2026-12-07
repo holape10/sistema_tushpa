@@ -83,7 +83,7 @@ class SireVentasDetalleController extends Controller
             ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.SirePdf::nombre($numero.' '.$xml->razon_cliente).'"']);
     }
 
-    /** Todas las ventas del mes que tienen su XML, en un solo PDF (cada una en su hoja), en el orden de la lista */
+    /** Todas las ventas del mes que tienen su XML: en un solo PDF (cada una en su hoja) o, con ?zip=1, un ZIP con un PDF por venta */
     public function pdfMes(Request $request)
     {
         $ruc = $this->autorizar();
@@ -97,6 +97,10 @@ class SireVentasDetalleController extends Controller
         }
         set_time_limit(300);
         ini_set('memory_limit', '1024M');
+
+        if ($request->boolean('zip')) {
+            return response()->download(SirePdf::zip('ventas', $ruc, $ids), "VENTAS {$ruc} {$periodo}.zip", ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
+        }
 
         return response(SirePdf::generar('ventas', $ruc, $ids, "Ventas {$periodo}"), 200, ['Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.SirePdf::nombre("VENTAS {$ruc} {$periodo}").'"']);

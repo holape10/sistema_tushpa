@@ -75,6 +75,8 @@
             <a href="{{ route('sire.detalle.excel', ['periodo' => $periodo]) }}" class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">Excel con detalle</a>
             <a href="{{ route('sire.detalle.pdf_mes', ['periodo' => $periodo]) }}" title="Todas las compras con XML del mes en un solo PDF"
                class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-red-300 text-red-700 hover:bg-red-50">📄 PDF del mes</a>
+            <a href="{{ route('sire.detalle.pdf_mes', ['periodo' => $periodo, 'zip' => 1]) }}" title="Un PDF por cada compra con XML, en un ZIP"
+               class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-red-300 text-red-700 hover:bg-red-50">🗂 ZIP de PDFs</a>
             @if ($propuesta && \App\Http\Controllers\SireDbfController::puedeRegistrar('compras'))
                     {{-- Lo revisado pasa a la Contabilidad del sistema, con el mismo asiento de «Ver asiento» (lo ya registrado no se repite) --}}
                     <form method="POST" action="{{ route('sire.dbf.registrar', ['compras', 'periodo' => $periodo]) }}" class="flex sm:ml-auto"
