@@ -62,12 +62,10 @@
                 <a href="{{ route('sire.dbf.descargar', ['compras', 'periodo' => $periodo]) }}"
                    @click="if (totales.descuadrados) { $event.preventDefault(); tushpaAviso('Hay ' + totales.descuadrados + ' comprobante(s) que no cuadran o tienen el IGV en otra casilla: corrígelos o no los lleves.', false); }"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">⬇ almaingr.dbf</a>
-                {{-- Asiento automático de compras en pausa: falta revisar unos temas con los clientes. Para volver a darlo, quitar este comentario
                 <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo, 'archivo' => 'asiento.dbf']) }}"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100">⬇ asiento.dbf</a>
                 <a href="{{ route('sire.dbf.asientos', ['compras', 'periodo' => $periodo]) }}"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white" title="almaingr + asiento">📒 Todo en ZIP</a>
-                --}}
                 <span class="hidden sm:block w-px h-6 bg-slate-200"></span>
                 <a href="{{ route('sire.dbf.excel', ['compras', 'periodo' => $periodo]) }}"
                    class="h-9 px-3 inline-flex items-center rounded-lg text-xs font-bold bg-white border border-emerald-600 text-emerald-700 hover:bg-emerald-50">⬇ Excel (DBF)</a>
