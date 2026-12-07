@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Consultas a fuentes públicas:
  *  - RUC: el padrón de SUNAT cargado en el sistema (PadronRuc) y, de respaldo, apiperu.dev.
- *  - DNI: el padrón (RUC 10) y, si no lo encuentra, apiperu.dev (token APIPERU_TOKEN en .env).
+ *  - DNI: el padrón (RUC 10); si no lo encuentra, json.pe (JSONPE_TOKEN) y, de respaldo, apiperu.dev (APIPERU_TOKEN).
  *  - Tipo de cambio SUNAT: apiperu.dev, guardado en la tabla tipo_cambio para no gastar consultas del plan.
  *  - Estado de un comprobante en SUNAT: json.pe (si hay token JSONPE_TOKEN; tiene más créditos) y, de respaldo, apiperu.dev.
  */
@@ -179,15 +179,42 @@ class ConsultaPeru
             'estado' => $d['estado'] ?? null, 'condicion' => $d['condicion'] ?? null, 'ubigeo' => null];
     }
 
+    /**
+     * El nombre de un DNI en json.pe (1 crédito). Se arma como el padrón de SUNAT: apellidos y nombres sin coma
+     * (json.pe lo da como "APELLIDOS, NOMBRES").
+     */
+    private static function dniJsonPe(string $dni): ?string
+    {
+        $token = config('services.jsonpe.token');
+        if (! $token) {
+            return null;
+        }
+        try {
+            $r = Http::timeout(10)->withOptions(['verify' => false])->acceptJson()->withToken($token)
+                ->post(rtrim((string) config('services.jsonpe.url'), '/').'/dni', ['dni' => $dni])->json();
+        } catch (\Throwable) {
+            return null;
+        }
+        if (empty($r['success']) || ! is_array($d = $r['data'] ?? null)) {
+            return null;
+        }
+        $nombre = trim(preg_replace('/\s+/', ' ', implode(' ', [$d['apellido_paterno'] ?? '', $d['apellido_materno'] ?? '', $d['nombres'] ?? ''])));
+
+        return $nombre !== '' ? $nombre : (trim(str_replace(',', '', (string) ($d['nombre_completo'] ?? ''))) ?: null);
+    }
+
     /** @return array{nombre:string, fuente:string}|null */
     public static function dni(string $dni): ?array
     {
         if (! preg_match('/^\d{8}$/', $dni) || $dni === '00000000') {
             return null;
         }
-        // Personas con RUC 10 en el padrón propio; si no, apiperu.dev (RENIEC)
+        // Personas con RUC 10 en el padrón propio; si no, json.pe (RENIEC) y, de respaldo, apiperu.dev
         if ($propio = PadronRuc::dni($dni)) {
             return ['nombre' => $propio['nombre'], 'fuente' => 'padron'];
+        }
+        if ($nombre = self::dniJsonPe($dni)) {
+            return ['nombre' => $nombre, 'fuente' => 'jsonpe'];
         }
         if (($d = self::apiperu('dni', ['dni' => $dni])) && ! empty($d['nombre_completo'])) {
             return ['nombre' => trim($d['nombre_completo']), 'fuente' => 'apiperu'];
