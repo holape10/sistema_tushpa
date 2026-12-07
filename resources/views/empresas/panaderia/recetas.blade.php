@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Recetas de pan')
+@section('title', 'Recetas por bolsa')
 
 @section('content')
 @php
@@ -12,6 +12,7 @@
     @if ($editar)
         <section class="bg-white rounded-2xl shadow-sm p-5" x-data="{
                 lineas: @js(old('lineas') ? [] : $editar['lineas']),
+                rendimiento: @js(old('rendimiento', $editar['rendimiento'])),
                 q: '', resultados: [],
                 async buscar() {
                     if (this.q.trim().length < 2) { this.resultados = []; return; }
@@ -20,9 +21,7 @@
                 },
                 agregar(i) {
                     if (!this.lineas.some(l => l.insumo === i.insumo)) {
-                        // Un pan lleva gramos: si el insumo es por kilo o por saco, se propone escribirlo en gramos (o ml)
-                        const chica = ['GRM', 'MLT'].find(u => i.unidades.some(x => x.ume === u));
-                        this.lineas.push({ insumo: i.insumo, nombre: i.nombre, cantidad: '', umecod: chica || i.ume_insumo, costo: i.costo, unidades: i.unidades });
+                        this.lineas.push({ insumo: i.insumo, nombre: i.nombre, cantidad: '', umecod: i.ume_insumo, costo: i.costo, unidades: i.unidades });
                     }
                     this.q = ''; this.resultados = [];
                 },
@@ -31,12 +30,23 @@
                     return (parseFloat(l.cantidad) || 0) * (u ? u.factor : 1) * (parseFloat(l.costo) || 0);
                 },
                 get total() { return this.lineas.reduce((s, l) => s + this.costo(l), 0) },
+                get porPan() { return this.rendimiento > 0 ? this.total / this.rendimiento : 0 },
             }">
             <form method="POST" action="{{ route('panaderia.recetas.guardar') }}" class="space-y-4">
                 @csrf
                 <input type="hidden" name="IdProducto" value="{{ $editar['pan'] }}">
                 <div class="flex flex-wrap items-end gap-3">
-                    <h1 class="flex-1 text-xl font-black text-gray-800">📜 {{ $panes->firstWhere('IdProducto', $editar['pan'])?->pronom }} <span class="text-base font-semibold text-gray-400">· receta de 1 pan</span></h1>
+                    <h1 class="flex-1 text-xl font-black text-gray-800">📜 {{ $panes->firstWhere('IdProducto', $editar['pan'])?->pronom }}</h1>
+                    <label class="text-sm font-semibold text-gray-700">Se hace por
+                        <select name="tanda" class="mt-1 block h-10 rounded-xl border-gray-300 text-sm">
+                            @foreach (['BOLSA', 'TANDA', 'LATA', 'MASA'] as $t)
+                                <option @selected(old('tanda', $editar['tanda']) === $t)>{{ $t }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="text-sm font-semibold text-gray-700">Panes que salen
+                        <input type="number" name="rendimiento" x-model="rendimiento" step="0.01" min="0.01" required class="mt-1 block w-32 h-10 rounded-xl border-gray-300 text-sm">
+                    </label>
                 </div>
 
                 <div class="relative" @click.outside="resultados = []">
@@ -64,13 +74,13 @@
                                 <td class="py-2 text-right"><button type="button" @click="lineas.splice(i, 1)" class="text-red-500" title="Quitar">✕</button></td>
                             </tr>
                         </template>
-                        <tr x-show="!lineas.length"><td colspan="5" class="py-6 text-center text-gray-400">Agrega lo que lleva 1 pan.</td></tr>
+                        <tr x-show="!lineas.length"><td colspan="5" class="py-6 text-center text-gray-400">Agrega los insumos de una bolsa.</td></tr>
                     </tbody>
                 </table>
 
                 <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-gray-100">
-                    <p class="text-sm text-gray-600">Costo por pan <b class="text-indigo-700" x-text="'S/ ' + total.toFixed(4)"></b></p>
-                    <p class="text-sm text-gray-600">Ciento <b class="text-gray-900" x-text="'S/ ' + (total * 100).toFixed(2)"></b></p>
+                    <p class="text-sm text-gray-600">Costo por bolsa <b class="text-gray-900" x-text="'S/ ' + total.toFixed(2)"></b></p>
+                    <p class="text-sm text-gray-600">Costo por pan <b class="text-indigo-700" x-text="'S/ ' + porPan.toFixed(4)"></b></p>
                     <span class="flex-1"></span>
                     <a href="{{ route('panaderia.recetas') }}" class="px-4 h-10 inline-flex items-center rounded-xl bg-gray-100 text-sm font-semibold text-gray-700">Cancelar</a>
                     <button class="px-5 h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700">Guardar receta</button>
@@ -82,7 +92,7 @@
 
     <section class="bg-white rounded-2xl shadow-sm">
         <header class="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-gray-100">
-            <h2 class="flex-1 font-bold text-gray-800">Recetas de pan <span class="text-gray-400 font-normal">({{ $recetas->count() }})</span></h2>
+            <h2 class="flex-1 font-bold text-gray-800">Recetas por bolsa <span class="text-gray-400 font-normal">({{ $recetas->count() }})</span></h2>
             <form method="GET" class="flex gap-2">
                 <select name="pan" required class="h-9 rounded-xl border-gray-300 text-sm max-w-60">
                     <option value="">Pan…</option>
@@ -94,14 +104,16 @@
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
                 <thead class="bg-gray-50 text-gray-500 text-xs">
-                    <tr><th class="px-4 py-2 text-left">Pan</th><th class="px-4 py-2 text-right">Costo x pan</th><th class="px-4 py-2 text-right">Costo ciento</th><th class="px-4 py-2 text-right">Precio</th><th class="px-4 py-2 text-right">Ganancia</th><th class="px-4 py-2"></th></tr>
+                    <tr><th class="px-4 py-2 text-left">Pan</th><th class="px-4 py-2 text-right">Panes x bolsa</th><th class="px-4 py-2 text-right">Costo bolsa</th>
+                        <th class="px-4 py-2 text-right">Costo x pan</th><th class="px-4 py-2 text-right">Precio</th><th class="px-4 py-2 text-right">Ganancia</th><th class="px-4 py-2"></th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($recetas as $r)
                         <tr>
                             <td class="px-4 py-2 font-medium">{{ $r->pronom }}</td>
+                            <td class="px-4 py-2 text-right">{{ $num($r->rendimiento) }} <span class="text-xs text-gray-400">x {{ mb_strtolower($r->tanda) }}</span></td>
+                            <td class="px-4 py-2 text-right">{{ $soles($r->costo_tanda) }}</td>
                             <td class="px-4 py-2 text-right font-semibold">{{ $soles($r->costo_pan, 4) }}</td>
-                            <td class="px-4 py-2 text-right">{{ $soles($r->costo_pan * 100) }}</td>
                             <td class="px-4 py-2 text-right">{{ $soles($r->precio) }}</td>
                             <td class="px-4 py-2 text-right">
                                 @if ($r->ganancia !== null)
@@ -117,7 +129,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">Aún no hay recetas. Elige un pan y arma su receta.</td></tr>
+                        <tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">Aún no hay recetas. Elige un pan y arma su receta.</td></tr>
                     @endforelse
                 </tbody>
             </table>

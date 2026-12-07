@@ -23,7 +23,7 @@
     <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
         @foreach ([
             ['Ventas de pan', $soles($t['ventas']), 'caja + bodegas', 'text-green-700'],
-            ['Costo de insumos', $soles($t['costo']), 'de lo producido', 'text-gray-800'],
+            ['Costo de insumos', $soles($t['costo']), $num($t['tandas']).' bolsas', 'text-gray-800'],
             ['Pago a panaderos', $soles($t['panaderos']), 'pagos y adelantos', 'text-gray-800'],
             ['Ganancia estimada', $soles($t['ganancia']), 'ventas − insumos − panaderos', $t['ganancia'] >= 0 ? 'text-indigo-700' : 'text-red-600'],
             ['Producido', $num($t['producido']), 'panes', 'text-gray-800'],
@@ -94,17 +94,18 @@
             <section class="bg-white rounded-2xl shadow-sm">
                 <h2 class="px-5 py-3 border-b border-gray-100 font-bold text-gray-800">Por turno</h2>
                 <table class="w-full text-sm">
-                    <thead class="text-xs text-gray-500"><tr><th class="px-4 py-2 text-left">Turno</th><th class="px-4 py-2 text-right">Panes</th><th class="px-4 py-2 text-right">Costo</th></tr></thead>
+                    <thead class="text-xs text-gray-500"><tr><th class="px-4 py-2 text-left">Turno</th><th class="px-4 py-2 text-right">Bolsas</th><th class="px-4 py-2 text-right">Panes</th><th class="px-4 py-2 text-right">Rendimiento</th></tr></thead>
                     <tbody class="divide-y divide-gray-100">
                         @forelse ($turnos as $tu)
-                            <tr><td class="px-4 py-1.5">{{ \App\Support\Panaderia::TURNOS[$tu->turno] ?? $tu->turno }}</td>
+                            <tr><td class="px-4 py-1.5">{{ \App\Support\Panaderia::TURNOS[$tu->turno] ?? $tu->turno }}</td><td class="px-4 py-1.5 text-right">{{ $num($tu->tandas) }}</td>
                                 <td class="px-4 py-1.5 text-right">{{ $num($tu->producido) }}</td>
-                                <td class="px-4 py-1.5 text-right">{{ $soles($tu->costo) }}</td></tr>
+                                <td class="px-4 py-1.5 text-right {{ $tu->producido < $tu->esperado ? 'text-red-600' : 'text-green-700' }}">{{ $tu->esperado > 0 ? round($tu->producido / $tu->esperado * 100, 1) : 0 }}%</td></tr>
                         @empty
-                            <tr><td colspan="3" class="px-4 py-4 text-center text-gray-400">—</td></tr>
+                            <tr><td colspan="4" class="px-4 py-4 text-center text-gray-400">—</td></tr>
                         @endforelse
                     </tbody>
                 </table>
+                <p class="px-5 py-2 text-xs text-gray-400">Rendimiento: panes que salieron frente a los que debían salir.</p>
             </section>
 
             <section class="bg-white rounded-2xl shadow-sm">

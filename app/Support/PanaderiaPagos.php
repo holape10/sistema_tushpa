@@ -7,7 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Pago a panaderos. Cada panadero cobra a su manera: por ciento de panes, por turno, por día trabajado
+ * Pago a panaderos. Cada panadero cobra a su manera: por bolsa, por ciento de panes, por turno, por día trabajado
  * o un sueldo fijo semanal o mensual. Lo que trabajó sale de las producciones donde se le marcó; se suman los bonos
  * y se restan adelantos y descuentos. El pago (y el adelanto) se registra como gasto: si es en efectivo sale de la caja.
  */
@@ -15,6 +15,7 @@ class PanaderiaPagos
 {
     /** forma => [nombre, cómo se lee la tarifa] */
     public const FORMAS = [
+        'BOLSA' => ['Por bolsa', 'por bolsa'],
         'CIENTO' => ['Por ciento de panes', 'por cada 100 panes'],
         'TURNO' => ['Por turno', 'por turno'],
         'DIA' => ['Por día', 'por día trabajado'],
@@ -29,22 +30,24 @@ class PanaderiaPagos
     /**
      * Lo que se le debe a un panadero entre dos fechas (solo lo que aún no se le pagó).
      *
-     * @return array{panes: float, turnos: int, dias: int, ganado: float, bonos: float, adelantos: float, descuentos: float, total: float, producciones: array<int, int>, movimientos: array<int, int>, detalle: string}
+     * @return array{bolsas: float, panes: float, turnos: int, dias: int, ganado: float, bonos: float, adelantos: float, descuentos: float, total: float, producciones: array<int, int>, movimientos: array<int, int>, detalle: string}
      */
     public static function calcular(object $panadero, string $desde, string $hasta): array
     {
         $trabajo = DB::table('pan_produccion_panaderos as pp')->join('pan_producciones as p', 'p.id', '=', 'pp.produccion_id')
             ->where('pp.panadero_id', $panadero->id)->whereNull('pp.pago_id')->where('p.estado', 'ACTIVA')
-            ->whereBetween('p.fecha', [$desde, $hasta])->get(['pp.id', 'p.fecha', 'p.turno', 'p.producido']);
+            ->whereBetween('p.fecha', [$desde, $hasta])->get(['pp.id', 'p.fecha', 'p.turno', 'p.tandas', 'p.producido']);
         $movimientos = DB::table('pan_panadero_movimientos')->where('panadero_id', $panadero->id)->whereNull('pago_id')
             ->where('estado', 'ACTIVO')->where('fecha', '<=', $hasta)->get(['id', 'tipo', 'monto']);
 
         $tarifa = (float) $panadero->tarifa;
+        $bolsas = (float) $trabajo->sum('tandas');
         $panes = (float) $trabajo->sum('producido');
         $turnos = $trabajo->map(fn ($t) => $t->fecha.$t->turno)->unique()->count();
         $dias = $trabajo->pluck('fecha')->unique()->count();
         $periodo = Carbon::parse($desde)->diffInDays(Carbon::parse($hasta)) + 1;
         [$ganado, $detalle] = match ($panadero->forma_pago) {
+            'BOLSA' => [$bolsas * $tarifa, self::numero($bolsas).' bolsas × S/ '.number_format($tarifa, 2)],
             'CIENTO' => [$panes / 100 * $tarifa, self::numero($panes).' panes ÷ 100 × S/ '.number_format($tarifa, 2)],
             'TURNO' => [$turnos * $tarifa, $turnos.' turnos × S/ '.number_format($tarifa, 2)],
             'DIA' => [$dias * $tarifa, $dias.' días × S/ '.number_format($tarifa, 2)],
@@ -58,7 +61,7 @@ class PanaderiaPagos
         $descuentos = round((float) $movimientos->where('tipo', 'DESCUENTO')->sum('monto'), 2);
 
         return [
-            'panes' => $panes, 'turnos' => $turnos, 'dias' => $dias,
+            'bolsas' => $bolsas, 'panes' => $panes, 'turnos' => $turnos, 'dias' => $dias,
             'ganado' => $ganado, 'bonos' => $bonos, 'adelantos' => $adelantos, 'descuentos' => $descuentos,
             'total' => round($ganado + $bonos - $adelantos - $descuentos, 2),
             'producciones' => $trabajo->pluck('id')->all(), 'movimientos' => $movimientos->pluck('id')->all(), 'detalle' => $detalle,

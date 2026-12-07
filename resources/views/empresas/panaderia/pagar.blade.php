@@ -27,11 +27,11 @@
         @if ($trabajo->isNotEmpty())
             <table class="w-full text-sm">
                 <thead class="text-xs text-gray-500 bg-gray-50"><tr><th class="px-3 py-2 text-left">Fecha</th><th class="px-3 py-2 text-left">Turno</th><th class="px-3 py-2 text-left">Pan</th>
-                    <th class="px-3 py-2 text-right">Panes</th></tr></thead>
+                    <th class="px-3 py-2 text-right">Bolsas</th><th class="px-3 py-2 text-right">Panes</th></tr></thead>
                 <tbody class="divide-y divide-gray-100">
                     @foreach ($trabajo as $t)
                         <tr><td class="px-3 py-1.5">{{ \Carbon\Carbon::parse($t->fecha)->format('d/m') }}</td><td class="px-3 py-1.5">{{ \App\Support\Panaderia::TURNOS[$t->turno] ?? $t->turno }}</td>
-                            <td class="px-3 py-1.5">{{ $t->pronom }}</td>
+                            <td class="px-3 py-1.5">{{ $t->pronom }}</td><td class="px-3 py-1.5 text-right">{{ PanaderiaPagos::numero((float) $t->tandas) }}</td>
                             <td class="px-3 py-1.5 text-right">{{ PanaderiaPagos::numero((float) $t->producido) }}</td></tr>
                     @endforeach
                 </tbody>

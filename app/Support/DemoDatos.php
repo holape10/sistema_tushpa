@@ -771,7 +771,7 @@ class DemoDatos
     }
 
     /**
-     * Panadería: insumos, panes con su receta de 1 pan, panaderos, bodegas con pedido fijo y las últimas 3 semanas
+     * Panadería: insumos, panes con su receta por bolsa, panaderos, bodegas con pedido fijo y las últimas 3 semanas
      * de producción, reparto liquidado, sobrantes, pagos y cobros (para que el cuadre, la sugerencia y los reportes
      * se vean con movimiento). La historia se arma una sola vez; hoy queda la producción de la madrugada y el reparto en ruta.
      */
@@ -796,18 +796,18 @@ class DemoDatos
             $this->producto($catPasteleria, $nombre, $precio, 0, 0, 0);
         }
 
-        // Receta de 1 pan
+        // Receta de una bolsa (50 kg de harina) y cuántos panes salen
         foreach ([
-            'PAN FRANCÉS' => [['HARINA PANADERA', 50, 'GRM'], ['MANTECA VEGETAL', 1.5, 'GRM'], ['SAL', 0.75, 'GRM'], ['AZÚCAR RUBIA', 0.5, 'GRM'], ['LEVADURA FRESCA', 0.6, 'GRM']],
-            'PAN DE YEMA' => [['HARINA PANADERA', 42, 'GRM'], ['AZÚCAR RUBIA', 5, 'GRM'], ['MANTECA VEGETAL', 3.3, 'GRM'], ['HUEVOS', 0.05, 'NIU'], ['LEVADURA FRESCA', 0.7, 'GRM'], ['SAL', 0.5, 'GRM']],
-            'PAN INTEGRAL' => [['HARINA PANADERA', 50, 'GRM'], ['MANTECA VEGETAL', 2, 'GRM'], ['AZÚCAR RUBIA', 2, 'GRM'], ['LEVADURA FRESCA', 0.8, 'GRM'], ['SAL', 0.6, 'GRM']],
-            'CACHITO' => [['HARINA PANADERA', 50, 'GRM'], ['MANTEQUILLA', 7.5, 'GRM'], ['AZÚCAR RUBIA', 5, 'GRM'], ['HUEVOS', 0.05, 'NIU'], ['LEVADURA FRESCA', 1, 'GRM']],
-            'PAN CHABATA' => [['HARINA PANADERA', 50, 'GRM'], ['MANTECA VEGETAL', 1, 'GRM'], ['SAL', 0.8, 'GRM'], ['LEVADURA FRESCA', 0.8, 'GRM']],
-        ] as $pan => $lineas) {
+            'PAN FRANCÉS' => [1000, [['HARINA PANADERA', 50, 'KGM'], ['MANTECA VEGETAL', 1500, 'GRM'], ['SAL', 750, 'GRM'], ['AZÚCAR RUBIA', 500, 'GRM'], ['LEVADURA FRESCA', 600, 'GRM']]],
+            'PAN DE YEMA' => [600, [['HARINA PANADERA', 25, 'KGM'], ['AZÚCAR RUBIA', 3, 'KGM'], ['MANTECA VEGETAL', 2, 'KGM'], ['HUEVOS', 30, 'NIU'], ['LEVADURA FRESCA', 400, 'GRM'], ['SAL', 300, 'GRM']]],
+            'PAN INTEGRAL' => [500, [['HARINA PANADERA', 25, 'KGM'], ['MANTECA VEGETAL', 1, 'KGM'], ['AZÚCAR RUBIA', 1, 'KGM'], ['LEVADURA FRESCA', 400, 'GRM'], ['SAL', 300, 'GRM']]],
+            'CACHITO' => [400, [['HARINA PANADERA', 20, 'KGM'], ['MANTEQUILLA', 3, 'KGM'], ['AZÚCAR RUBIA', 2, 'KGM'], ['HUEVOS', 20, 'NIU'], ['LEVADURA FRESCA', 400, 'GRM']]],
+            'PAN CHABATA' => [500, [['HARINA PANADERA', 25, 'KGM'], ['MANTECA VEGETAL', 500, 'GRM'], ['SAL', 400, 'GRM'], ['LEVADURA FRESCA', 400, 'GRM']]],
+        ] as $pan => [$rendimiento, $lineas]) {
             if (DB::table('pan_recetas')->where('IdProducto', $panes[$pan])->exists()) {
                 continue;
             }
-            $receta = DB::table('pan_recetas')->insertGetId(['IdProducto' => $panes[$pan], 'rendimiento' => 1, 'tanda' => 'UNIDAD',
+            $receta = DB::table('pan_recetas')->insertGetId(['IdProducto' => $panes[$pan], 'rendimiento' => $rendimiento, 'tanda' => 'BOLSA',
                 'id_empresa_negocio' => $this->suc, 'created_at' => now(), 'updated_at' => now()]);
             foreach ($lineas as [$insumo, $cantidad, $ume]) {
                 DB::table('pan_receta_insumos')->insert(['receta_id' => $receta, 'IdInsumo' => $insumos[$insumo], 'cantidad' => $cantidad, 'umecod' => $ume]);
@@ -816,7 +816,7 @@ class DemoDatos
         }
 
         $panaderos = [];
-        foreach ([['RAÚL PANDURO', 'MAESTRO', 'CIENTO', 2.50], ['LUIS TUESTA', 'AYUDANTE', 'CIENTO', 1.50], ['MARCO AHUANARI', 'HORNERO', 'TURNO', 40],
+        foreach ([['RAÚL PANDURO', 'MAESTRO', 'BOLSA', 25], ['LUIS TUESTA', 'AYUDANTE', 'BOLSA', 15], ['MARCO AHUANARI', 'HORNERO', 'TURNO', 40],
             ['PEPE SAAVEDRA', 'REPARTIDOR', 'MES', 1200]] as [$nombre, $cargo, $forma, $tarifa]) {
             $panaderos[$cargo] = (int) (DB::table('pan_panaderos')->where('id_empresa_negocio', $this->suc)->where('nombre', $nombre)->value('id')
                 ?? DB::table('pan_panaderos')->insertGetId(['nombre' => $nombre, 'cargo' => $cargo, 'forma_pago' => $forma, 'tarifa' => $tarifa, 'activo' => true,
@@ -846,10 +846,10 @@ class DemoDatos
         $hornean = [$panaderos['MAESTRO'], $panaderos['AYUDANTE']];
         for ($atras = 20; $atras >= 0; $atras--) {
             $fecha = now()->subDays($atras)->toDateString();
-            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'producido' => 980,
+            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'tandas' => 1, 'producido' => 980,
                 'panaderos' => [...$hornean, $panaderos['HORNERO']]]);
-            Panaderia::producir($this->admin, $panes['PAN DE YEMA'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'producido' => 290, 'panaderos' => $hornean]);
-            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'TARDE', 'producido' => 485, 'panaderos' => $hornean]);
+            Panaderia::producir($this->admin, $panes['PAN DE YEMA'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'tandas' => 0.5, 'producido' => 290, 'panaderos' => $hornean]);
+            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'TARDE', 'tandas' => 0.5, 'producido' => 485, 'panaderos' => $hornean]);
             $this->sumar('producciones', 3);
             PanaderiaReparto::cargarFijos($this->admin, $fecha);
             if ($atras === 0) {

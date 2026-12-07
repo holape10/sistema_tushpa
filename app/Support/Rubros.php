@@ -110,8 +110,8 @@ class Rubros
             '/punto-venta', '/pv-movil', '/proformas', '/guias', '/inventarios', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E',
             '/reportes/rentabilidad', '/reportes/compras', '/cuentas/cobrar/reporte',
         ]],
-        // Panadería: receta de 1 pan, producción por turno (cuántos panes) (saca insumos y suma panes) y cuadre del día
-        'PANADERIA' => ['icono' => 'fa-bread-slice', 'nombre' => 'Panadería / pastelería', 'ejemplos' => 'Producción diaria, costo por pan y sobrantes', 'modulos' => [
+        // Panadería: receta por bolsa con su rendimiento, producción por turno (saca insumos y suma panes) y cuadre del día
+        'PANADERIA' => ['icono' => 'fa-bread-slice', 'nombre' => 'Panadería / pastelería', 'ejemplos' => 'Producción por bolsa, costo por pan y sobrantes', 'modulos' => [
             '/panaderia/produccion', '/panaderia/recetas', '/panaderia/cuadre', '/panaderia/panaderos', '/panaderia/reparto', '/panaderia/encargos', '/panaderia/reportes', '/punto-venta', '/pv-movil', '/proformas', '/productos?tipo=4', '/mermas',
             '/inventarios', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E', '/reportes/rentabilidad', '/reportes/compras', '/cuentas/cobrar/reporte',
         ]],
