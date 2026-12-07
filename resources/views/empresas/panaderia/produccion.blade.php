@@ -127,6 +127,41 @@
                 </table>
             </div>
         </section>
+
+        @if ($sugerencia->isNotEmpty() || $encargos->isNotEmpty())
+            <div class="lg:col-start-2 grid sm:grid-cols-2 gap-5 items-start">
+                @if ($sugerencia->isNotEmpty())
+                    <section class="bg-white rounded-2xl shadow-sm">
+                        <h2 class="px-5 py-3 border-b border-gray-100 font-bold text-gray-800">💡 Sugerido para este día</h2>
+                        <ul class="divide-y divide-gray-100 text-sm">
+                            @foreach ($sugerencia as $sg)
+                                <li class="flex items-center gap-2 px-5 py-2">
+                                    <span class="flex-1">{{ $sg['nombre'] }}
+                                        <span class="block text-xs text-gray-400">{{ $num($sg['panes']) }} panes{{ $sg['stock'] > 0 ? ' · hay '.$num($sg['stock']).' en stock' : '' }}</span></span>
+                                    <b>{{ $num($sg['bolsas']) }} {{ mb_strtolower($sg['tanda']) }}{{ $sg['bolsas'] == 1 ? '' : 's' }}</b>
+                                    @if ($recetas->isNotEmpty())
+                                        <button type="button" @click="pan = {{ $sg['id'] }}; tandas = {{ $sg['bolsas'] }}; producido = ''" class="text-xs font-semibold text-indigo-600 hover:underline">Usar</button>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p class="px-5 py-2 text-xs text-gray-400">Promedio de lo que salió este mismo día las últimas 4 semanas.</p>
+                    </section>
+                @endif
+                @if ($encargos->isNotEmpty())
+                    <section class="bg-white rounded-2xl shadow-sm">
+                        <h2 class="px-5 py-3 border-b border-gray-100 font-bold text-gray-800">🎂 Encargos para este día</h2>
+                        <ul class="divide-y divide-gray-100 text-sm">
+                            @foreach ($encargos as $e)
+                                <li class="px-5 py-2"><b>{{ $num($e->cantidad) }} {{ $e->pronom }}</b>{{ $e->hora ? ' · '.$e->hora : '' }}
+                                    <span class="block text-xs text-gray-500">{{ $e->clinom }}{{ $e->detalle ? ' · '.$e->detalle : '' }}</span></li>
+                            @endforeach
+                        </ul>
+                        <a href="{{ route('panaderia.encargos') }}" class="block px-5 py-2 text-xs font-semibold text-indigo-600 hover:underline">Ver encargos →</a>
+                    </section>
+                @endif
+            </div>
+        @endif
     </div>
 </div>
 @endsection

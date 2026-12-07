@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -153,43 +154,115 @@ class Panaderia
     }
 
     /**
-     * Cuadre del día por pan: producido, vendido en caja, llevado a bodegas (lo que no volvió), dado de baja, lo que sobra y el stock.
+     * Cuadre por pan de un día (o de varias fechas): producido, vendido en caja, llevado a bodegas (lo que no volvió),
+     * dado de baja, lo que sobra y el stock. El reparto que se pasó a boleta ya cuenta como vendido en caja.
      *
      * @return Collection<int, object>
      */
-    public static function cuadre(int $sucursal, string $fecha): Collection
+    public static function cuadre(int $sucursal, string $desde, ?string $hasta = null): Collection
     {
-        $producido = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->where('fecha', $fecha)->where('estado', 'ACTIVA')
-            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(producido) as cantidad, SUM(costo_insumos) as costo')->get()->keyBy('IdProducto');
+        $hasta ??= $desde;
+        $producido = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
+            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(producido) as cantidad, SUM(tandas) as tandas, SUM(costo_insumos) as costo')->get()->keyBy('IdProducto');
+        $reparto = PanaderiaReparto::repartido($sucursal, $desde, $hasta);
         $ids = DB::table('pan_recetas')->where('id_empresa_negocio', $sucursal)->pluck('IdProducto')->merge($producido->keys())
-            ->merge(array_keys(PanaderiaReparto::repartidoDelDia($sucursal, $fecha)))->unique()->values();
+            ->merge(array_keys($reparto))->unique()->values();
         if ($ids->isEmpty()) {
             return collect();
         }
         $vendido = DB::table('cpe_detalle as d')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'd.IdCpe_cabecera')
             ->where('c.id_empresa_negocio', $sucursal)->whereNull('c.ccabaj')->whereNotIn('c.tdocod', ['07', '08'])
-            ->whereBetween('c.fecha_hora', [$fecha.' 00:00:00', $fecha.' 23:59:59'])->whereIn('d.IdProducto', $ids)
+            ->whereBetween('c.fecha_hora', [$desde.' 00:00:00', $hasta.' 23:59:59'])->whereIn('d.IdProducto', $ids)
             ->groupBy('d.IdProducto')->selectRaw('d.IdProducto, SUM(d.cdecan * COALESCE(NULLIF(d.cpe_det_factor, 0), 1)) as cantidad, SUM(d.cdecan * d.cdepuni) as total')
             ->get()->keyBy('IdProducto');
-        $baja = DB::table('mermas')->where('id_empresa_negocio', $sucursal)->where('fecha', $fecha)->where('estado', 'ACTIVA')->whereIn('IdProducto', $ids)
-            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(cantidad_base) as cantidad')->pluck('cantidad', 'IdProducto');
-        $reparto = PanaderiaReparto::repartidoDelDia($sucursal, $fecha);
+        $baja = DB::table('mermas')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')->whereIn('IdProducto', $ids)
+            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(cantidad_base) as cantidad, SUM(costo) as costo')->get()->keyBy('IdProducto');
         $almacen = Kardex::almacenPredeterminado($sucursal);
         $stock = DB::table('producto_stock')->where('id_almacen', $almacen?->id_almacen)->whereIn('IdProducto', $ids)->pluck('stock', 'IdProducto');
 
         return DB::table('productos')->whereIn('IdProducto', $ids)->orderBy('pronom')->get(['IdProducto', 'pronom'])
             ->map(function ($p) use ($producido, $vendido, $baja, $reparto, $stock) {
-                $p->producido = (float) ($producido[$p->IdProducto]->cantidad ?? 0);
-                $p->costo = (float) ($producido[$p->IdProducto]->costo ?? 0);
-                $p->vendido = (float) ($vendido[$p->IdProducto]->cantidad ?? 0);
-                $p->venta = (float) ($vendido[$p->IdProducto]->total ?? 0);
-                $p->baja = (float) ($baja[$p->IdProducto] ?? 0);
-                $p->reparto = $reparto[$p->IdProducto] ?? 0.0;
+                $id = $p->IdProducto;
+                $p->producido = (float) ($producido[$id]->cantidad ?? 0);
+                $p->tandas = (float) ($producido[$id]->tandas ?? 0);
+                $p->costo = (float) ($producido[$id]->costo ?? 0);
+                $p->vendido = (float) ($vendido[$id]->cantidad ?? 0);
+                $p->venta = (float) ($vendido[$id]->total ?? 0);
+                $p->baja = (float) ($baja[$id]->cantidad ?? 0);
+                $p->costo_baja = (float) ($baja[$id]->costo ?? 0);
+                $p->reparto = (float) ($reparto[$id]['cantidad'] ?? 0);
+                $p->venta_reparto = (float) ($reparto[$id]['importe'] ?? 0);
                 $p->sobra = round($p->producido - $p->vendido - $p->reparto - $p->baja, 2);
-                $p->stock = (float) ($stock[$p->IdProducto] ?? 0);
+                $p->stock = (float) ($stock[$id] ?? 0);
 
                 return $p;
             })
             ->filter(fn ($p) => $p->producido > 0 || $p->vendido > 0 || $p->reparto > 0 || $p->baja > 0)->values();
+    }
+
+    /**
+     * Cuánto hacer: lo que salió (caja y reparto) los mismos días de la semana de las últimas 4 semanas, en promedio,
+     * llevado a bolsas (de media en media). Los encargos y pedidos fijos ya están dentro de lo que salió.
+     *
+     * @return Collection<int, array{id: int, nombre: string, panes: float, bolsas: float, stock: float, tanda: string}>
+     */
+    public static function sugerencia(int $sucursal, string $fecha): Collection
+    {
+        $recetas = self::recetas($sucursal);
+        if ($recetas->isEmpty()) {
+            return collect();
+        }
+        $fechas = collect(range(1, 4))->map(fn ($s) => Carbon::parse($fecha)->subWeeks($s)->toDateString());
+        $salio = [];
+        foreach ($fechas as $f) {
+            foreach (self::cuadre($sucursal, $f) as $p) {
+                $salio[$p->IdProducto] = ($salio[$p->IdProducto] ?? 0) + $p->vendido + $p->reparto;
+            }
+        }
+        $stock = DB::table('producto_stock')->where('id_almacen', Kardex::almacenPredeterminado($sucursal)?->id_almacen)
+            ->whereIn('IdProducto', $recetas->pluck('IdProducto'))->pluck('stock', 'IdProducto');
+
+        return $recetas->map(function ($r) use ($salio, $stock) {
+            $panes = round(($salio[$r->IdProducto] ?? 0) / 4);
+            $bolsas = $r->rendimiento > 0 ? ceil($panes / $r->rendimiento * 2) / 2 : 0;
+
+            return ['id' => (int) $r->IdProducto, 'nombre' => $r->pronom, 'panes' => (float) $panes, 'bolsas' => (float) $bolsas,
+                'stock' => (float) ($stock[$r->IdProducto] ?? 0), 'tanda' => $r->tanda];
+        })->filter(fn ($s) => $s['panes'] > 0)->sortByDesc('panes')->values();
+    }
+
+    /**
+     * Reporte de un rango: por pan, por día y por turno, con lo pagado a panaderos y lo vendido a bodegas.
+     *
+     * @return array<string, mixed>
+     */
+    public static function reporte(int $sucursal, string $desde, string $hasta): array
+    {
+        $panes = self::cuadre($sucursal, $desde, $hasta);
+        $dias = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
+            ->groupBy('fecha')->orderBy('fecha')->selectRaw('fecha, SUM(tandas) as tandas, SUM(producido) as producido, SUM(costo_insumos) as costo')->get();
+        $turnos = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
+            ->groupBy('turno')->selectRaw('turno, SUM(tandas) as tandas, SUM(producido) as producido, SUM(costo_insumos) as costo, SUM(esperado) as esperado')->get();
+        $pagos = DB::table('pan_pagos as g')->join('pan_panaderos as p', 'p.id', '=', 'g.panadero_id')->where('g.id_empresa_negocio', $sucursal)
+            ->where('g.estado', 'ACTIVO')->whereBetween('g.fecha', [$desde, $hasta])
+            ->groupBy('p.id', 'p.nombre')->selectRaw('p.nombre, SUM(g.total) as total, COUNT(*) as pagos')->orderByDesc('total')->get();
+        $adelantos = (float) DB::table('pan_panadero_movimientos')->where('id_empresa_negocio', $sucursal)->where('estado', 'ACTIVO')
+            ->where('tipo', 'ADELANTO')->whereNull('pago_id')->whereBetween('fecha', [$desde, $hasta])->sum('monto');
+        $bodegas = DB::table('pan_repartos as r')->join('cliente as c', 'c.clicod', '=', 'r.clicod')->where('r.id_empresa_negocio', $sucursal)
+            ->where('r.estado', 'LIQUIDADO')->whereBetween('r.fecha', [$desde, $hasta])
+            ->groupBy('c.clicod', 'c.clinom')->selectRaw('c.clinom, COUNT(*) as repartos, SUM(r.importe) as importe')->orderByDesc('importe')->limit(15)->get();
+        $ventas = round($panes->sum('venta') + $panes->sum('venta_reparto'), 2);
+        $costo = round($panes->sum('costo'), 2);
+        $panaderos = round($pagos->sum('total') + $adelantos, 2);
+
+        return [
+            'panes' => $panes, 'dias' => $dias, 'turnos' => $turnos, 'pagos' => $pagos, 'bodegas' => $bodegas,
+            'totales' => [
+                'producido' => $panes->sum('producido'), 'vendido' => $panes->sum('vendido'), 'reparto' => $panes->sum('reparto'),
+                'baja' => $panes->sum('baja'), 'costo_baja' => round($panes->sum('costo_baja'), 2), 'tandas' => $panes->sum('tandas'),
+                'ventas' => $ventas, 'costo' => $costo, 'panaderos' => $panaderos, 'ganancia' => round($ventas - $costo - $panaderos, 2),
+                'merma' => $panes->sum('producido') > 0 ? round($panes->sum('baja') / $panes->sum('producido') * 100, 1) : 0,
+            ],
+        ];
     }
 }

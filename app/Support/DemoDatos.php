@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * Datos de ejemplo para la empresa demo (demos.tushpa.app): productos, clientes y lo propio de cada rubro
- * (mesas, farmacia con lotes, grifo, hotel, gimnasio, estacionamiento, club, clínica, comercio, courier y transportes).
+ * (mesas, farmacia con lotes, grifo, hotel, gimnasio, estacionamiento, club, clínica, comercio, courier, transportes y panadería).
  * Además, cada rubro tiene su propia sucursal con su administrador (usuario demo.{rubro}) y solo sus datos:
  * al elegir el rubro en el login de la demo se entra a esa sucursal y no se ven productos de otros negocios.
  * Se puede correr varias veces: lo que ya existe (por nombre) no se duplica. No emite comprobantes.
@@ -38,6 +38,7 @@ class DemoDatos
         'COLEGIO' => ['COLEGIO NUEVO HORIZONTE', ['colegio']],
         'COURIER' => ['ENVÍOS RÁPIDO AMAZÓNICO', ['courier']],
         'TRANSPORTES' => ['TURISMO SELVA EXPRESS', ['transportes']],
+        'PANADERIA' => ['PANADERÍA EL TRIGAL', ['panaderia']],
         'CONTABLE' => ['ESTUDIO CONTABLE DEMO', []],
     ];
 
@@ -766,6 +767,131 @@ class DemoDatos
             Clinica::crearPaciente($this->admin, ['tipo' => 'MASCOTA', 'clinum' => '70000101', 'clinom' => 'MARÍA FERNANDA RÍOS PANDURO', 'mascota' => 'FIRULAIS',
                 'especie' => 'CANINO', 'raza' => 'MESTIZO', 'sexo' => 'M']);
             $this->sumar('pacientes');
+        }
+    }
+
+    /**
+     * Panadería: insumos, panes con su receta por bolsa, panaderos, bodegas con pedido fijo y las últimas 3 semanas
+     * de producción, reparto liquidado, sobrantes, pagos y cobros (para que el cuadre, la sugerencia y los reportes
+     * se vean con movimiento). La historia se arma una sola vez; hoy queda la producción de la madrugada y el reparto en ruta.
+     */
+    private function panaderia(): void
+    {
+        if (! Schema::hasTable('pan_fijos')) {
+            return;
+        }
+        $catInsumos = $this->categoria('INSUMOS DE PANADERÍA', '#a16207');
+        $insumos = [];
+        foreach ([['HARINA PANADERA', 'KGM', 3.20, 3000], ['MANTECA VEGETAL', 'KGM', 9.50, 150], ['AZÚCAR RUBIA', 'KGM', 3.80, 200], ['SAL', 'KGM', 1.50, 60],
+            ['LEVADURA FRESCA', 'KGM', 14.00, 60], ['HUEVOS', 'NIU', 0.50, 2000], ['MANTEQUILLA', 'KGM', 22.00, 40]] as [$nombre, $ume, $costo, $stock]) {
+            $insumos[$nombre] = $this->producto($catInsumos, $nombre, 0, $costo, 4, $stock, ['umecod' => $ume]);
+        }
+        $catPanes = $this->categoria('PANES', '#d97706');
+        $catPasteleria = $this->categoria('PASTELERÍA', '#db2777');
+        $panes = [];
+        foreach ([['PAN FRANCÉS', 0.20], ['PAN DE YEMA', 0.30], ['PAN INTEGRAL', 0.30], ['CACHITO', 0.50], ['PAN CHABATA', 0.40]] as [$nombre, $precio]) {
+            $panes[$nombre] = $this->producto($catPanes, $nombre, $precio, 0, 0, 0);
+        }
+        foreach ([['TORTA DE CHOCOLATE', 60], ['TORTA TRES LECHES', 70], ['ALFAJOR', 1.00], ['BOCADITOS (CIENTO)', 45]] as [$nombre, $precio]) {
+            $this->producto($catPasteleria, $nombre, $precio, 0, 0, 0);
+        }
+
+        // Receta de una bolsa (50 kg de harina) y cuántos panes salen
+        foreach ([
+            'PAN FRANCÉS' => [1000, [['HARINA PANADERA', 50, 'KGM'], ['MANTECA VEGETAL', 1500, 'GRM'], ['SAL', 750, 'GRM'], ['AZÚCAR RUBIA', 500, 'GRM'], ['LEVADURA FRESCA', 600, 'GRM']]],
+            'PAN DE YEMA' => [600, [['HARINA PANADERA', 25, 'KGM'], ['AZÚCAR RUBIA', 3, 'KGM'], ['MANTECA VEGETAL', 2, 'KGM'], ['HUEVOS', 30, 'NIU'], ['LEVADURA FRESCA', 400, 'GRM'], ['SAL', 300, 'GRM']]],
+            'PAN INTEGRAL' => [500, [['HARINA PANADERA', 25, 'KGM'], ['MANTECA VEGETAL', 1, 'KGM'], ['AZÚCAR RUBIA', 1, 'KGM'], ['LEVADURA FRESCA', 400, 'GRM'], ['SAL', 300, 'GRM']]],
+            'CACHITO' => [400, [['HARINA PANADERA', 20, 'KGM'], ['MANTEQUILLA', 3, 'KGM'], ['AZÚCAR RUBIA', 2, 'KGM'], ['HUEVOS', 20, 'NIU'], ['LEVADURA FRESCA', 400, 'GRM']]],
+            'PAN CHABATA' => [500, [['HARINA PANADERA', 25, 'KGM'], ['MANTECA VEGETAL', 500, 'GRM'], ['SAL', 400, 'GRM'], ['LEVADURA FRESCA', 400, 'GRM']]],
+        ] as $pan => [$rendimiento, $lineas]) {
+            if (DB::table('pan_recetas')->where('IdProducto', $panes[$pan])->exists()) {
+                continue;
+            }
+            $receta = DB::table('pan_recetas')->insertGetId(['IdProducto' => $panes[$pan], 'rendimiento' => $rendimiento, 'tanda' => 'BOLSA',
+                'id_empresa_negocio' => $this->suc, 'created_at' => now(), 'updated_at' => now()]);
+            foreach ($lineas as [$insumo, $cantidad, $ume]) {
+                DB::table('pan_receta_insumos')->insert(['receta_id' => $receta, 'IdInsumo' => $insumos[$insumo], 'cantidad' => $cantidad, 'umecod' => $ume]);
+            }
+            $this->sumar('recetas de pan');
+        }
+
+        $panaderos = [];
+        foreach ([['RAÚL PANDURO', 'MAESTRO', 'BOLSA', 25], ['LUIS TUESTA', 'AYUDANTE', 'BOLSA', 15], ['MARCO AHUANARI', 'HORNERO', 'TURNO', 40],
+            ['PEPE SAAVEDRA', 'REPARTIDOR', 'MES', 1200]] as [$nombre, $cargo, $forma, $tarifa]) {
+            $panaderos[$cargo] = (int) (DB::table('pan_panaderos')->where('id_empresa_negocio', $this->suc)->where('nombre', $nombre)->value('id')
+                ?? DB::table('pan_panaderos')->insertGetId(['nombre' => $nombre, 'cargo' => $cargo, 'forma_pago' => $forma, 'tarifa' => $tarifa, 'activo' => true,
+                    'id_empresa_negocio' => $this->suc, 'created_at' => now()->subDays(30), 'updated_at' => now()]));
+        }
+
+        // Bodegas con su pedido fijo de todos los días y su precio por mayor
+        $bodegas = [];
+        foreach ([['10700000301', 'BODEGA ROSITA', 'JR. PEVAS 320', 320, 60], ['10700000302', 'MINIMARKET DON PEPE', 'AV. GRAU 1105', 300, 50],
+            ['10700000303', 'BODEGA LA ESQUINA', 'CALLE PUTUMAYO 88', 260, 50], ['10700000304', 'TIENDA SAN JUAN', 'AV. QUIÑONES 2410', 240, 40],
+            ['10700000305', 'BODEGA EL AHORRO', 'JR. NANAY 512', 200, 40]] as [$doc, $nombre, $direccion, $frances, $yema]) {
+            $clicod = $this->cliente($doc, $nombre, null, $direccion);
+            $bodegas[] = $clicod;
+            foreach ([['PAN FRANCÉS', 0.17], ['PAN DE YEMA', 0.25]] as [$pan, $precio]) {
+                DB::table('pan_precios_cliente')->updateOrInsert(['clicod' => $clicod, 'IdProducto' => $panes[$pan]], ['precio' => $precio, 'id_empresa_negocio' => $this->suc]);
+            }
+            if (! DB::table('pan_fijos')->where('id_empresa_negocio', $this->suc)->where('clicod', $clicod)->exists()) {
+                PanaderiaReparto::guardarFijo($this->admin, ['clicod' => $clicod, 'turno' => 'MADRUGADA', 'dias' => [1, 2, 3, 4, 5, 6, 7], 'repartidor' => 'PEPE SAAVEDRA',
+                    'lineas' => [['IdProducto' => $panes['PAN FRANCÉS'], 'cantidad' => $frances], ['IdProducto' => $panes['PAN DE YEMA'], 'cantidad' => $yema]]]);
+                $this->sumar('pedidos fijos');
+            }
+        }
+
+        if (DB::table('pan_producciones')->where('id_empresa_negocio', $this->suc)->exists()) {
+            return;
+        }
+        $hornean = [$panaderos['MAESTRO'], $panaderos['AYUDANTE']];
+        for ($atras = 20; $atras >= 0; $atras--) {
+            $fecha = now()->subDays($atras)->toDateString();
+            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'tandas' => 1, 'producido' => 980,
+                'panaderos' => [...$hornean, $panaderos['HORNERO']]]);
+            Panaderia::producir($this->admin, $panes['PAN DE YEMA'], ['fecha' => $fecha, 'turno' => 'MADRUGADA', 'tandas' => 0.5, 'producido' => 290, 'panaderos' => $hornean]);
+            Panaderia::producir($this->admin, $panes['PAN FRANCÉS'], ['fecha' => $fecha, 'turno' => 'TARDE', 'tandas' => 0.5, 'producido' => 485, 'panaderos' => $hornean]);
+            $this->sumar('producciones', 3);
+            PanaderiaReparto::cargarFijos($this->admin, $fecha);
+            if ($atras === 0) {
+                break;
+            }
+            // Al volver: unos panes devueltos; lo que sobró en la panadería se da de baja ese día
+            foreach (DB::table('pan_repartos')->where('id_empresa_negocio', $this->suc)->where('fecha', $fecha)->where('estado', 'RUTA')->pluck('id') as $reparto) {
+                $lineas = DB::table('pan_reparto_detalle')->where('reparto_id', $reparto)->get()
+                    ->mapWithKeys(fn ($l) => [$l->id => ['devuelto' => (int) $l->IdProducto === $panes['PAN FRANCÉS'] ? (($reparto + $atras) % 4) * 3 : 0, 'malogrado' => 0]])->all();
+                PanaderiaReparto::liquidar($this->admin, $reparto, $lineas, 0, null);
+                $this->sumar('repartos');
+            }
+            foreach (Panaderia::cuadre($this->suc, $fecha) as $fila) {
+                if ($fila->sobra > 0 && $fila->stock > 0) {
+                    $merma = Mermas::registrar($this->admin, Producto::find($fila->IdProducto), ['cantidad' => min($fila->sobra, $fila->stock), 'umecod' => 'NIU',
+                        'motivo' => 'MALOGRADO', 'observacion' => 'SOBRANTE DEL DÍA']);
+                    DB::table('mermas')->where('merma_id', $merma)->update(['fecha' => $fecha]);
+                }
+            }
+        }
+
+        // Cobros de las bodegas (con un medio que no sea efectivo: la demo no tiene turno abierto) y pagos a panaderos
+        $medio = (int) DB::table('medios_pagos')->where('id_empresa_negocio', $this->suc)->whereRaw("UPPER(nom_med_pag) != 'EFECTIVO'")->value('id_med_pag');
+        if ($medio) {
+            foreach (PanaderiaReparto::saldos($this->suc) as $i => $b) {
+                if ($b->saldo > 0) {
+                    PanaderiaReparto::cobrar($this->admin, (int) $b->clicod, round($b->saldo * ($i % 2 ? 0.6 : 0.85), 1), $medio, null, 'PAGO SEMANAL');
+                    $this->sumar('cobros a bodegas');
+                }
+            }
+        }
+        $medio = $medio ?: (int) DB::table('medios_pagos')->where('id_empresa_negocio', $this->suc)->value('id_med_pag');
+        if ($medio) {
+            $pan = fn (string $cargo) => DB::table('pan_panaderos')->find($panaderos[$cargo]);
+            foreach ([[20, 14], [13, 7]] as [$desde, $hasta]) {
+                PanaderiaPagos::pagar($this->admin, $pan('MAESTRO'), now()->subDays($desde)->toDateString(), now()->subDays($hasta)->toDateString(), $medio);
+                PanaderiaPagos::pagar($this->admin, $pan('AYUDANTE'), now()->subDays($desde)->toDateString(), now()->subDays($hasta)->toDateString(), $medio);
+                $this->sumar('pagos a panaderos', 2);
+            }
+            PanaderiaPagos::movimiento($this->admin, $pan('AYUDANTE'), ['tipo' => 'ADELANTO', 'monto' => 50, 'fecha' => now()->subDays(3)->toDateString(),
+                'nota' => 'PARA SU PASAJE', 'id_med_pag' => $medio]);
+            PanaderiaPagos::movimiento($this->admin, $pan('MAESTRO'), ['tipo' => 'BONO', 'monto' => 30, 'fecha' => now()->subDays(1)->toDateString(), 'nota' => 'BUEN RENDIMIENTO']);
         }
     }
 }

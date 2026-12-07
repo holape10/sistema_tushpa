@@ -121,8 +121,16 @@
             <header class="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-gray-100">
                 <h2 class="flex-1 font-bold text-gray-800">Repartos del día</h2>
                 <form method="GET"><input type="date" name="fecha" value="{{ $fecha }}" onchange="this.form.submit()" class="h-9 rounded-xl border-gray-300 text-sm"></form>
+                <a href="{{ route('panaderia.reparto.fijos') }}" class="px-3 h-9 inline-flex items-center rounded-xl bg-gray-100 text-sm font-semibold text-gray-700 hover:bg-gray-200">Pedidos fijos</a>
                 <a href="{{ route('panaderia.reparto.bodegas') }}" class="px-3 h-9 inline-flex items-center rounded-xl bg-gray-100 text-sm font-semibold text-gray-700 hover:bg-gray-200">Bodegas y saldos</a>
             </header>
+            @if ($fijosPendientes > 0)
+                <form method="POST" action="{{ route('panaderia.reparto.fijos.cargar') }}" class="flex items-center gap-3 px-5 py-3 bg-amber-50 border-b border-amber-100">
+                    @csrf <input type="hidden" name="fecha" value="{{ $fecha }}">
+                    <p class="flex-1 text-sm text-amber-800">Hay <b>{{ $fijosPendientes }}</b> pedido(s) fijo(s) por cargar este día.</p>
+                    <button class="px-4 h-9 rounded-xl bg-amber-500 text-white text-sm font-bold hover:bg-amber-600">Cargar todos</button>
+                </form>
+            @endif
             <ul class="divide-y divide-gray-100">
                 @forelse ($repartos as $r)
                     <li class="flex items-center gap-3 px-5 py-3 text-sm">

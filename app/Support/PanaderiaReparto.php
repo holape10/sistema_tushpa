@@ -5,8 +5,10 @@ namespace App\Support;
 use App\Models\Producto;
 use App\Models\Turno;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Reparto a bodegas: el pan sale del almacén al cargarlo; al volver se liquida (lo devuelto bueno regresa al stock, lo
@@ -193,6 +195,7 @@ class PanaderiaReparto
     public static function saldos(int $sucursal): Collection
     {
         $vendido = DB::table('pan_repartos')->where('id_empresa_negocio', $sucursal)->where('estado', 'LIQUIDADO')
+            ->when(Schema::hasColumn('pan_repartos', 'cpe_id'), fn ($q) => $q->whereNull('cpe_id'))
             ->groupBy('clicod')->selectRaw('clicod, SUM(importe) as total, MAX(fecha) as ultimo')->get()->keyBy('clicod');
         $cobrado = DB::table('pan_cobros')->where('id_empresa_negocio', $sucursal)->where('estado', 'ACTIVO')
             ->groupBy('clicod')->selectRaw('clicod, SUM(monto) as total')->pluck('total', 'clicod');
@@ -213,16 +216,129 @@ class PanaderiaReparto
     }
 
     /**
-     * Pan que salió a reparto ese día y no volvió (en ruta cuenta todo lo llevado).
+     * Pan que salió a reparto en esas fechas y no volvió (en ruta cuenta todo lo llevado), con su importe.
+     * El que se pasó a boleta o factura no entra: ya cuenta como venta de caja.
      *
-     * @return array<int, float>
+     * @return array<int, array{cantidad: float, importe: float}>
      */
-    public static function repartidoDelDia(int $sucursal, string $fecha): array
+    public static function repartido(int $sucursal, string $desde, string $hasta): array
     {
         return DB::table('pan_reparto_detalle as d')->join('pan_repartos as r', 'r.id', '=', 'd.reparto_id')
-            ->where('r.id_empresa_negocio', $sucursal)->where('r.fecha', $fecha)->where('r.estado', '!=', 'ANULADO')
-            ->groupBy('d.IdProducto')->selectRaw('d.IdProducto, SUM(d.llevado - d.devuelto - d.malogrado) as n')->pluck('n', 'IdProducto')
-            ->map(fn ($n) => (float) $n)->all();
+            ->where('r.id_empresa_negocio', $sucursal)->whereBetween('r.fecha', [$desde, $hasta])->where('r.estado', '!=', 'ANULADO')
+            ->when(Schema::hasColumn('pan_repartos', 'cpe_id'), fn ($q) => $q->whereNull('r.cpe_id'))
+            ->groupBy('d.IdProducto')->selectRaw('d.IdProducto, SUM(d.llevado - d.devuelto - d.malogrado) as n, SUM(d.importe) as importe')->get()
+            ->mapWithKeys(fn ($f) => [(int) $f->IdProducto => ['cantidad' => (float) $f->n, 'importe' => (float) $f->importe]])->all();
+    }
+
+    /**
+     * Boleta o factura de un reparto ya liquidado: pasa a ser una venta normal (al contado entra a la caja; al crédito
+     * se cobra en Cuentas por cobrar) y sale del saldo de la bodega. El pan vuelve un momento al almacén para que la
+     * venta lo saque (si no, saldría dos veces).
+     *
+     * @param  array{tdocod: string, clinum: string, clinom: string, clidir: ?string, forma: string, id_med_pag: ?int, fecVen: ?string}  $d
+     */
+    public static function comprobante(User $user, int $id, array $d): int
+    {
+        return DB::transaction(function () use ($user, $id, $d) {
+            $r = self::bloquear($user, $id);
+            if ($r->estado !== 'LIQUIDADO') {
+                throw new \RuntimeException('Primero liquida el reparto.');
+            }
+            if ($r->cpe_id) {
+                throw new \RuntimeException('Ese reparto ya tiene su comprobante.');
+            }
+            if (DB::table('pan_cobros')->where('reparto_id', $id)->where('estado', 'ACTIVO')->exists()) {
+                throw new \RuntimeException('Este reparto ya tiene cobros: anúlalos o cobra todo con la nota.');
+            }
+            $lineas = DB::table('pan_reparto_detalle')->where('reparto_id', $id)->get()
+                ->map(fn ($l) => ['id' => (int) $l->IdProducto, 'cantidad' => round((float) $l->llevado - (float) $l->devuelto - (float) $l->malogrado, 2), 'precio' => (float) $l->precio])
+                ->filter(fn ($l) => $l['cantidad'] > 0)->values();
+            if ($lineas->isEmpty()) {
+                throw new \RuntimeException('La bodega no se quedó con nada.');
+            }
+            foreach ($lineas as $l) {
+                Kardex::registrar($l['id'], (int) $r->id_almacen, $l['cantidad'], 'I', ['cod_tip_ope' => '99', 'descripcion' => 'REPARTO #'.$id.' PASA A VENTA', 'precio' => $l['precio']]);
+            }
+            $doc = preg_replace('/\D/', '', $d['clinum']);
+            $total = round($lineas->sum(fn ($l) => $l['cantidad'] * $l['precio']), 2);
+            $datos = [
+                'tdocod' => $d['tdocod'], 'fecEmi' => now()->toDateString(), 'tdicod' => strlen($doc) === 11 ? '6' : '1', 'clinum' => $doc ?: '00000000',
+                'clinom' => mb_strtoupper(trim($d['clinom'])), 'clidir' => trim((string) ($d['clidir'] ?? '')) ?: '-', 'items' => $lineas->all(),
+                'observaciones' => 'REPARTO N° '.$id,
+            ];
+            $datos += $d['forma'] === 'CREDITO'
+                ? ['partes' => true, 'fecVen' => ($d['fecVen'] ?? null) ?: now()->addDays(7)->toDateString(), 'a_cuenta' => 0]
+                : ['estadopago' => self::contado($user), 'id_med_pag' => [(int) $d['id_med_pag']], 'mon_med_pag' => [$total], 'paga' => $total];
+            $cpe = VentaDirecta::registrar($user, $datos, 'PV');
+            DB::table('pan_repartos')->where('id', $id)->update(['cpe_id' => $cpe, 'updated_at' => now()]);
+            // La bodega queda con su documento para la próxima vez
+            if ($doc && ! DB::table('cliente')->where('clicod', $r->clicod)->value('clinum')) {
+                DB::table('cliente')->where('clicod', $r->clicod)->update(['clinum' => $doc, 'tdicod' => strlen($doc) === 11 ? '6' : '1']);
+            }
+
+            return $cpe;
+        });
+    }
+
+    /**
+     * Pedido fijo de una bodega: qué lleva, en qué turno y qué días de la semana.
+     *
+     * @param  array{clicod: int, turno: string, dias: array<int, int>, repartidor: ?string, lineas: array<int, array{IdProducto: int, cantidad: float}>}  $d
+     */
+    public static function guardarFijo(User $user, array $d, ?int $id = null): int
+    {
+        return DB::transaction(function () use ($user, $d, $id) {
+            $dias = implode('', array_map(fn ($n) => in_array($n, $d['dias'], false) ? '1' : '0', range(1, 7)));
+            $datos = ['clicod' => $d['clicod'], 'turno' => $d['turno'], 'dias' => $dias, 'repartidor' => $d['repartidor'] ?? null, 'activo' => true, 'updated_at' => now()];
+            if ($id) {
+                DB::table('pan_fijos')->where('id', $id)->where('id_empresa_negocio', $user->id_empresa_negocio)->update($datos);
+                DB::table('pan_fijos_detalle')->where('fijo_id', $id)->delete();
+            } else {
+                $id = DB::table('pan_fijos')->insertGetId($datos + ['id_empresa_negocio' => $user->id_empresa_negocio, 'created_at' => now()]);
+            }
+            foreach ($d['lineas'] as $l) {
+                if ((float) $l['cantidad'] > 0) {
+                    DB::table('pan_fijos_detalle')->insert(['fijo_id' => $id, 'IdProducto' => $l['IdProducto'], 'cantidad' => $l['cantidad']]);
+                }
+            }
+
+            return $id;
+        });
+    }
+
+    /**
+     * Carga los repartos de los pedidos fijos de ese día (los que aún no se cargaron), con el precio de cada bodega.
+     *
+     * @return int cuántos repartos se cargaron
+     */
+    public static function cargarFijos(User $user, string $fecha, ?string $turno = null): int
+    {
+        $dia = Carbon::parse($fecha)->dayOfWeekIso;
+        $fijos = DB::table('pan_fijos')->where('id_empresa_negocio', $user->id_empresa_negocio)->where('activo', true)
+            ->when($turno, fn ($q) => $q->where('turno', $turno))->get()->filter(fn ($f) => ($f->dias[$dia - 1] ?? '0') === '1');
+        $cargados = 0;
+        foreach ($fijos as $f) {
+            if (DB::table('pan_repartos')->where('fijo_id', $f->id)->where('fecha', $fecha)->where('estado', '!=', 'ANULADO')->exists()) {
+                continue;
+            }
+            $detalle = DB::table('pan_fijos_detalle')->where('fijo_id', $f->id)->get();
+            if ($detalle->isEmpty()) {
+                continue;
+            }
+            $precios = self::precios((int) $f->clicod, $detalle->pluck('IdProducto'));
+            $id = self::salida($user, ['fecha' => $fecha, 'turno' => $f->turno, 'clicod' => (int) $f->clicod, 'repartidor' => $f->repartidor, 'observacion' => 'PEDIDO FIJO',
+                'lineas' => $detalle->map(fn ($l) => ['IdProducto' => (int) $l->IdProducto, 'llevado' => (float) $l->cantidad, 'precio' => $precios[(int) $l->IdProducto] ?? 0])->all()]);
+            DB::table('pan_repartos')->where('id', $id)->update(['fijo_id' => $f->id]);
+            $cargados++;
+        }
+
+        return $cargados;
+    }
+
+    /** Forma de pago al contado de la sucursal */
+    public static function contado(User $user): int
+    {
+        return (int) DB::table('credito_dias')->where('id_empresa_negocio', $user->id_empresa_negocio)->where('cre_dia_tip', 'CONTADO')->value('cre_dia_id');
     }
 
     private static function bloquear(User $user, int $id): object

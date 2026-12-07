@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Support\Campanas;
 use App\Support\Kardex;
+use App\Support\Panaderia;
+use App\Support\PanaderiaEncargos;
 use App\Support\PreciosCompra;
 use App\Support\Recetas;
 use App\Support\Requerimientos;
@@ -14,6 +16,7 @@ use App\View\Composers\MenuComposer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 /**
@@ -110,6 +113,8 @@ class InicioController extends Controller
         '/panaderia/cuadre' => ['fa-scale-balanced', '#7c3aed'],
         '/panaderia/panaderos' => ['fa-users', '#15803d'],
         '/panaderia/reparto' => ['fa-truck', '#0369a1'],
+        '/panaderia/encargos' => ['fa-cake-candles', '#db2777'],
+        '/panaderia/reportes' => ['fa-chart-column', '#7c3aed'],
     ];
 
     /** Ícono de reserva por grupo del menú, cuando el módulo no tiene uno propio */
@@ -165,6 +170,11 @@ class InicioController extends Controller
             'caja' => $user->esAdminOCaja() && ! $user->esAdmin() ? TableroInicio::caja($user) : null,
             'vendedor' => $user->esVendedor() ? TableroInicio::vendedor($user) : null,
             'contador' => $user->esContador(),
+            // Panadería: cuánto hornear hoy y qué encargos se entregan
+            'panaderia' => $user->esAdminOCaja() && Rubros::permite('panaderia') && $user->tieneModulo('/panaderia/produccion') && Schema::hasTable('pan_encargos') ? [
+                'sugerencia' => Panaderia::sugerencia($suc, now()->toDateString())->take(6),
+                'encargos' => PanaderiaEncargos::lista($suc, 'pendientes', null, now()->toDateString()),
+            ] : null,
             // Lo que pidió cocina o almacén, para salir a comprarlo
             'requerimientos' => Requerimientos::atiende($user) ? DB::table('requerimientos as r')->leftJoin('users as u', 'u.IdUsuario', '=', 'r.IdUsuario')
                 // Por atender (lo de mi sede que se compra, o lo que otra sede me pide) y lo que viene en camino a mi sede

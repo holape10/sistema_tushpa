@@ -97,6 +97,7 @@ use App\Http\Controllers\MotorizadoController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\PanaderiaController;
+use App\Http\Controllers\PanaderiaEncargoController;
 use App\Http\Controllers\PanaderiaRepartoController;
 use App\Http\Controllers\PanaderoController;
 use App\Http\Controllers\PanelDuenoController;
@@ -1141,11 +1142,25 @@ Route::middleware('auth')->prefix('panaderia')->name('panaderia.')->group(functi
         Route::get('/bodegas/{clicod}', 'cuenta')->whereNumber('clicod')->name('.cuenta');
         Route::post('/bodegas/{clicod}/cobrar', 'cobrar')->whereNumber('clicod')->name('.cobrar');
         Route::post('/cobros/{id}/anular', 'anularCobro')->whereNumber('id')->name('.cobro.anular');
+        Route::get('/fijos', 'fijos')->name('.fijos');
+        Route::post('/fijos', 'guardarFijo')->name('.fijos.guardar');
+        Route::post('/fijos/cargar', 'cargarFijos')->name('.fijos.cargar');
+        Route::post('/fijos/{id}', 'guardarFijo')->whereNumber('id')->name('.fijos.actualizar');
+        Route::post('/fijos/{id}/pausar', 'quitarFijo')->whereNumber('id')->name('.fijos.pausar');
         Route::get('/{id}', 'ver')->whereNumber('id')->name('.ver');
+        Route::post('/{id}/comprobante', 'comprobante')->whereNumber('id')->name('.comprobante');
         Route::post('/{id}/liquidar', 'liquidar')->whereNumber('id')->name('.liquidar');
         Route::post('/{id}/anular', 'anular')->whereNumber('id')->name('.anular');
         Route::get('/{id}/nota', 'nota')->whereNumber('id')->name('.nota');
     });
+    Route::controller(PanaderiaEncargoController::class)->prefix('encargos')->name('encargos')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'crear')->name('.crear');
+        Route::post('/{id}/cobrar', 'cobrar')->whereNumber('id')->name('.cobrar');
+        Route::post('/{id}/estado', 'estado')->whereNumber('id')->name('.estado');
+        Route::get('/{id}/whatsapp', 'whatsapp')->whereNumber('id')->name('.whatsapp');
+    });
+    Route::get('/reportes', [PanaderiaController::class, 'reportes'])->name('reportes');
 });
 
 // Mermas: lo que se pierde sin venderse

@@ -86,6 +86,33 @@
             </section>
         @endif
 
+        @if ($panaderia && ($panaderia['sugerencia']->isNotEmpty() || $panaderia['encargos']->isNotEmpty()))
+            <section class="grid gap-3 sm:grid-cols-2">
+                @if ($panaderia['sugerencia']->isNotEmpty())
+                    <a href="{{ route('panaderia.produccion') }}" class="block bg-white rounded-2xl shadow-sm p-4 hover:ring-2 hover:ring-amber-300">
+                        <p class="font-bold text-slate-800">🥖 Para hornear hoy</p>
+                        <ul class="mt-1 text-sm text-slate-600">
+                            @foreach ($panaderia['sugerencia'] as $sg)
+                                <li class="flex justify-between"><span>{{ $sg['nombre'] }}</span><b>{{ rtrim(rtrim(number_format($sg['bolsas'], 1), '0'), '.') }} {{ mb_strtolower($sg['tanda']) }}{{ $sg['bolsas'] == 1 ? '' : 's' }}</b></li>
+                            @endforeach
+                        </ul>
+                        <p class="mt-1 text-xs text-slate-400">Según lo que salió este día las últimas 4 semanas.</p>
+                    </a>
+                @endif
+                @if ($panaderia['encargos']->isNotEmpty())
+                    <a href="{{ route('panaderia.encargos') }}" class="block bg-white rounded-2xl shadow-sm p-4 hover:ring-2 hover:ring-pink-300">
+                        <p class="font-bold text-slate-800">🎂 Encargos por entregar</p>
+                        <ul class="mt-1 text-sm text-slate-600">
+                            @foreach ($panaderia['encargos']->take(6) as $e)
+                                <li class="flex justify-between gap-2"><span class="truncate">{{ $e->pronom }} · {{ $e->clinom }}</span>
+                                    <b class="{{ $e->fecha_entrega < now()->toDateString() ? 'text-red-600' : '' }}">{{ $e->fecha_entrega === now()->toDateString() ? 'Hoy' : \Carbon\Carbon::parse($e->fecha_entrega)->format('d/m') }}{{ $e->hora ? ' '.$e->hora : '' }}</b></li>
+                            @endforeach
+                        </ul>
+                    </a>
+                @endif
+            </section>
+        @endif
+
         @if ($caja || $vendedor || $contador)
             {{-- Lo de cada rol: la caja del cajero, los pedidos del vendedor, el SIRE del contador --}}
             <section class="grid gap-3 sm:grid-cols-2">

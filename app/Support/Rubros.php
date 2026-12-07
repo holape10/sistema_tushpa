@@ -112,7 +112,7 @@ class Rubros
         ]],
         // Panadería: receta por bolsa con su rendimiento, producción por turno (saca insumos y suma panes) y cuadre del día
         'PANADERIA' => ['icono' => 'fa-bread-slice', 'nombre' => 'Panadería / pastelería', 'ejemplos' => 'Producción por bolsa, costo por pan y sobrantes', 'modulos' => [
-            '/panaderia/produccion', '/panaderia/recetas', '/panaderia/cuadre', '/panaderia/panaderos', '/panaderia/reparto', '/punto-venta', '/pv-movil', '/proformas', '/productos?tipo=4', '/mermas',
+            '/panaderia/produccion', '/panaderia/recetas', '/panaderia/cuadre', '/panaderia/panaderos', '/panaderia/reparto', '/panaderia/encargos', '/panaderia/reportes', '/punto-venta', '/pv-movil', '/proformas', '/productos?tipo=4', '/mermas',
             '/inventarios', '/kardex/movimiento?tipo=I', '/kardex/movimiento?tipo=E', '/reportes/rentabilidad', '/reportes/compras', '/cuentas/cobrar/reporte',
         ]],
         // Estudio contable o empresa que solo lleva su contabilidad (sin vender con el sistema)

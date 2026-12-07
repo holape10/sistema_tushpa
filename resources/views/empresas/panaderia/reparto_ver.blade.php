@@ -84,5 +84,30 @@
             </div>
         @endif
     </form>
+
+    @if ($cpe)
+        <p class="bg-white rounded-2xl shadow-sm px-5 py-4 text-sm">🧾 Comprobante <b>{{ $cpe->serdoc }}-{{ $cpe->numdoc }}</b> emitido. Si fue al crédito, se cobra en <a href="{{ route('cuentas.index', 'cobrar') }}" class="font-semibold text-indigo-600 hover:underline">Cuentas por cobrar</a>.</p>
+    @elseif ($r->estado === 'LIQUIDADO' && $cobros->where('estado', 'ACTIVO')->isEmpty() && (float) $r->importe > 0)
+        <form method="POST" action="{{ route('panaderia.reparto.comprobante', $r->id) }}" class="bg-white rounded-2xl shadow-sm p-5 space-y-3" x-data="{ tdocod: @js(old('tdocod', strlen((string) $r->clinum) === 11 ? '01' : '03')), forma: @js(old('forma', 'CREDITO')) }">
+            @csrf
+            <h2 class="font-bold text-gray-800">🧾 Emitir boleta o factura</h2>
+            <div class="flex flex-wrap gap-2">
+                <select name="tdocod" x-model="tdocod" class="h-10 rounded-xl border-gray-300 text-sm"><option value="03">Boleta</option><option value="01">Factura</option></select>
+                <input name="clinum" value="{{ old('clinum', $r->clinum) }}" maxlength="11" placeholder="RUC o DNI" class="w-36 h-10 rounded-xl border-gray-300 text-sm">
+                <input name="clinom" value="{{ old('clinom', $r->clinom) }}" required maxlength="200" class="flex-1 min-w-48 h-10 rounded-xl border-gray-300 text-sm uppercase">
+                <input name="clidir" value="{{ old('clidir', $r->clidir !== '--' ? $r->clidir : '') }}" maxlength="200" placeholder="Dirección" class="flex-1 min-w-48 h-10 rounded-xl border-gray-300 text-sm">
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <select name="forma" x-model="forma" class="h-10 rounded-xl border-gray-300 text-sm"><option value="CREDITO">Al crédito (paga después)</option><option value="CONTADO">Ya pagó</option></select>
+                <select name="id_med_pag" x-show="forma === 'CONTADO'" class="h-10 rounded-xl border-gray-300 text-sm">
+                    @foreach ($medios as $m)<option value="{{ $m->id_med_pag }}">{{ $m->nom_med_pag }}</option>@endforeach
+                </select>
+                <label x-show="forma === 'CREDITO'" class="text-sm text-gray-600">Vence <input type="date" name="fecVen" value="{{ old('fecVen', now()->addDays(7)->toDateString()) }}" class="h-10 rounded-xl border-gray-300 text-sm"></label>
+                <span class="flex-1"></span>
+                <button class="px-5 h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700">Emitir {{ 'S/ '.number_format((float) $r->importe, 2) }}</button>
+            </div>
+            <p class="text-xs text-gray-400">Pasa a ser una venta: al crédito se cobra por caja en Cuentas por cobrar y sale del saldo de la bodega.</p>
+        </form>
+    @endif
 </div>
 @endsection

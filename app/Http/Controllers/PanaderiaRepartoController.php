@@ -46,16 +46,13 @@ class PanaderiaRepartoController extends Controller
         } catch (\Throwable) {
             $fecha = now()->toDateString();
         }
-        $conReceta = DB::table('pan_recetas')->where('id_empresa_negocio', $sucursal)->pluck('IdProducto');
 
         return view('empresas.panaderia.reparto', [
             'fecha' => $fecha,
             'repartos' => DB::table('pan_repartos as r')->join('cliente as c', 'c.clicod', '=', 'r.clicod')
                 ->where('r.id_empresa_negocio', $sucursal)->where('r.fecha', $fecha)->orderByDesc('r.id')->get(['r.*', 'c.clinom']),
-            'panes' => DB::table('productos')->where('id_empresa_negocio', $sucursal)->where('proest', 'Activo')->where('promocion', 0)
-                ->orderByRaw('CASE WHEN IdProducto IN ('.($conReceta->map(fn ($i) => (int) $i)->implode(',') ?: '0').') THEN 0 ELSE 1 END')
-                ->orderBy('pronom')->limit(500)->get(['IdProducto', 'pronom', 'propun'])
-                ->map(fn ($p) => ['id' => (int) $p->IdProducto, 'nombre' => $p->pronom, 'precio' => (float) $p->propun, 'pan' => $conReceta->contains($p->IdProducto)])->values(),
+            'panes' => $this->panes($sucursal),
+            'fijosPendientes' => $this->fijosPendientes($sucursal, $fecha),
             'repartidores' => DB::table('pan_repartos')->where('id_empresa_negocio', $sucursal)->whereNotNull('repartidor')->distinct()->orderBy('repartidor')->limit(30)->pluck('repartidor'),
         ]);
     }
@@ -131,7 +128,121 @@ class PanaderiaRepartoController extends Controller
                 ->where('c.reparto_id', $id)->get(['c.*', 'm.nom_med_pag']),
             'saldo' => PanaderiaReparto::saldos((int) $r->id_empresa_negocio)->firstWhere('clicod', $r->clicod)?->saldo ?? 0,
             'medios' => $this->medios((int) $r->id_empresa_negocio),
+            'cpe' => $r->cpe_id ? DB::table('cpe_cabecera')->where('IdCpe_cabecera', $r->cpe_id)->first(['IdCpe_cabecera', 'tdocod', 'serdoc', 'numdoc']) : null,
         ]);
+    }
+
+    /** Boleta o factura del reparto liquidado: pasa a ser una venta normal */
+    public function comprobante(Request $request, int $id): RedirectResponse
+    {
+        $this->reparto($id);
+        $d = $request->validate([
+            'tdocod' => ['required', Rule::in(['01', '03'])],
+            'clinum' => ['nullable', 'regex:/^(\d{8}|\d{11})$/', 'required_if:tdocod,01', 'required_if:forma,CREDITO'],
+            'clinom' => 'required|string|max:200',
+            'clidir' => 'nullable|string|max:200',
+            'forma' => ['required', Rule::in(['CONTADO', 'CREDITO'])],
+            'id_med_pag' => 'required_if:forma,CONTADO|nullable|integer',
+            'fecVen' => 'nullable|date',
+        ], ['clinum.regex' => 'El DNI tiene 8 dígitos y el RUC 11.', 'clinum.required_if' => 'Para factura o crédito pon el RUC o DNI.'], ['clinum' => 'RUC o DNI']);
+        if ($d['tdocod'] === '01' && strlen((string) $d['clinum']) !== 11) {
+            return back()->withInput()->with('error', 'La factura necesita RUC (11 dígitos).');
+        }
+        try {
+            PanaderiaReparto::comprobante(Auth::user(), $id, $d + ['clinum' => (string) ($d['clinum'] ?? '')]);
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $d['forma'] === 'CREDITO' ? 'Comprobante emitido al crédito: se cobra en Cuentas por cobrar.' : 'Comprobante emitido.');
+    }
+
+    // ---------------------------------------------------------------- pedidos fijos
+
+    /** Pedidos fijos de ese día que aún no se cargaron */
+    private function fijosPendientes(int $sucursal, string $fecha): int
+    {
+        $dia = Carbon::parse($fecha)->dayOfWeekIso;
+
+        return DB::table('pan_fijos')->where('id_empresa_negocio', $sucursal)->where('activo', true)->get(['id', 'dias'])
+            ->filter(fn ($f) => ($f->dias[$dia - 1] ?? '0') === '1'
+                && ! DB::table('pan_repartos')->where('fijo_id', $f->id)->where('fecha', $fecha)->where('estado', '!=', 'ANULADO')->exists())->count();
+    }
+
+    public function fijos(Request $request): View
+    {
+        $sucursal = $this->sucursal();
+        $editar = $request->integer('editar') ? DB::table('pan_fijos as f')->join('cliente as c', 'c.clicod', '=', 'f.clicod')
+            ->where('f.id', $request->integer('editar'))->where('f.id_empresa_negocio', $sucursal)->first(['f.*', 'c.clinom']) : null;
+        $detalle = DB::table('pan_fijos_detalle as d')->join('productos as p', 'p.IdProducto', '=', 'd.IdProducto')
+            ->join('pan_fijos as f', 'f.id', '=', 'd.fijo_id')->where('f.id_empresa_negocio', $sucursal)
+            ->get(['d.fijo_id', 'd.IdProducto', 'd.cantidad', 'p.pronom'])->groupBy('fijo_id');
+
+        return view('empresas.panaderia.fijos', [
+            'fijos' => DB::table('pan_fijos as f')->join('cliente as c', 'c.clicod', '=', 'f.clicod')->where('f.id_empresa_negocio', $sucursal)
+                ->orderByDesc('f.activo')->orderBy('c.clinom')->get(['f.*', 'c.clinom']),
+            'detalle' => $detalle,
+            'editar' => $editar,
+            'cantidades' => $editar ? ($detalle[$editar->id] ?? collect())->mapWithKeys(fn ($d) => [(int) $d->IdProducto => (float) $d->cantidad]) : collect(),
+            'panes' => $this->panes($sucursal),
+        ]);
+    }
+
+    public function guardarFijo(Request $request, ?int $id = null): RedirectResponse
+    {
+        $sucursal = $this->sucursal();
+        $d = $request->validate([
+            'clicod' => ['required', 'integer', Rule::exists('cliente', 'clicod')->where('rucemp', Auth::user()->IdEmpresa)],
+            'turno' => ['required', Rule::in(array_keys(Panaderia::TURNOS))],
+            'dias' => 'required|array|min:1',
+            'dias.*' => 'integer|between:1,7',
+            'repartidor' => 'nullable|string|max:80',
+            'lineas' => 'required|array|min:1',
+            'lineas.*.IdProducto' => ['required', 'integer', Rule::exists('productos', 'IdProducto')->where('id_empresa_negocio', $sucursal)],
+            'lineas.*.cantidad' => 'nullable|numeric|min:0|max:999999',
+        ], ['clicod.required' => 'Elige la bodega.', 'dias.required' => 'Marca al menos un día.']);
+        $d['repartidor'] = isset($d['repartidor']) ? mb_strtoupper(trim($d['repartidor'])) : null;
+        $d['dias'] = array_map('intval', $d['dias']);
+        $d['lineas'] = array_values(array_filter($d['lineas'], fn ($l) => (float) ($l['cantidad'] ?? 0) > 0));
+        if (! $d['lineas']) {
+            return back()->withInput()->with('error', 'Escribe cuánto lleva.');
+        }
+        PanaderiaReparto::guardarFijo(Auth::user(), $d, $id);
+
+        return redirect()->route('panaderia.reparto.fijos')->with('success', 'Pedido fijo guardado.');
+    }
+
+    public function quitarFijo(int $id): RedirectResponse
+    {
+        $sucursal = $this->sucursal();
+        $f = DB::table('pan_fijos')->where('id', $id)->where('id_empresa_negocio', $sucursal)->first() ?? abort(404);
+        DB::table('pan_fijos')->where('id', $id)->update(['activo' => ! $f->activo, 'updated_at' => now()]);
+
+        return back()->with('success', $f->activo ? 'Pedido fijo pausado.' : 'Pedido fijo activado.');
+    }
+
+    public function cargarFijos(Request $request): RedirectResponse
+    {
+        $this->sucursal();
+        $fecha = Carbon::parse($request->input('fecha', now()->toDateString()))->toDateString();
+        try {
+            $n = PanaderiaReparto::cargarFijos(Auth::user(), $fecha);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('panaderia.reparto', ['fecha' => $fecha])->with('success', $n ? "Se cargaron {$n} repartos de pedidos fijos." : 'No había pedidos fijos por cargar.');
+    }
+
+    /** Panes para elegir: primero los que tienen receta */
+    private function panes(int $sucursal)
+    {
+        $conReceta = DB::table('pan_recetas')->where('id_empresa_negocio', $sucursal)->pluck('IdProducto');
+
+        return DB::table('productos')->where('id_empresa_negocio', $sucursal)->where('proest', 'Activo')->where('promocion', 0)
+            ->orderByRaw('CASE WHEN IdProducto IN ('.($conReceta->map(fn ($i) => (int) $i)->implode(',') ?: '0').') THEN 0 ELSE 1 END')
+            ->orderBy('pronom')->limit(500)->get(['IdProducto', 'pronom', 'propun'])
+            ->map(fn ($p) => ['id' => (int) $p->IdProducto, 'nombre' => $p->pronom, 'precio' => (float) $p->propun, 'pan' => $conReceta->contains($p->IdProducto)])->values();
     }
 
     public function liquidar(Request $request, int $id): RedirectResponse
@@ -193,9 +304,10 @@ class PanaderiaRepartoController extends Controller
         $sucursal = $this->sucursal();
         $cliente = DB::table('cliente')->where('clicod', $clicod)->where('rucemp', Auth::user()->IdEmpresa)->first() ?? abort(404);
         $repartos = DB::table('pan_repartos')->where('clicod', $clicod)->where('id_empresa_negocio', $sucursal)->where('estado', '!=', 'ANULADO')
-            ->get(['id', 'fecha', 'estado', 'importe', 'created_at'])
-            ->map(fn ($r) => (object) ['fecha' => $r->fecha, 'orden' => $r->created_at, 'tipo' => 'REPARTO', 'id' => $r->id, 'cargo' => $r->estado === 'LIQUIDADO' ? (float) $r->importe : 0.0,
-                'abono' => 0.0, 'estado' => $r->estado, 'texto' => 'Reparto N° '.$r->id.($r->estado === 'RUTA' ? ' (en ruta)' : '')]);
+            ->get(['id', 'fecha', 'estado', 'importe', 'created_at', 'cpe_id'])
+            ->map(fn ($r) => (object) ['fecha' => $r->fecha, 'orden' => $r->created_at, 'tipo' => 'REPARTO', 'id' => $r->id,
+                'cargo' => $r->estado === 'LIQUIDADO' && ! $r->cpe_id ? (float) $r->importe : 0.0, 'abono' => 0.0, 'estado' => $r->estado,
+                'texto' => 'Reparto N° '.$r->id.($r->estado === 'RUTA' ? ' (en ruta)' : '').($r->cpe_id ? ' · con comprobante (Cuentas por cobrar)' : '')]);
         $cobros = DB::table('pan_cobros as c')->leftJoin('medios_pagos as m', 'm.id_med_pag', '=', 'c.id_med_pag')
             ->where('c.clicod', $clicod)->where('c.id_empresa_negocio', $sucursal)->get(['c.*', 'm.nom_med_pag'])
             ->map(fn ($c) => (object) ['fecha' => $c->fecha, 'orden' => $c->created_at, 'tipo' => 'COBRO', 'id' => $c->id, 'cargo' => 0.0,

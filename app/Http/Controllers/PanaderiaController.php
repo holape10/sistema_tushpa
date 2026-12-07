@@ -6,6 +6,7 @@ use App\Models\Producto;
 use App\Support\Bitacora;
 use App\Support\Mermas;
 use App\Support\Panaderia;
+use App\Support\PanaderiaEncargos;
 use App\Support\Recetas;
 use App\Support\Rubros;
 use Carbon\Carbon;
@@ -52,6 +53,8 @@ class PanaderiaController extends Controller
                 ->where('p.id_empresa_negocio', $sucursal)->where('p.fecha', $fecha)->orderByDesc('p.id')
                 ->get(['p.*', 'x.pronom', 'u.name']),
             'esAdmin' => Auth::user()->esAdmin(),
+            'sugerencia' => Panaderia::sugerencia($sucursal, $fecha),
+            'encargos' => PanaderiaEncargos::lista($sucursal, 'pendientes', $fecha, $fecha),
             'panaderos' => DB::table('pan_panaderos')->where('id_empresa_negocio', $sucursal)->where('activo', true)->where('cargo', '!=', 'REPARTIDOR')
                 ->orderBy('nombre')->get(['id', 'nombre']),
             'hechoPor' => DB::table('pan_produccion_panaderos as pp')->join('pan_panaderos as x', 'x.id', '=', 'pp.panadero_id')
@@ -185,6 +188,23 @@ class PanaderiaController extends Controller
         }
 
         return back()->with('success', 'Sobrante dado de baja.');
+    }
+
+    /** Reporte de panadería por fechas: para decidir qué hacer más, qué menos y cuánto se gana */
+    public function reportes(Request $request): View
+    {
+        $sucursal = $this->sucursal(true);
+        try {
+            $desde = Carbon::parse($request->get('desde', now()->startOfMonth()->toDateString()))->toDateString();
+            $hasta = Carbon::parse($request->get('hasta', now()->toDateString()))->toDateString();
+        } catch (\Throwable) {
+            [$desde, $hasta] = [now()->startOfMonth()->toDateString(), now()->toDateString()];
+        }
+        if ($desde > $hasta) {
+            [$desde, $hasta] = [$hasta, $desde];
+        }
+
+        return view('empresas.panaderia.reportes', ['desde' => $desde, 'hasta' => $hasta] + Panaderia::reporte($sucursal, $desde, $hasta));
     }
 
     /** @return array<int, array{ume: string, nombre: string, factor: float}> */
