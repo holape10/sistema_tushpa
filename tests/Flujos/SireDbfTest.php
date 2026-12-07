@@ -179,7 +179,7 @@ class SireDbfTest extends FlujoTestCase
         return $res;
     }
 
-    public function test_cada_compra_con_su_provision_su_pago_y_su_destino_en_asiento(): void
+    public function test_cada_compra_con_su_provision_y_su_pago_en_asiento_sin_destino(): void
     {
         Storage::fake();
         $this->propuesta(Sire::COMPRAS, self::RCE, [
@@ -190,8 +190,9 @@ class SireDbfTest extends FlujoTestCase
         // Al contado por transferencia, gasto con centro de costo 94
         $r = $guardar('20553510661|01|F001|134277', ['ctacargo' => '63691', 'ctaabono' => '42121', 'ccosto' => '94', 'mpago' => '03', 'ncheque' => 'OP-778899', 'ctacance' => '10411']);
         $this->assertSame([], $r->json('asiento.errores'));
-        $this->assertSame(['13', '13', '13', '11', '11', '99', '99'], array_column($r->json('asiento.lineas'), 'tcomp'));
-        // La otra al crédito: solo su provisión y su destino (mercadería: 60 → 20 / 61)
+        // Sin el destino (diario 99): ese lo hace el sistema contable del cliente
+        $this->assertSame(['13', '13', '13', '11', '11'], array_column($r->json('asiento.lineas'), 'tcomp'));
+        // La otra al crédito: solo su provisión
         $guardar('20603067534|01|FX02|3444', ['ctacargo' => '601111', 'ctaabono' => '421201', 'fpago' => '02']);
 
         $zip = $this->asientos('compras');
@@ -206,11 +207,8 @@ class SireDbfTest extends FlujoTestCase
         $pago = $factura->where('TCOMP', '11')->values();
         $this->assertSame([['42121', '1'], ['10411', '2']], $pago->map(fn ($l) => [$l['CTA'], $l['SIGNO']])->all(), 'Por banco: diario 11.');
         $this->assertSame(['OP-778899', '03', $almaingr['F001']['NORDEN'], 'AU'], [$pago[0]['CHEQUE'], $pago[0]['MPAGO'], $pago[0]['NREG'], $pago[0]['ORIGEN']]);
-        $destino = $factura->where('TCOMP', '99')->values();
-        $this->assertTrue(str_starts_with($destino[0]['CTA'], '94') && str_starts_with($destino[1]['CTA'], '79'), 'El gasto a su centro de costo contra la 79.');
         $credito = $asiento->where('CODMOV', $almaingr['FX02']['CODMOV']);
-        $this->assertSame(['13', '99'], $credito->pluck('TCOMP')->unique()->values()->all(), 'Al crédito no hay pago todavía.');
-        $this->assertTrue(str_starts_with($credito->where('TCOMP', '99')->firstWhere('SIGNO', '1')['CTA'], '20'));
+        $this->assertSame(['13'], $credito->pluck('TCOMP')->unique()->values()->all(), 'Al crédito no hay pago todavía, y el 99 no sale.');
         // Cada asiento cuadra
         foreach ($asiento->groupBy(fn ($l) => $l['CODMOV'].$l['TCOMP']) as $grupo) {
             $this->assertEquals($grupo->where('SIGNO', '1')->sum('IMPORTE'), $grupo->where('SIGNO', '2')->sum('IMPORTE'));

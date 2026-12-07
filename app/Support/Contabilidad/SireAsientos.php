@@ -122,14 +122,15 @@ class SireAsientos
             $poner($tcomp, trim((string) ($c['ctacance'] ?? '')) ?: self::cuenta($ruc, SireDbf::CTA_EFECTIVO), '2', $total, $pago);
         }
 
-        // Destino: la mercadería a su almacén; el gasto a la 9x de su centro de costo
-        if (str_starts_with($cuentaCargo, '60')) {
-            $poner('99', self::cuenta($ruc, '201'), '1', $cargo);
-            $poner('99', self::cuenta($ruc, '611'), '2', $cargo);
-        } elseif ($centro) {
-            $poner('99', self::cuenta($ruc, $centro.'101'), '1', $cargo);
-            $poner('99', self::cuenta($ruc, '79101'), '2', $cargo);
-        }
+        // Destino (diario 99) en pausa: el asiento de compras ya no lo genera (lo hace el sistema contable del cliente).
+        // Para volver a darlo, quitar este comentario: la mercadería a su almacén; el gasto a la 9x de su centro de costo
+        // if (str_starts_with($cuentaCargo, '60')) {
+        //     $poner('99', self::cuenta($ruc, '201'), '1', $cargo);
+        //     $poner('99', self::cuenta($ruc, '611'), '2', $cargo);
+        // } elseif ($centro) {
+        //     $poner('99', self::cuenta($ruc, $centro.'101'), '1', $cargo);
+        //     $poner('99', self::cuenta($ruc, '79101'), '2', $cargo);
+        // }
 
         $errores = [];
         if ($cuentaCargo === '' || $cuentaAbono === '') {
