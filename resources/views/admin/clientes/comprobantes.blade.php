@@ -33,6 +33,9 @@
             <input type="date" name="desde" value="{{ $desde }}" title="Desde" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm">
             <input type="date" name="hasta" value="{{ $hasta }}" title="Hasta" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm">
             <input name="q" value="{{ $q }}" placeholder="B001-71, cliente o DNI/RUC" class="rounded-xl border-slate-300 text-sm w-56">
+            <select name="por" onchange="this.form.submit()" title="Comprobantes por página" class="rounded-xl border-slate-300 text-sm">
+                @foreach (\App\Http\Controllers\Admin\ComprobanteController::POR_PAGINA as $n)<option value="{{ $n }}" @selected($porPagina === $n)>Ver {{ $n }}</option>@endforeach
+            </select>
         </form>
     </div>
 

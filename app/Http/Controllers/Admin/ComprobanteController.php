@@ -38,6 +38,9 @@ class ComprobanteController extends Controller
 {
     public const FILTROS = ['pendientes' => 'Pendientes de SUNAT', 'rechazados' => 'Rechazados', 'todos' => 'Todos', 'resumenes' => '🧾 Resúmenes enviados', 'guias' => '🚚 Guías', 'pruebas' => '🗑 Borrar pruebas'];
 
+    /** Comprobantes por página en la lista (el primero es el de siempre) */
+    public const POR_PAGINA = [100, 200, 500];
+
     private const ACCIONES = ['consultar', 'enviar', 'fecha', 'aceptado', 'descartar', 'anular', 'eliminar', 'beta'];
 
     private function autorizar(Cliente $cliente): void
@@ -60,14 +63,16 @@ class ComprobanteController extends Controller
         $anio = (int) $request->get('anio');
         $desde = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->get('desde')) ? $request->get('desde') : null;
         $hasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->get('hasta')) ? $request->get('hasta') : null;
+        // Cuántos por página: 100 de siempre o hasta 500 (para revisar o reenviar muchos pendientes de una vez)
+        $porPagina = in_array((int) $request->get('por'), self::POR_PAGINA, true) ? (int) $request->get('por') : self::POR_PAGINA[0];
 
-        // Pendiente = todo lo que no está aceptado, anulado ni rechazado (cualquier otro estado, incluso escrito distinto
+        // Pendiente =todo lo que no está aceptado, anulado ni rechazado (cualquier otro estado, incluso escrito distinto
         // o vacío), igual que cuenta el Tablero; así lo que allí sale "por revisar" siempre aparece aquí
         // ("ACEPTADO CO" de los importados del sistema antiguo también cuenta como aceptado)
         $pendiente = fn ($x) => $x->whereNull('est_sunat')->orWhereRaw("UPPER(TRIM(est_sunat)) NOT REGEXP '^(ACEPTAD|OBSERVAD|ANULAD|RECHAZAD)'");
         $rechazado = fn ($w) => $w->whereRaw("UPPER(TRIM(est_sunat)) REGEXP '^RECHAZAD'");
 
-        [$lista, $conteo, $anios, $dias] = Tenancy::en($cliente->base_datos, function () use ($filtro, $q, $anio, $desde, $hasta, $request, $pendiente, $rechazado) {
+        [$lista, $conteo, $anios, $dias] = Tenancy::en($cliente->base_datos, function () use ($filtro, $q, $anio, $desde, $hasta, $request, $pendiente, $rechazado, $porPagina) {
             $base = fn () => DB::table('cpe_cabecera')->whereIn('tdocod', SunatService::TIPOS_ELECTRONICOS)->whereNull('ccabaj');
             // Borrar pruebas: los últimos emitidos de todo tipo (también notas de venta y anulados), del más reciente al más antiguo
             $ultimos = $filtro === 'pruebas';
@@ -78,7 +83,7 @@ class ComprobanteController extends Controller
                 ->when($desde, fn ($w) => $w->where('ccafem', '>=', $desde))->when($hasta, fn ($w) => $w->where('ccafem', '<=', $hasta))
                 ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw("CONCAT(serdoc, '-', numdoc) LIKE ?", ["%{$q}%"])->orWhere('ccanom', 'like', "%{$q}%")->orWhere('ccandi', $q)))
                 ->when($ultimos, fn ($w) => $w->orderByDesc('IdCpe_cabecera'), fn ($w) => $w->orderBy('ccafem')->orderBy('IdCpe_cabecera'))
-                ->paginate(100, ['IdCpe_cabecera', 'tdocod', 'serdoc', 'numdoc', 'ccafem', 'ccanom', 'ccandi', 'ccaitv', 'est_sunat', 'ccadessun', 'ccasunrescod', 'ccabaj'], 'pagina', (int) $request->get('pagina', 1))
+                ->paginate($porPagina, ['IdCpe_cabecera', 'tdocod', 'serdoc', 'numdoc', 'ccafem', 'ccanom', 'ccandi', 'ccaitv', 'est_sunat', 'ccadessun', 'ccasunrescod', 'ccabaj'], 'pagina', (int) $request->get('pagina', 1))
                 ->withQueryString();
             $conteo = [
                 'pendientes' => $base()->where($pendiente)->count(),
@@ -93,7 +98,7 @@ class ComprobanteController extends Controller
             return [$lista, $conteo, $anios, $dias];
         });
 
-        return view('admin.clientes.comprobantes', compact('cliente', 'lista', 'conteo', 'anios', 'filtro', 'q', 'anio', 'desde', 'hasta', 'dias'));
+        return view('admin.clientes.comprobantes', compact('cliente', 'lista', 'conteo', 'anios', 'filtro', 'q', 'anio', 'desde', 'hasta', 'dias', 'porPagina'));
     }
 
     /**

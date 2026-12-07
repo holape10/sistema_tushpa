@@ -44,6 +44,15 @@ class PanelResumenDiaTest extends FlujoTestCase
         $this->get(route('admin.clientes.comprobantes', $this->cliente->id))->assertOk()->assertSeeText('Comprobantes SUNAT');
     }
 
+    public function test_la_lista_de_comprobantes_muestra_hasta_500_por_pagina(): void
+    {
+        $porPagina = fn (array $filtros) => $this->get(route('admin.clientes.comprobantes', [$this->cliente->id] + $filtros))->assertOk()->viewData('lista')->perPage();
+
+        $this->assertSame(100, $porPagina([]));
+        $this->assertSame(500, $porPagina(['por' => 500]));
+        $this->assertSame(100, $porPagina(['por' => 5000]), 'Más de 500 no: vuelve a 100.');
+    }
+
     public function test_un_dia_sin_boletas_pendientes_no_manda_nada_a_sunat(): void
     {
         $this->postJson(route('admin.clientes.comprobantes.resumen_dia', $this->cliente->id), ['fecha' => now()->subDays(3)->toDateString()])
