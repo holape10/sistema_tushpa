@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** Panadería: recetas por bolsa, producción por turno y cuadre del día (producido, vendido, sobrante) */
+/** Panadería: receta de un pan, producción por turno (cuántos panes) y cuadre del día (producido, vendido, sobrante) */
 class PanaderiaController extends Controller
 {
     /** Sucursal del usuario; solo en el rubro panadería (o sin rubro) y para administrador o caja */
@@ -46,8 +46,7 @@ class PanaderiaController extends Controller
 
         return view('empresas.panaderia.produccion', [
             'fecha' => $fecha,
-            'recetas' => Panaderia::recetas($sucursal)->map(fn ($r) => ['id' => $r->IdProducto, 'nombre' => $r->pronom, 'rendimiento' => $r->rendimiento,
-                'tanda' => $r->tanda, 'costo_tanda' => $r->costo_tanda])->values(),
+            'recetas' => Panaderia::recetas($sucursal)->map(fn ($r) => ['id' => $r->IdProducto, 'nombre' => $r->pronom, 'costo_pan' => $r->costo_pan])->values(),
             'producciones' => DB::table('pan_producciones as p')->join('productos as x', 'x.IdProducto', '=', 'p.IdProducto')
                 ->leftJoin('users as u', 'u.IdUsuario', '=', 'p.IdUsuario')
                 ->where('p.id_empresa_negocio', $sucursal)->where('p.fecha', $fecha)->orderByDesc('p.id')
@@ -70,12 +69,11 @@ class PanaderiaController extends Controller
             'IdProducto' => 'required|integer',
             'fecha' => 'required|date',
             'turno' => ['required', Rule::in(array_keys(Panaderia::TURNOS))],
-            'tandas' => 'required|numeric|min:0.01|max:9999',
-            'producido' => 'nullable|numeric|min:0.01|max:999999',
+            'producido' => 'required|numeric|min:1|max:999999',
             'observacion' => 'nullable|string|max:150',
             'panaderos' => 'nullable|array',
             'panaderos.*' => 'integer',
-        ], [], ['tandas' => 'bolsas', 'producido' => 'panes que salieron']);
+        ], [], ['producido' => 'panes']);
 
         try {
             $id = Panaderia::producir(Auth::user(), (int) $d['IdProducto'], $d);
@@ -113,8 +111,6 @@ class PanaderiaController extends Controller
                 ->orderBy('pronom')->limit(1000)->get(['IdProducto', 'pronom']),
             'editar' => $id ? [
                 'pan' => $id,
-                'rendimiento' => $receta ? (float) $receta->rendimiento : '',
-                'tanda' => $receta->tanda ?? 'BOLSA',
                 'lineas' => $receta ? Panaderia::insumos($receta->id)->map(fn ($r) => [
                     'insumo' => $r->IdInsumo, 'nombre' => $r->nombre, 'cantidad' => $r->cantidad, 'umecod' => $r->umecod, 'costo' => $r->costo_unitario,
                     'unidades' => $this->unidades($r->ume_insumo, $r->ume_equivalente, (float) $r->factor_equivalente),
@@ -128,17 +124,15 @@ class PanaderiaController extends Controller
         $sucursal = $this->sucursal(true);
         $d = $request->validate([
             'IdProducto' => ['required', 'integer', Rule::exists('productos', 'IdProducto')->where('id_empresa_negocio', $sucursal)],
-            'rendimiento' => 'required|numeric|min:0.01|max:99999',
-            'tanda' => 'required|string|max:20',
             'lineas' => 'required|array|min:1|max:40',
             'lineas.*.insumo' => ['required', 'integer', 'distinct', Rule::exists('productos', 'IdProducto')->where('id_empresa_negocio', $sucursal)],
             'lineas.*.cantidad' => 'required|numeric|min:0.0001|max:999999',
             'lineas.*.umecod' => 'required|string|max:5',
-        ], ['lineas.required' => 'Agrega al menos un insumo.'], ['rendimiento' => 'panes por bolsa']);
+        ], ['lineas.required' => 'Agrega al menos un insumo.']);
 
         DB::transaction(function () use ($d, $sucursal) {
             $existe = DB::table('pan_recetas')->where('IdProducto', $d['IdProducto'])->value('id');
-            $datos = ['rendimiento' => $d['rendimiento'], 'tanda' => mb_strtoupper(trim($d['tanda'])), 'id_empresa_negocio' => $sucursal, 'updated_at' => now()];
+            $datos = ['rendimiento' => 1, 'tanda' => 'UNIDAD', 'id_empresa_negocio' => $sucursal, 'updated_at' => now()];
             $id = $existe ?: DB::table('pan_recetas')->insertGetId(['IdProducto' => $d['IdProducto'], 'created_at' => now()] + $datos);
             if ($existe) {
                 DB::table('pan_recetas')->where('id', $id)->update($datos);

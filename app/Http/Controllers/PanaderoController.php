@@ -122,7 +122,7 @@ class PanaderoController extends Controller
             'trabajo' => DB::table('pan_produccion_panaderos as pp')->join('pan_producciones as p', 'p.id', '=', 'pp.produccion_id')
                 ->join('productos as x', 'x.IdProducto', '=', 'p.IdProducto')
                 ->where('pp.panadero_id', $id)->whereNull('pp.pago_id')->where('p.estado', 'ACTIVA')->whereBetween('p.fecha', [$desde, $hasta])
-                ->orderBy('p.fecha')->get(['p.fecha', 'p.turno', 'x.pronom', 'p.tandas', 'p.producido']),
+                ->orderBy('p.fecha')->get(['p.fecha', 'p.turno', 'x.pronom', 'p.producido']),
             'medios' => $this->medios((int) $panadero->id_empresa_negocio),
         ]);
     }

@@ -1109,7 +1109,7 @@ Route::middleware('auth')->prefix('entradas')->name('entradas.')->controller(Ent
     Route::post('/{id}', 'actualizar')->whereNumber('id')->name('actualizar');
 });
 
-// Panadería: recetas por bolsa, producción por turno y cuadre del día
+// Panadería: receta de 1 pan, producción por turno y cuadre del día
 Route::middleware('auth')->prefix('panaderia')->name('panaderia.')->controller(PanaderiaController::class)->group(function () {
     Route::get('/produccion', 'produccion')->name('produccion');
     Route::post('/produccion', 'producir')->name('producir');

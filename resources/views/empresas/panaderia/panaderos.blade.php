@@ -13,7 +13,7 @@
     <section class="bg-white rounded-2xl shadow-sm">
         <header class="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-gray-100">
             <h1 class="flex-1 text-xl font-black text-gray-800">👨‍🍳 Panaderos</h1>
-            <button type="button" @click="editar = { id: null, nombre: '', documento: '', telefono: '', cargo: 'MAESTRO', forma_pago: 'BOLSA', tarifa: '', activo: true }"
+            <button type="button" @click="editar = { id: null, nombre: '', documento: '', telefono: '', cargo: 'MAESTRO', forma_pago: 'CIENTO', tarifa: '', activo: true }"
                     class="px-4 h-9 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Nuevo panadero</button>
         </header>
         <div class="overflow-x-auto">

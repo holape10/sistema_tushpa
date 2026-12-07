@@ -10,10 +10,9 @@
 <div class="max-w-6xl mx-auto space-y-5" x-data="{
         recetas: @js($recetas),
         pan: @js((int) old('IdProducto')) || '',
-        tandas: @js(old('tandas', '')),
         producido: @js(old('producido', '')),
         get receta() { return this.recetas.find(r => r.id == this.pan) },
-        get esperado() { return this.receta && this.tandas ? Math.round(this.receta.rendimiento * this.tandas * 100) / 100 : '' },
+        get costo() { return this.receta ? this.receta.costo_pan * (parseFloat(this.producido) || 0) : 0 },
     }">
     @include('empresas.partials.alert')
 
@@ -23,7 +22,7 @@
             @if ($recetas->isEmpty())
                 <p class="mt-3 text-sm text-amber-700 bg-amber-50 rounded-xl p-3">
                     Primero arma la receta de cada pan.
-                    @if ($esAdmin)<a href="{{ route('panaderia.recetas') }}" class="font-bold underline">Recetas por bolsa</a>@endif
+                    @if ($esAdmin)<a href="{{ route('panaderia.recetas') }}" class="font-bold underline">Recetas</a>@endif
                 </p>
             @else
                 <form method="POST" action="{{ route('panaderia.producir') }}" class="mt-4 space-y-3">
@@ -46,21 +45,12 @@
                             <template x-for="r in recetas" :key="r.id"><option :value="r.id" x-text="r.nombre" :selected="r.id == pan"></option></template>
                         </select>
                     </label>
-                    <div class="grid grid-cols-2 gap-3">
-                        <label class="text-sm font-semibold text-gray-700"><span x-text="receta ? receta.tanda.charAt(0) + receta.tanda.slice(1).toLowerCase() + 's' : 'Bolsas'"></span>
-                            <input type="number" name="tandas" x-model="tandas" step="0.01" min="0.01" required class="mt-1 w-full h-10 rounded-xl border-gray-300 text-sm">
-                        </label>
-                        <label class="text-sm font-semibold text-gray-700">Panes que salieron
-                            <input type="number" name="producido" x-model="producido" step="0.01" min="0.01" :placeholder="esperado" class="mt-1 w-full h-10 rounded-xl border-gray-300 text-sm">
-                        </label>
-                    </div>
-                    <p class="text-xs text-gray-500" x-show="receta">
-                        Deberían salir <b x-text="esperado || 0"></b> panes
-                        <template x-if="producido && esperado && Math.abs(producido - esperado) >= 1">
-                            <span :class="producido < esperado ? 'text-red-600' : 'text-green-600'" class="font-bold"
-                                  x-text="'(' + (producido - esperado > 0 ? '+' : '') + Math.round((producido - esperado) * 100) / 100 + ')'"></span>
-                        </template>
-                    </p>
+                    <label class="block text-sm font-semibold text-gray-700">¿Cuántos panes?
+                        <input type="number" name="producido" x-model="producido" step="1" min="1" required class="mt-1 w-full h-11 rounded-xl border-gray-300 text-lg font-bold">
+                    </label>
+                    @if ($esAdmin)
+                        <p class="text-xs text-gray-500" x-show="receta && producido">Costo de insumos <b x-text="'S/ ' + costo.toFixed(2)"></b></p>
+                    @endif
                     @if ($panaderos->isNotEmpty())
                         <div>
                             <p class="text-sm font-semibold text-gray-700">La hicieron</p>
@@ -87,15 +77,14 @@
                 <form method="GET"><input type="date" name="fecha" value="{{ $fecha }}" onchange="this.form.submit()" class="h-9 rounded-xl border-gray-300 text-sm"></form>
                 <a href="{{ route('panaderia.cuadre', ['fecha' => $fecha]) }}" class="px-3 h-9 inline-flex items-center rounded-xl bg-gray-100 text-sm font-semibold text-gray-700 hover:bg-gray-200">Cuadre</a>
             </header>
-            <div class="grid grid-cols-3 divide-x divide-gray-100 border-b border-gray-100 text-center">
-                <div class="p-3"><p class="text-xs text-gray-500">Bolsas</p><p class="text-lg font-black">{{ $num($activas->sum('tandas')) }}</p></div>
+            <div class="grid grid-cols-2 divide-x divide-gray-100 border-b border-gray-100 text-center">
                 <div class="p-3"><p class="text-xs text-gray-500">Panes</p><p class="text-lg font-black">{{ $num($activas->sum('producido')) }}</p></div>
                 <div class="p-3"><p class="text-xs text-gray-500">Costo insumos</p><p class="text-lg font-black">{{ $soles($activas->sum('costo_insumos')) }}</p></div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-gray-50 text-gray-500 text-xs">
-                        <tr><th class="px-4 py-2 text-left">Turno</th><th class="px-4 py-2 text-left">Pan</th><th class="px-4 py-2 text-right">Bolsas</th>
+                        <tr><th class="px-4 py-2 text-left">Turno</th><th class="px-4 py-2 text-left">Pan</th>
                             <th class="px-4 py-2 text-right">Panes</th><th class="px-4 py-2 text-right">Costo x pan</th><th class="px-4 py-2"></th></tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
@@ -105,11 +94,7 @@
                                 <td class="px-4 py-2 font-medium">{{ $p->pronom }}
                                     @if (isset($hechoPor[$p->id]))<span class="block text-xs text-indigo-500">{{ $hechoPor[$p->id] }}</span>@endif
                                     @if ($p->observacion)<span class="block text-xs text-gray-400">{{ $p->observacion }}</span>@endif</td>
-                                <td class="px-4 py-2 text-right">{{ $num($p->tandas) }}</td>
-                                <td class="px-4 py-2 text-right">{{ $num($p->producido) }}
-                                    @if (abs($p->producido - $p->esperado) >= 1)
-                                        <span class="block text-xs {{ $p->producido < $p->esperado ? 'text-red-600' : 'text-green-600' }}">de {{ $num($p->esperado) }}</span>
-                                    @endif</td>
+                                <td class="px-4 py-2 text-right">{{ $num($p->producido) }}</td>
                                 <td class="px-4 py-2 text-right">{{ $soles($p->costo_unitario) }}</td>
                                 <td class="px-4 py-2 text-right">
                                     @if ($esAdmin && $p->estado === 'ACTIVA')
@@ -121,7 +106,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">Sin producción este día.</td></tr>
+                            <tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Sin producción este día.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -137,10 +122,10 @@
                             @foreach ($sugerencia as $sg)
                                 <li class="flex items-center gap-2 px-5 py-2">
                                     <span class="flex-1">{{ $sg['nombre'] }}
-                                        <span class="block text-xs text-gray-400">{{ $num($sg['panes']) }} panes{{ $sg['stock'] > 0 ? ' · hay '.$num($sg['stock']).' en stock' : '' }}</span></span>
-                                    <b>{{ $num($sg['bolsas']) }} {{ mb_strtolower($sg['tanda']) }}{{ $sg['bolsas'] == 1 ? '' : 's' }}</b>
+                                        @if ($sg['stock'] > 0)<span class="block text-xs text-gray-400">hay {{ $num($sg['stock']) }} en stock</span>@endif</span>
+                                    <b>{{ $num($sg['panes']) }}</b>
                                     @if ($recetas->isNotEmpty())
-                                        <button type="button" @click="pan = {{ $sg['id'] }}; tandas = {{ $sg['bolsas'] }}; producido = ''" class="text-xs font-semibold text-indigo-600 hover:underline">Usar</button>
+                                        <button type="button" @click="pan = {{ $sg['id'] }}; producido = {{ $sg['panes'] }}" class="text-xs font-semibold text-indigo-600 hover:underline">Usar</button>
                                     @endif
                                 </li>
                             @endforeach

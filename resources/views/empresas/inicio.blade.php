@@ -93,7 +93,7 @@
                         <p class="font-bold text-slate-800">🥖 Para hornear hoy</p>
                         <ul class="mt-1 text-sm text-slate-600">
                             @foreach ($panaderia['sugerencia'] as $sg)
-                                <li class="flex justify-between"><span>{{ $sg['nombre'] }}</span><b>{{ rtrim(rtrim(number_format($sg['bolsas'], 1), '0'), '.') }} {{ mb_strtolower($sg['tanda']) }}{{ $sg['bolsas'] == 1 ? '' : 's' }}</b></li>
+                                <li class="flex justify-between"><span>{{ $sg['nombre'] }}</span><b>{{ number_format($sg['panes']) }} panes</b></li>
                             @endforeach
                         </ul>
                         <p class="mt-1 text-xs text-slate-400">Según lo que salió este día las últimas 4 semanas.</p>

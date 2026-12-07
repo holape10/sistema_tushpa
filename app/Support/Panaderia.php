@@ -8,9 +8,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Panadería: el pan se hace por bolsa (o tanda). La receta dice qué lleva una bolsa y cuántos panes salen;
- * de ahí sale el costo por pan. Producir saca los insumos del almacén (operación 10 de SUNAT) y suma los panes
- * (operación 19). El cuadre compara lo producido con lo vendido y lo dado de baja.
+ * Panadería: la receta es de un pan (como el plato del restobar: 20 g de harina, 1 g de levadura…), así el costo
+ * por pan sale directo. Al producir solo se escribe cuántos panes salieron: los insumos se sacan del almacén por esa
+ * cantidad (operación 10 de SUNAT) y se suman los panes (operación 19). El cuadre compara lo producido con lo vendido
+ * y lo dado de baja.
+ *
+ * pan_recetas.rendimiento queda en 1; las recetas antiguas por bolsa se pasaron a un pan en una migración.
  */
 class Panaderia
 {
@@ -38,7 +41,7 @@ class Panaderia
     }
 
     /**
-     * Panes con receta de la sucursal, con costo por bolsa y por pan.
+     * Panes con receta de la sucursal, con su costo por pan.
      *
      * @return Collection<int, object>
      */
@@ -52,7 +55,7 @@ class Panaderia
             ->get(['r.receta_id', 'r.cantidad', 'r.umecod', 'i.umecod as ume_insumo', 'i.costo', 'i.ume_equivalente', 'i.factor_equivalente'])
             ->groupBy('receta_id')
             ->map(fn ($g) => round($g->sum(fn ($r) => Recetas::enUnidadDelInsumo((float) $r->cantidad, $r->umecod, $r->ume_insumo,
-                $r->ume_equivalente, (float) $r->factor_equivalente) * (float) $r->costo), 2));
+                $r->ume_equivalente, (float) $r->factor_equivalente) * (float) $r->costo), 4));
 
         return $recetas->map(function ($r) use ($costos) {
             $r->rendimiento = (float) $r->rendimiento;
@@ -66,9 +69,9 @@ class Panaderia
     }
 
     /**
-     * Registra la producción: saca los insumos de las bolsas usadas y suma los panes que salieron.
+     * Registra la producción: saca los insumos de los panes hechos y suma esos panes.
      *
-     * @param  array{fecha: string, turno: string, tandas: float, producido: ?float, observacion: ?string, panaderos?: array<int, int>}  $d
+     * @param  array{fecha: string, turno: string, producido: float, observacion: ?string, panaderos?: array<int, int>}  $d
      */
     public static function producir(User $user, int $idProducto, array $d): int
     {
@@ -81,24 +84,25 @@ class Panaderia
         if ($insumos->isEmpty()) {
             throw new \RuntimeException('La receta no tiene insumos.');
         }
-        $tandas = (float) $d['tandas'];
-        $esperado = round($tandas * (float) $receta->rendimiento, 2);
-        $producido = round((float) ($d['producido'] ?? $esperado), 2);
-        if ($tandas <= 0 || $producido <= 0) {
-            throw new \RuntimeException('Escribe cuántas bolsas y cuántos panes salieron.');
+        $producido = round((float) ($d['producido'] ?? 0), 2);
+        if ($producido <= 0) {
+            throw new \RuntimeException('Escribe cuántos panes salieron.');
         }
+        // Veces que se aplica la receta: con la receta de un pan es igual a los panes
+        $tandas = round($producido / max((float) $receta->rendimiento, 0.0001), 4);
 
-        return DB::transaction(function () use ($user, $sucursal, $idProducto, $d, $insumos, $tandas, $esperado, $producido) {
+        return DB::transaction(function () use ($user, $sucursal, $idProducto, $d, $insumos, $tandas, $producido) {
             $almacen = Kardex::almacenPredeterminado($sucursal);
             if (! $almacen) {
                 throw new \RuntimeException('La sucursal no tiene almacén.');
             }
-            $costoInsumos = round($insumos->sum('costo') * $tandas, 2);
+            // Con la cantidad sin redondear: un pan gasta décimas de céntimo y redondear antes de multiplicar desvía el total
+            $costoInsumos = round($insumos->sum(fn ($i) => $i->cantidad_base * $i->costo_unitario) * $tandas, 2);
             $costoUnitario = round($costoInsumos / $producido, 4);
             $nombre = DB::table('productos')->where('IdProducto', $idProducto)->value('pronom');
 
             $id = DB::table('pan_producciones')->insertGetId([
-                'fecha' => $d['fecha'], 'turno' => $d['turno'], 'IdProducto' => $idProducto, 'tandas' => $tandas, 'esperado' => $esperado,
+                'fecha' => $d['fecha'], 'turno' => $d['turno'], 'IdProducto' => $idProducto, 'tandas' => $tandas, 'esperado' => $producido,
                 'producido' => $producido, 'costo_insumos' => $costoInsumos, 'costo_unitario' => $costoUnitario, 'id_almacen' => $almacen->id_almacen,
                 'IdUsuario' => $user->IdUsuario, 'estado' => 'ACTIVA', 'observacion' => $d['observacion'] ?? null,
                 'id_empresa_negocio' => $sucursal, 'created_at' => now(), 'updated_at' => now(),
@@ -163,7 +167,7 @@ class Panaderia
     {
         $hasta ??= $desde;
         $producido = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
-            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(producido) as cantidad, SUM(tandas) as tandas, SUM(costo_insumos) as costo')->get()->keyBy('IdProducto');
+            ->groupBy('IdProducto')->selectRaw('IdProducto, SUM(producido) as cantidad, SUM(costo_insumos) as costo')->get()->keyBy('IdProducto');
         $reparto = PanaderiaReparto::repartido($sucursal, $desde, $hasta);
         $ids = DB::table('pan_recetas')->where('id_empresa_negocio', $sucursal)->pluck('IdProducto')->merge($producido->keys())
             ->merge(array_keys($reparto))->unique()->values();
@@ -184,7 +188,6 @@ class Panaderia
             ->map(function ($p) use ($producido, $vendido, $baja, $reparto, $stock) {
                 $id = $p->IdProducto;
                 $p->producido = (float) ($producido[$id]->cantidad ?? 0);
-                $p->tandas = (float) ($producido[$id]->tandas ?? 0);
                 $p->costo = (float) ($producido[$id]->costo ?? 0);
                 $p->vendido = (float) ($vendido[$id]->cantidad ?? 0);
                 $p->venta = (float) ($vendido[$id]->total ?? 0);
@@ -202,9 +205,9 @@ class Panaderia
 
     /**
      * Cuánto hacer: lo que salió (caja y reparto) los mismos días de la semana de las últimas 4 semanas, en promedio,
-     * llevado a bolsas (de media en media). Los encargos y pedidos fijos ya están dentro de lo que salió.
+     * redondeado a la decena de arriba. Los encargos y pedidos fijos ya están dentro de lo que salió.
      *
-     * @return Collection<int, array{id: int, nombre: string, panes: float, bolsas: float, stock: float, tanda: string}>
+     * @return Collection<int, array{id: int, nombre: string, panes: float, stock: float}>
      */
     public static function sugerencia(int $sucursal, string $fecha): Collection
     {
@@ -223,11 +226,9 @@ class Panaderia
             ->whereIn('IdProducto', $recetas->pluck('IdProducto'))->pluck('stock', 'IdProducto');
 
         return $recetas->map(function ($r) use ($salio, $stock) {
-            $panes = round(($salio[$r->IdProducto] ?? 0) / 4);
-            $bolsas = $r->rendimiento > 0 ? ceil($panes / $r->rendimiento * 2) / 2 : 0;
+            $panes = ceil(($salio[$r->IdProducto] ?? 0) / 4 / 10) * 10;
 
-            return ['id' => (int) $r->IdProducto, 'nombre' => $r->pronom, 'panes' => (float) $panes, 'bolsas' => (float) $bolsas,
-                'stock' => (float) ($stock[$r->IdProducto] ?? 0), 'tanda' => $r->tanda];
+            return ['id' => (int) $r->IdProducto, 'nombre' => $r->pronom, 'panes' => (float) $panes, 'stock' => (float) ($stock[$r->IdProducto] ?? 0)];
         })->filter(fn ($s) => $s['panes'] > 0)->sortByDesc('panes')->values();
     }
 
@@ -240,9 +241,9 @@ class Panaderia
     {
         $panes = self::cuadre($sucursal, $desde, $hasta);
         $dias = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
-            ->groupBy('fecha')->orderBy('fecha')->selectRaw('fecha, SUM(tandas) as tandas, SUM(producido) as producido, SUM(costo_insumos) as costo')->get();
+            ->groupBy('fecha')->orderBy('fecha')->selectRaw('fecha, SUM(producido) as producido, SUM(costo_insumos) as costo')->get();
         $turnos = DB::table('pan_producciones')->where('id_empresa_negocio', $sucursal)->whereBetween('fecha', [$desde, $hasta])->where('estado', 'ACTIVA')
-            ->groupBy('turno')->selectRaw('turno, SUM(tandas) as tandas, SUM(producido) as producido, SUM(costo_insumos) as costo, SUM(esperado) as esperado')->get();
+            ->groupBy('turno')->selectRaw('turno, SUM(producido) as producido, SUM(costo_insumos) as costo')->get();
         $pagos = DB::table('pan_pagos as g')->join('pan_panaderos as p', 'p.id', '=', 'g.panadero_id')->where('g.id_empresa_negocio', $sucursal)
             ->where('g.estado', 'ACTIVO')->whereBetween('g.fecha', [$desde, $hasta])
             ->groupBy('p.id', 'p.nombre')->selectRaw('p.nombre, SUM(g.total) as total, COUNT(*) as pagos')->orderByDesc('total')->get();
@@ -259,7 +260,7 @@ class Panaderia
             'panes' => $panes, 'dias' => $dias, 'turnos' => $turnos, 'pagos' => $pagos, 'bodegas' => $bodegas,
             'totales' => [
                 'producido' => $panes->sum('producido'), 'vendido' => $panes->sum('vendido'), 'reparto' => $panes->sum('reparto'),
-                'baja' => $panes->sum('baja'), 'costo_baja' => round($panes->sum('costo_baja'), 2), 'tandas' => $panes->sum('tandas'),
+                'baja' => $panes->sum('baja'), 'costo_baja' => round($panes->sum('costo_baja'), 2),
                 'ventas' => $ventas, 'costo' => $costo, 'panaderos' => $panaderos, 'ganancia' => round($ventas - $costo - $panaderos, 2),
                 'merma' => $panes->sum('producido') > 0 ? round($panes->sum('baja') / $panes->sum('producido') * 100, 1) : 0,
             ],
