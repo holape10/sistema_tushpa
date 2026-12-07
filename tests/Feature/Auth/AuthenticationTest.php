@@ -27,6 +27,21 @@ class AuthenticationTest extends FlujoTestCase
         $this->assertAuthenticatedAs($this->usuario);
     }
 
+    public function test_la_campanita_pedida_con_la_sesion_vencida_no_es_a_donde_lleva_al_ingresar(): void
+    {
+        $this->get(route('sunat.campana'), ['Sec-Fetch-Mode' => 'cors'])->assertUnauthorized();
+        $this->assertNull(session('url.intended'));
+
+        $this->post('/login', ['email' => $this->usuario->email, 'password' => 'clave-de-prueba'])->assertRedirect(route('inicio'));
+    }
+
+    public function test_una_pantalla_abierta_con_la_sesion_vencida_se_abre_despues_de_ingresar(): void
+    {
+        $this->get(route('compras.index'))->assertRedirect('/login');
+
+        $this->post('/login', ['email' => $this->usuario->email, 'password' => 'clave-de-prueba'])->assertRedirect(route('compras.index'));
+    }
+
     public function test_con_la_contrasena_equivocada_no_entra(): void
     {
         $this->post('/login', ['email' => $this->usuario->email, 'password' => 'otra-clave'])->assertSessionHasErrors('email');

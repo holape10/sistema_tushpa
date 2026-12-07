@@ -14,6 +14,7 @@ use App\Http\Middleware\SoloEnPanel;
 use App\Http\Middleware\SoloMenuContador;
 use App\Http\Middleware\SoloWifiLocal;
 use App\Support\MonitorErrores;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -62,6 +63,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions) {
         // Monitor de errores: se anota en el panel y avisa al Telegram del dueño (además del log de siempre)
         $exceptions->report(fn (Throwable $e) => MonitorErrores::registrar($e));
+        // Sesión vencida en una consulta de fondo (la campanita de SUNAT, refrescos de pantalla): 401 sin anotarla como
+        // "la página que querías ver"; si no, al volver a ingresar el sistema mandaba a esa consulta suelta
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if (! $request->expectsJson() && $request->header('Sec-Fetch-Mode', 'navigate') === 'navigate') {
+                return null;
+            }
+
+            return response()->json(['message' => 'Tu sesión venció.', 'mensaje' => 'Tu sesión venció.', 'ok' => false], 401);
+        });
         // Un número más grande de lo que entra en la base (alguien escribió 1243124124): se avisa como dato mal escrito
         $exceptions->render(function (QueryException $e, Request $request) {
             if (! MonitorErrores::numeroFueraDeRango($e)) {
