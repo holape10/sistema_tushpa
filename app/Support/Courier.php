@@ -216,6 +216,10 @@ class Courier
     {
         DB::table('cou_eventos')->insert(['env_id' => $envId, 'estado' => $estado, 'detalle' => $detalle ? mb_substr($detalle, 0, 200) : null,
             'age_id' => $ageId, 'IdUsuario' => $usuario, 'fecha' => now()]);
+        // Quien sigue la guía por Telegram se entera de cada paso (el registro no: aún nadie la sigue)
+        if ($estado !== 'REGISTRADO' && ($envio = DB::table('cou_envios')->where('env_id', $envId)->first(['codigo']))) {
+            TelegramRastreo::avisar($envio, $estado, $detalle);
+        }
     }
 
     // ------------------------------------------------------------------ registro

@@ -185,13 +185,17 @@ class TelegramCitas
 
                 continue;
             }
+            $nombre = trim(($mensaje['from']['first_name'] ?? '').' '.($mensaje['from']['last_name'] ?? ''));
+            // Un cliente que sigue su envío del courier (no es usuario del sistema)
+            if (TelegramRastreo::vincular(Str::lower($m[1]), (string) $mensaje['chat']['id'], $nombre)) {
+                continue;
+            }
             $fila = DB::connection('central')->table('telegram_vinculos')->where('codigo', Str::lower($m[1]))->first();
             if (! $fila) {
                 self::enviar((string) $mensaje['chat']['id'], 'Ese enlace ya no sirve. Pide uno nuevo en el sistema de tu clínica.');
 
                 continue;
             }
-            $nombre = trim(($mensaje['from']['first_name'] ?? '').' '.($mensaje['from']['last_name'] ?? ''));
             $chat = (string) $mensaje['chat']['id'];
             // El mismo Telegram vinculado otra vez: se queda el nuevo vínculo (no se cuenta dos veces). Hasta 3 por usuario
             DB::connection('central')->table('telegram_vinculos')->where('base', $fila->base)->where('IdUsuario', $fila->IdUsuario)

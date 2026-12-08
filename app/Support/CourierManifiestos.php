@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Manifiestos de carga: cada viaje (bus o camión, avión, lancha) con los envíos que lleva. En origen se cargan escaneando
@@ -20,7 +21,50 @@ class CourierManifiestos
 
     public const ESTADOS = ['ABIERTO' => 'Cargando', 'EN_VIAJE' => 'En viaje', 'RECIBIDO' => 'Recibido', 'ANULADO' => 'Anulado'];
 
-    /** @param  array<string, mixed>  $d  origen_id, destino_id, medio, transportista, vehiculo, conductor, salida, observacion */
+    /**
+     * Salidas de Transportes de la sucursal que aún no parten (hoy y los próximos días), para llevar encomiendas en ellas.
+     *
+     * @return list<array{id: int, texto: string, medio: string, transportista: string, vehiculo: ?string, conductor: ?string, salida: string}>
+     */
+    public static function salidasTransporte(int $sucursal): array
+    {
+        if (! Schema::hasTable('tra_salidas') || ! Schema::hasColumn('cou_manifiestos', 'tra_salida_id')) {
+            return [];
+        }
+
+        return DB::table('tra_salidas as s')->join('tra_rutas as r', 'r.id', '=', 's.ruta_id')->join('tra_unidades as u', 'u.id', '=', 's.unidad_id')
+            ->where('s.id_empresa_negocio', $sucursal)->where('s.estado', 'PROGRAMADA')
+            ->whereBetween('s.salida', [now()->subHours(6), now()->addDays(3)->endOfDay()])->orderBy('s.salida')->limit(60)
+            ->get(['s.id', 's.salida', 's.conductor', 'r.origen', 'r.destino', 'u.nombre', 'u.placa', 'u.tipo'])
+            ->map(fn ($s) => ['id' => (int) $s->id, 'texto' => now()->parse($s->salida)->format('d/m H:i').' · '.$s->origen.' → '.$s->destino.' · '.$s->nombre,
+                'medio' => array_key_exists((string) $s->tipo, self::MEDIOS) ? (string) $s->tipo : 'TERRESTRE', 'transportista' => (string) $s->nombre,
+                'vehiculo' => $s->placa, 'conductor' => $s->conductor, 'salida' => now()->parse($s->salida)->toDateTimeLocalString('minute')])->all();
+    }
+
+    /**
+     * La salida de Transportes partió: sus manifiestos con carga se despachan solos (los vacíos se quedan abiertos).
+     *
+     * @return array{manifiestos: int, envios: int}
+     */
+    public static function partioSalida(User $user, int $salidaId): array
+    {
+        $r = ['manifiestos' => 0, 'envios' => 0];
+        if (! Schema::hasTable('cou_manifiestos') || ! Schema::hasColumn('cou_manifiestos', 'tra_salida_id')) {
+            return $r;
+        }
+        foreach (DB::table('cou_manifiestos')->where('tra_salida_id', $salidaId)->where('IdEmpresa', $user->IdEmpresa)->where('estado', 'ABIERTO')->pluck('man_id') as $id) {
+            try {
+                $r['envios'] += self::despachar($user, (int) $id);
+                $r['manifiestos']++;
+            } catch (\RuntimeException) {
+                // Sin envíos cargados: queda abierto para el próximo viaje
+            }
+        }
+
+        return $r;
+    }
+
+    /** @param  array<string, mixed>  $d  origen_id, destino_id, medio, transportista, vehiculo, conductor, salida, observacion, tra_salida_id */
     public static function crear(User $user, array $d): int
     {
         $ruc = (string) $user->IdEmpresa;
@@ -38,7 +82,22 @@ class CourierManifiestos
             'transportista' => self::mayus($d['transportista'] ?? null), 'vehiculo' => self::mayus($d['vehiculo'] ?? null),
             'conductor' => self::mayus($d['conductor'] ?? null), 'salida' => ($d['salida'] ?? null) ?: null, 'observacion' => $d['observacion'] ?? null,
             'estado' => 'ABIERTO', 'IdUsuario' => $user->IdUsuario, 'IdEmpresa' => $ruc, 'creado' => now(),
-        ]));
+        ] + self::conSalida($user, $d)));
+    }
+
+    /** La salida de Transportes elegida (de la misma sucursal y aún programada) */
+    private static function conSalida(User $user, array $d): array
+    {
+        if (empty($d['tra_salida_id']) || ! Schema::hasColumn('cou_manifiestos', 'tra_salida_id')) {
+            return [];
+        }
+        $ok = DB::table('tra_salidas')->where('id', (int) $d['tra_salida_id'])->where('id_empresa_negocio', $user->id_empresa_negocio)
+            ->where('estado', 'PROGRAMADA')->exists();
+        if (! $ok) {
+            throw new \RuntimeException('Esa salida de transportes ya no está programada.');
+        }
+
+        return ['tra_salida_id' => (int) $d['tra_salida_id']];
     }
 
     private static function mayus(?string $texto): ?string

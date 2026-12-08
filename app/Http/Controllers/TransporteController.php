@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MedioPago;
 use App\Support\Bitacora;
+use App\Support\CourierManifiestos;
 use App\Support\Impresion\Impresion;
 use App\Support\Transportes;
 use App\Support\VentaDirecta;
@@ -177,8 +178,11 @@ class TransporteController extends Controller
         }
         DB::table('tra_salidas')->where('id', $id)->update(['estado' => $estado, 'updated_at' => now()]);
         Bitacora::registrar('venta.salida_transporte', 'Salida del '.now()->parse($salida->salida)->format('d/m/Y H:i').' → '.$estado, null, ['referencia' => ['salida', $id]]);
+        // Las encomiendas que van en este bus salen con él
+        $carga = $estado === 'PARTIO' ? CourierManifiestos::partioSalida(Auth::user(), $id) : ['envios' => 0];
 
-        return back()->with('success', 'Salida '.mb_strtolower($estado === 'PARTIO' ? 'marcada como partida' : $estado).'.');
+        return back()->with('success', 'Salida '.mb_strtolower($estado === 'PARTIO' ? 'marcada como partida' : $estado).'.'
+            .($carga['envios'] ? " Salieron con ella {$carga['envios']} encomienda(s)." : ''));
     }
 
     // ------------------------------------------------------------------ unidades

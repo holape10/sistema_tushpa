@@ -22,11 +22,27 @@
             .($e->estado === 'EN_DESTINO' && $e->entrega === 'AGENCIA' ? 'Ya llegó: recógelo en '.($destino->nombre ?? 'la agencia').($destino->direccion ? ' ('.$destino->direccion.')' : '').' con tu DNI y la clave que te dará quien te lo envió. ' : '')
             .($cobraAlEntregar ? 'Monto a pagar al recoger: S/ '.number_format((float) $e->total, 2).'. ' : '')
             .'Síguelo aquí: '.$rastreo) : null;
+        // Al remitente: su guía, la clave para quien recoge y el enlace (por si pierde el papel)
+        $waRem = ($n = preg_replace('/\D/', '', (string) $e->rem_telefono)) && ! in_array($e->estado, ['ANULADO', 'DEVUELTO'], true)
+            ? 'https://wa.me/'.(strlen($n) === 9 ? '51'.$n : $n).'?text='.rawurlencode(
+                'Hola '.\App\Support\Courier::enmascarar($e->rem_nombre).', tu envío a '.($destino->ciudad ?? 'destino').' tiene el N° de guía '.$e->codigo.'. '
+                .($e->estado !== 'ENTREGADO' ? 'Clave de recojo: '.$e->clave.' (dásela solo a quien lo recogerá). ' : '')
+                .'Síguelo aquí: '.$rastreo) : null;
+        // Recién pasó al siguiente paso: se le recuerda avisar
+        $recienAvanzo = request()->has('avisar') && in_array($e->estado, ['EN_TRANSITO', 'EN_DESTINO', 'EN_REPARTO'], true) && ($wa || $waRem);
     @endphp
 
     <div class="space-y-5" x-data="fichaEnvio()">
         @include('empresas.courier.partials.nav')
         @include('empresas.partials.alert')
+
+        @if ($recienAvanzo)
+            <div class="rounded-2xl bg-emerald-50 ring-1 ring-emerald-200 p-4 flex flex-wrap items-center gap-2">
+                <p class="flex-1 min-w-48 text-sm font-bold text-emerald-900"><i class="fab fa-whatsapp"></i> {{ $textoEstado }}: avísale al cliente</p>
+                @if ($wa)<a href="{{ $wa }}" target="_blank" class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-600 text-sm font-bold text-white">Al destinatario</a>@endif
+                @if ($waRem)<a href="{{ $waRem }}" target="_blank" class="h-10 px-4 inline-flex items-center rounded-xl bg-white ring-1 ring-emerald-300 text-sm font-bold text-emerald-700">Al remitente</a>@endif
+            </div>
+        @endif
 
         <div class="bg-white rounded-3xl shadow-sm p-5 sm:p-6">
             <a href="{{ route('courier.index') }}" class="text-sm text-gray-500">← Envíos</a>
@@ -61,7 +77,8 @@
                         <button type="button" @click="modal = 'cobrar'" class="h-10 px-4 rounded-xl bg-emerald-600 text-white text-sm font-bold"><i class="fas fa-cash-register"></i> Cobrar {{ $soles($e->total) }}</button>
                     @endif
                     <button type="button" @click="imprimir(@js(route('courier.guia', $e->env_id).'?imprimir=1'))" class="h-10 px-3 rounded-xl bg-white ring-1 ring-gray-200 text-sm font-semibold"><i class="fas fa-print"></i> Guía</button>
-                    @if ($wa)<a href="{{ $wa }}" target="_blank" class="h-10 px-3 rounded-xl bg-white ring-1 ring-emerald-200 text-emerald-700 text-sm font-semibold flex items-center gap-1"><i class="fab fa-whatsapp"></i> Avisar</a>@endif
+                    @if ($wa)<a href="{{ $wa }}" target="_blank" class="h-10 px-3 rounded-xl bg-white ring-1 ring-emerald-200 text-emerald-700 text-sm font-semibold flex items-center gap-1"><i class="fab fa-whatsapp"></i> Avisar al destinatario</a>@endif
+                    @if ($waRem)<a href="{{ $waRem }}" target="_blank" class="h-10 px-3 rounded-xl bg-white ring-1 ring-emerald-200 text-emerald-700 text-sm font-semibold flex items-center gap-1"><i class="fab fa-whatsapp"></i> Al remitente</a>@endif
                     <button type="button" @click="navigator.clipboard?.writeText(@js($rastreo)); (window.tushpaAviso || alert)('Enlace de rastreo copiado', 'ok')" class="h-10 px-3 rounded-xl bg-white ring-1 ring-gray-200 text-sm font-semibold"><i class="fas fa-link"></i> Rastreo</button>
                     @if ($e->estado === 'EN_DESTINO' && $lado['destino'])
                         <button type="button" @click="devolver()" class="h-10 px-3 rounded-xl bg-white ring-1 ring-rose-200 text-rose-600 text-sm font-semibold"><i class="fas fa-rotate-left"></i> Devolver</button>
@@ -262,7 +279,7 @@
                     const c = d.comprobante;
                     aviso('✔ ' + (d.mensaje || '') + (c ? ' ' + c.numero : '') + (c && c.vuelto > 0 ? ' · vuelto S/ ' + c.vuelto.toFixed(2) : ''), 'ok');
                     if (c && this.cobro.imprimir && !c.impreso) this.imprimir(c.ticket + '&imprimir=1');
-                    setTimeout(() => location.href = location.pathname, c && this.cobro.imprimir && !c.impreso ? 2500 : 900);
+                    setTimeout(() => location.href = location.pathname + (d.avisar ? '?avisar=1' : ''), c && this.cobro.imprimir && !c.impreso ? 2500 : 900);
                 },
                 async enviar(url, datos) {
                     this.ocupado = true; this.error = '';

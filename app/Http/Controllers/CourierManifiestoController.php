@@ -51,6 +51,7 @@ class CourierManifiestoController extends Controller
                 'envios' => (int) ($conteo[$m->man_id]->envios ?? 0), 'piezas' => (int) ($conteo[$m->man_id]->piezas ?? 0), 'peso' => (float) ($conteo[$m->man_id]->peso ?? 0),
                 'sale' => $propias->pluck('age_id')->contains($m->origen_id), 'llega' => $llegan->contains($m->man_id)])),
             'propias' => $propias, 'agencias' => Courier::agencias((string) $user->IdEmpresa), 'medios' => CourierManifiestos::MEDIOS,
+            'salidasTransporte' => CourierManifiestos::salidasTransporte($suc),
         ]);
     }
 
@@ -59,7 +60,7 @@ class CourierManifiestoController extends Controller
         $this->sucursal();
         $d = $request->validate(['origen_id' => 'required|integer', 'destino_id' => 'nullable|integer', 'medio' => 'required|in:'.implode(',', array_keys(CourierManifiestos::MEDIOS)),
             'transportista' => 'nullable|string|max:150', 'vehiculo' => 'nullable|string|max:60', 'conductor' => 'nullable|string|max:150',
-            'salida' => 'nullable|date', 'observacion' => 'nullable|string|max:255']);
+            'salida' => 'nullable|date', 'observacion' => 'nullable|string|max:255', 'tra_salida_id' => 'nullable|integer']);
 
         return $this->json(fn () => ['url' => route('courier.manifiestos.ver', CourierManifiestos::crear(Auth::user(), $d))]);
     }

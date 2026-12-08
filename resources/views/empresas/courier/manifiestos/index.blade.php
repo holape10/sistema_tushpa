@@ -52,6 +52,13 @@
                             <option value="">Varias agencias (el bus deja carga en el camino)</option>
                             @foreach ($agencias as $a)<option value="{{ $a->age_id }}">{{ \App\Support\Courier::etiquetaAgencia($a) }}</option>@endforeach
                         </select></label>
+                    @if ($salidasTransporte)
+                        <label class="{{ $etiqueta }} sm:col-span-2">Va en una salida de Transportes
+                            <select x-model="f.tra_salida_id" @change="usarSalida()" class="{{ $campo }}">
+                                <option value="">No, otro transporte</option>
+                                @foreach ($salidasTransporte as $s)<option value="{{ $s['id'] }}">{{ $s['texto'] }}</option>@endforeach
+                            </select></label>
+                    @endif
                     <div class="sm:col-span-2 grid grid-cols-3 gap-2">
                         @foreach ($medios as $clave => [$texto, $icono])
                             <label class="flex flex-col items-center gap-1 rounded-xl ring-2 p-3 cursor-pointer text-sm text-center" :class="f.medio === '{{ $clave }}' ? 'ring-orange-400 bg-orange-50' : 'ring-gray-200'">
@@ -76,7 +83,14 @@
         function manifiestos() {
             return {
                 modal: false, ocupado: false, error: '',
-                f: { origen_id: {{ (int) $propias->first()->age_id }}, destino_id: '', medio: 'TERRESTRE', transportista: '', vehiculo: '', conductor: '', salida: '' },
+                f: { origen_id: {{ (int) $propias->first()->age_id }}, destino_id: '', medio: 'TERRESTRE', transportista: '', vehiculo: '', conductor: '', salida: '', tra_salida_id: '' },
+                salidas: @js($salidasTransporte),
+                // La salida del bus llena el transporte, la placa, el conductor y la hora
+                usarSalida() {
+                    const s = this.salidas.find((x) => String(x.id) === String(this.f.tra_salida_id));
+                    if (!s) return;
+                    Object.assign(this.f, { medio: s.medio, transportista: s.transportista, vehiculo: s.vehiculo || '', conductor: s.conductor || '', salida: s.salida });
+                },
                 async crear() {
                     this.ocupado = true; this.error = '';
                     try {

@@ -1308,6 +1308,8 @@ Route::prefix('courier/repartidor/{token}')->where(['token' => '[A-Za-z0-9]{32}'
 // El cliente sigue su envío con su número de guía o el QR, cotiza, se pre-registra o reclama (sin sesión)
 Route::get('/rastreo', [RastreoController::class, 'index'])->middleware('throttle:60,1,rastreo')->name('rastreo');
 Route::get('/rastreo/{codigo}', [RastreoController::class, 'ver'])->where('codigo', '[A-Za-z0-9]{10}')->middleware('throttle:60,1,rastreo')->name('rastreo.ver');
+Route::post('/rastreo/{codigo}/telegram', [RastreoController::class, 'telegram'])->where('codigo', '[A-Za-z0-9]{10}')->middleware('throttle:10,10,rastreo-telegram')->name('rastreo.telegram');
+Route::get('/rastreo/{codigo}/telegram', [RastreoController::class, 'telegramListo'])->where('codigo', '[A-Za-z0-9]{10}')->middleware('throttle:30,10,rastreo-telegram-listo')->name('rastreo.telegram.listo');
 Route::get('/rastreo/{codigo}/reclamo', [CourierWebController::class, 'reclamo'])->where('codigo', '[A-Za-z0-9]{10}')->middleware('throttle:30,1,rastreo')->name('rastreo.reclamo');
 Route::post('/rastreo/{codigo}/reclamo', [CourierWebController::class, 'reclamar'])->where('codigo', '[A-Za-z0-9]{10}')->middleware('throttle:6,10,courier-reclamo')->name('rastreo.reclamar');
 Route::get('/envios', [CourierWebController::class, 'index'])->middleware('throttle:60,1,courier-web')->name('envios.web');

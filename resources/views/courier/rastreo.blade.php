@@ -10,6 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#c2410c">
     <meta name="robots" content="noindex">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $e ? 'Envío '.$e->codigo : 'Rastrea tu envío' }} · {{ $nombre }}</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -85,6 +86,24 @@
                 @endif
             </div>
 
+            @if ($telegram ?? false)
+                {{-- Avisos por Telegram: da Iniciar al bot una vez y le llega cada paso del envío --}}
+                <div x-data="avisoTelegram(@js($siguiendo))" class="bg-white rounded-2xl shadow-sm p-4">
+                    <template x-if="siguiendo">
+                        <p class="text-sm font-bold text-sky-700"><i class="fab fa-telegram"></i> Te avisamos por Telegram cada vez que tu envío avance.</p>
+                    </template>
+                    <template x-if="!siguiendo">
+                        <div class="space-y-2">
+                            <button type="button" @click="activar()" :disabled="cargando === true"
+                                    class="w-full h-12 rounded-xl bg-sky-500 font-bold text-white disabled:opacity-50"><i class="fab fa-telegram"></i> Avisarme por Telegram</button>
+                            <p x-show="enlace" x-cloak class="text-sm text-slate-600 text-center">Abre Telegram y toca <b>Iniciar</b>.
+                                <a :href="enlace" target="_blank" class="font-bold text-sky-600">Abrir otra vez</a></p>
+                            <p x-show="error" x-text="error" x-cloak class="text-sm font-semibold text-rose-700 text-center"></p>
+                        </div>
+                    </template>
+                </div>
+            @endif
+
             <div class="bg-white rounded-2xl shadow-sm p-5">
                 <p class="text-xs font-semibold uppercase text-slate-400 mb-3">Historial</p>
                 <ol class="relative border-l-2 border-orange-100 ml-2 space-y-4">
@@ -115,5 +134,45 @@
             <a href="tel:{{ preg_replace('/\D/', '', $telefono) }}" class="block text-center text-sm font-semibold text-orange-700"><i class="fas fa-phone"></i> ¿Dudas? Llámanos al {{ $telefono }}</a>
         @endif
     </main>
+    @if ($e && ($telegram ?? false))
+        <script>
+            function avisoTelegram(siguiendo) {
+                return {
+                    siguiendo, enlace: null, error: '', cargando: false, vueltas: 0,
+                    async activar() {
+                        this.error = '';
+                        this.cargando = true;
+                        // La pestaña se abre ya (en el celular, abrirla después de esperar la bloquea)
+                        const ventana = window.open('', '_blank');
+                        try {
+                            const r = await fetch(@js(route('rastreo.telegram', $e->codigo)), { method: 'POST',
+                                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content } });
+                            const j = await r.json().catch(() => null);
+                            if (!j || !j.ok) { ventana?.close(); this.error = j?.mensaje || 'No se pudo activar. Intenta otra vez.'; return; }
+                            this.enlace = j.enlace;
+                            if (ventana) ventana.location = j.enlace; else location.href = j.enlace;
+                            this.esperar();
+                        } catch (e) {
+                            ventana?.close();
+                            this.error = 'Sin conexión: intenta otra vez.';
+                        } finally {
+                            this.cargando = false;
+                        }
+                    },
+                    // Mira cada 5 segundos (por 2 minutos) si ya tocó Iniciar
+                    esperar() {
+                        if (this.siguiendo || this.vueltas++ > 24) return;
+                        setTimeout(async () => {
+                            try {
+                                const j = await (await fetch(@js(route('rastreo.telegram.listo', $e->codigo)), { headers: { Accept: 'application/json' } })).json();
+                                if (j.siguiendo) { this.siguiendo = true; return; }
+                            } catch (e) {}
+                            this.esperar();
+                        }, 5000);
+                    },
+                };
+            }
+        </script>
+    @endif
 </body>
 </html>

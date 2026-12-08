@@ -2,6 +2,7 @@
 
 namespace Tests\Flujos;
 
+use App\Support\Courier;
 use App\Support\DemoDatos;
 use App\Support\Transportes;
 use Carbon\Carbon;
@@ -323,6 +324,24 @@ class TransportesTest extends FlujoTestCase
         $this->post(route('pasajes.salir', $this->sucursal));
         $this->registrarse('11223344');
         $this->get(route('pasajes.boleto', [$this->sucursal, $p->grupo]))->assertNotFound();
+    }
+
+    public function test_las_encomiendas_cargadas_en_el_bus_salen_con_su_salida(): void
+    {
+        $salida = $this->salida();
+        $origen = (int) Courier::agenciasPropias($this->usuario)->first()->age_id;
+        $destino = DB::table('cou_agencias')->insertGetId(['nombre' => 'AGENCIA HUANCAYO', 'ciudad' => 'HUANCAYO', 'activo' => 1, 'IdEmpresa' => $this->usuario->IdEmpresa]);
+        $envio = Courier::registrar($this->usuario, ['origen_id' => $origen, 'destino_id' => $destino, 'rem_doc' => '70000101', 'rem_nombre' => 'MARÍA RÍOS',
+            'des_nombre' => 'CARLOS RÍOS', 'entrega' => 'AGENCIA', 'pago' => 'DESTINO', 'paquetes' => [['tipo' => 'SOBRE', 'cantidad' => 1]]])['env_id'];
+
+        $this->get(route('courier.manifiestos.index'))->assertOk()->assertSee('LIMA → HUANCAYO · BUS 01');
+        $man = (int) basename($this->postJson(route('courier.manifiestos.crear'), ['origen_id' => $origen, 'destino_id' => $destino, 'medio' => 'TERRESTRE',
+            'tra_salida_id' => $salida])->assertJson(['ok' => true])->json('url'));
+        $this->postJson(route('courier.manifiestos.cargar', $man), ['leido' => DB::table('cou_envios')->where('env_id', $envio)->value('codigo')])->assertJson(['ok' => true]);
+
+        $this->post(route('transportes.salidas.estado', $salida), ['estado' => 'PARTIO'])->assertSessionHas('success', 'Salida marcada como partida. Salieron con ella 1 encomienda(s).');
+        $this->assertSame('EN_TRANSITO', DB::table('cou_envios')->where('env_id', $envio)->value('estado'));
+        $this->assertSame('EN_VIAJE', DB::table('cou_manifiestos')->where('man_id', $man)->value('estado'));
     }
 
     public function test_la_factura_pedida_por_internet_llega_a_la_caja_con_su_ruc(): void

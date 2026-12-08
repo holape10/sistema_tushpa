@@ -307,7 +307,8 @@ class CourierController extends Controller
                 throw new \RuntimeException('Ninguno de los envíos elegidos se puede pasar a ese estado desde tu agencia.');
             }
 
-            return ['mensaje' => $n.' envío(s): '.mb_strtolower(Courier::ESTADOS[$d['estado']][0]).'.'];
+            // En la ficha de un envío, al recargar se ofrece avisar al cliente por WhatsApp
+            return ['mensaje' => $n.' envío(s): '.mb_strtolower(Courier::ESTADOS[$d['estado']][0]).'.', 'avisar' => true];
         });
     }
 
