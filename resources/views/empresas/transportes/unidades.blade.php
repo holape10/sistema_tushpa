@@ -30,7 +30,7 @@
             <div class="space-y-4">
                 <div class="bg-white rounded-2xl shadow-sm p-4 grid sm:grid-cols-5 gap-3 items-end">
                     <label class="text-xs font-semibold text-gray-500">Tipo
-                        <select x-model="u.tipo" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm">
+                        <select x-model="u.tipo" @change="rearmar()" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm">
                             @foreach ($T::TIPOS as $clave => [$nombre])<option value="{{ $clave }}">{{ $nombre }}</option>@endforeach
                         </select></label>
                     <label class="text-xs font-semibold text-gray-500 sm:col-span-2">Nombre
@@ -47,22 +47,22 @@
                         <div class="flex flex-wrap items-end gap-2">
                             <span class="h-10 inline-flex items-center w-16 text-xs font-bold text-indigo-800" x-text="(u.tipo === 'FLUVIAL' ? 'Cubierta ' : 'Piso ') + (i + 1)"></span>
                             <label class="text-xs font-semibold text-gray-500">Asientos
-                                <input type="number" x-model.number="p.asientos" min="1" max="100" class="mt-1 block w-24 h-10 rounded-lg border-gray-300 text-sm text-center font-bold"></label>
+                                <input type="number" x-model.number="p.asientos" @input.debounce.400ms="rearmar()" min="1" max="100" class="mt-1 block w-24 h-10 rounded-lg border-gray-300 text-sm text-center font-bold"></label>
                             <label class="text-xs font-semibold text-gray-500">Por fila
-                                <select x-model="p.distribucion" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
+                                <select x-model="p.distribucion" @change="rearmar()" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
                                     @foreach (array_keys($T::DISTRIBUCIONES) as $dist)<option value="{{ $dist }}">{{ str_replace('-', ' + ', $dist) }}</option>@endforeach
                                 </select></label>
                             <label class="text-xs font-semibold text-gray-500">Tipo de asiento
-                                <select x-model="p.categoria" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
+                                <select x-model="p.categoria" @change="rearmar()" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
                                     @foreach ($T::CATEGORIAS as $clave => $nombre)<option value="{{ $clave }}">{{ $nombre }}</option>@endforeach
                                 </select></label>
-                            <button type="button" x-show="rapido.length > 1" @click="rapido.splice(i, 1)" class="h-10 px-2 text-sm font-bold text-rose-600" title="Quitar">✕</button>
+                            <button type="button" x-show="rapido.length > 1" @click="rapido.splice(i, 1); rearmar()" class="h-10 px-2 text-sm font-bold text-rose-600" title="Quitar">✕</button>
                         </div>
                     </template>
                     <div class="flex flex-wrap gap-2 pt-1">
-                        <button type="button" x-show="rapido.length < 4" @click="rapido.push({ asientos: 12, distribucion: '2-1', categoria: 'CAMA' })"
+                        <button type="button" x-show="rapido.length < 4" @click="rapido.push({ asientos: 12, distribucion: '2-1', categoria: 'CAMA' }); rearmar()"
                                 class="h-10 px-4 rounded-xl bg-white text-sm font-bold text-indigo-700 ring-1 ring-indigo-200">+ Piso</button>
-                        <button type="button" @click="armar()" class="h-10 px-5 rounded-xl bg-indigo-600 text-sm font-bold text-white">Armar plano</button>
+                        <button type="button" @click="armar(!!u.id)" class="h-10 px-5 rounded-xl bg-indigo-600 text-sm font-bold text-white">Armar plano</button>
                     </div>
                 </div>
 
@@ -140,6 +140,11 @@
                     this.armar(false);
                 },
                 editar(x) { this.u = copia(x); this.rapido = [{ asientos: x.asientos, distribucion: '2-2', categoria: 'SEMICAMA' }]; this.error = ''; },
+                // En una unidad nueva el plano sigue a "Armar rápido" sin preguntar; en una ya guardada se usa el botón
+                rearmar() {
+                    if (this.u.id || this.rapido.some((p) => !(p.asientos >= 1 && p.asientos <= 100))) return;
+                    this.armar(false);
+                },
                 async armar(preguntar = true) {
                     this.error = '';
                     if (preguntar && this.u.plano.pisos.some((p) => p.celdas.flat().some(Boolean)) && !confirm('¿Reemplazar el plano por el nuevo?')) return;

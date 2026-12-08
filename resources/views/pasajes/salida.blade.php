@@ -54,7 +54,7 @@
                     <span class="sm:col-span-2 text-sm font-black text-indigo-700" x-text="'Asiento ' + p.asiento"></span>
                     <div class="sm:col-span-4 flex gap-1">
                         <input x-model="p.doc" @keydown.enter.prevent="buscarDoc(p)" placeholder="DNI / documento" maxlength="15" inputmode="numeric" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm">
-                        <button type="button" @click="buscarDoc(p)" :disabled="p.buscando" class="h-10 px-3 rounded-lg bg-indigo-600 text-xs font-bold text-white disabled:opacity-50"
+                        <button type="button" @click="buscarDoc(p)" :disabled="p.buscando === true" class="h-10 px-3 rounded-lg bg-indigo-600 text-xs font-bold text-white disabled:opacity-50"
                                 x-text="p.buscando ? '…' : '🔍 Buscar'">🔍 Buscar</button>
                     </div>
                     <input x-model="p.nombre" placeholder="Nombres y apellidos" maxlength="150" class="sm:col-span-4 h-10 rounded-lg border-gray-300 text-sm uppercase">
