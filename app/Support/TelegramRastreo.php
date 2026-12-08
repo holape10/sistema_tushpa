@@ -26,6 +26,17 @@ class TelegramRastreo
         return Schema::connection('central')->hasTable('telegram_seguimientos');
     }
 
+    /** ¿Hay un bot por el que avisar? (el de la marca de la empresa o el de TUSHPA); sin bot, el botón no se muestra */
+    public static function hayBot(): bool
+    {
+        if (! self::disponible()) {
+            return false;
+        }
+        $marca = DB::connection('central')->table('clientes')->where('base_datos', Tenancy::baseActual())->value('marca_id');
+
+        return (bool) (TelegramCitas::tokenDeMarca($marca ? (int) $marca : null) ?: TelegramCitas::token());
+    }
+
     /** El enlace t.me/bot?start=CODIGO para seguir una guía (null si no hay bot o ya la siguen demasiados) */
     public static function enlace(string $guia): ?string
     {

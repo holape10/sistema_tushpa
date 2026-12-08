@@ -43,7 +43,7 @@ class RastreoController extends Controller
             'eventos' => DB::table('cou_eventos as v')->leftJoin('cou_agencias as a', 'a.age_id', '=', 'v.age_id')->where('v.env_id', $e->env_id)
                 ->orderByDesc('v.evt_id')->get(['v.estado', 'v.detalle', 'v.fecha', 'a.ciudad']),
             // Mientras el envío no termine, se puede seguir por Telegram
-            'telegram' => ! in_array($e->estado, ['ENTREGADO', 'ANULADO', 'DEVUELTO'], true) && TelegramRastreo::disponible(),
+            'telegram' => ! in_array($e->estado, ['ENTREGADO', 'ANULADO', 'DEVUELTO'], true) && TelegramRastreo::hayBot(),
             'siguiendo' => TelegramRastreo::siguiendo($e->codigo),
         ]);
     }

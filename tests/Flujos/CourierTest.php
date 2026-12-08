@@ -127,10 +127,19 @@ class CourierTest extends FlujoTestCase
 
     public function test_un_envio_entregado_ya_no_se_puede_seguir_por_telegram(): void
     {
+        config(['services.telegram.citas_token' => '6000001:AAtushpaTushpaTushpaTushpaTushpa1234']);
         $e = $this->registrar();
         DB::table('cou_envios')->where('env_id', $e->env_id)->update(['estado' => 'ENTREGADO', 'entregado' => now()]);
 
         $this->get(route('rastreo.ver', $e->codigo))->assertOk()->assertDontSee('Avisarme por Telegram');
         $this->postJson(route('rastreo.telegram', $e->codigo))->assertNotFound();
+    }
+
+    public function test_sin_bot_de_telegram_el_rastreo_no_ofrece_avisos(): void
+    {
+        config(['services.telegram.citas_token' => null, 'services.telegram.token' => null]);
+        $e = $this->registrar();
+
+        $this->get(route('rastreo.ver', $e->codigo))->assertOk()->assertSee('Para CARLOS R.')->assertDontSee('Avisarme por Telegram');
     }
 }

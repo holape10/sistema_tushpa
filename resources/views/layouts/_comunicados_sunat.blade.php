@@ -3,7 +3,7 @@
 @if ($comunicadosSunat->isNotEmpty())
     @php $ultimoComunicado = (int) $comunicadosSunat->max('id'); @endphp
     <div class="relative" x-data="{ abierto: false, visto: 0, previo: 0 }"
-         x-init="try { visto = previo = +localStorage.getItem('comunicados_sunat_visto') || 0 } catch (e) {}"
+         x-init="(() => { try { visto = previo = +localStorage.getItem('comunicados_sunat_visto') || 0 } catch (e) {} })()"
          @click.outside="abierto = false" @keydown.escape.window="abierto = false">
         <button type="button" title="Comunicados de SUNAT" class="relative p-2 rounded-full hover:bg-gray-100 text-gray-600"
                 @click="abierto = !abierto; if (abierto) { visto = {{ $ultimoComunicado }}; try { localStorage.setItem('comunicados_sunat_visto', visto) } catch (e) {} }">
