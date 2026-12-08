@@ -5,6 +5,7 @@
         'plano' => $plano, 'tomados' => $tomados, 'precios' => $precios, 'paradas' => $paradas, 'medios' => $medios,
         'yo' => $pasajero ? ['doc' => $pasajero->doc, 'nombre' => $pasajero->nombre] : null, 'salida' => $salida->id,
     ]))" class="space-y-4">
+        <a href="{{ route('pasajes.web', $negocio->id_empresa_negocio) }}" class="inline-flex items-center h-10 px-4 rounded-xl bg-white shadow-sm text-sm font-bold text-gray-700">← Regresar a las salidas</a>
         <p x-show="recuperado" x-cloak class="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">✓ Tu elección sigue aquí. Revisa y toca RESERVAR.</p>
         <div class="bg-white rounded-2xl shadow-sm p-4">
             <p class="text-xl font-black text-gray-800">{{ $salida->origen }} → {{ $salida->destino }}</p>
@@ -51,8 +52,12 @@
             <template x-for="(p, i) in seleccion" :key="p.asiento">
                 <div class="grid sm:grid-cols-12 gap-2 items-center rounded-xl bg-slate-50 p-2">
                     <span class="sm:col-span-2 text-sm font-black text-indigo-700" x-text="'Asiento ' + p.asiento"></span>
-                    <input x-model="p.doc" placeholder="DNI / documento" maxlength="15" class="sm:col-span-3 h-10 rounded-lg border-gray-300 text-sm">
-                    <input x-model="p.nombre" placeholder="Nombres y apellidos" maxlength="150" class="sm:col-span-5 h-10 rounded-lg border-gray-300 text-sm uppercase">
+                    <div class="sm:col-span-4 flex gap-1">
+                        <input x-model="p.doc" @keydown.enter.prevent="buscarDoc(p)" placeholder="DNI / documento" maxlength="15" inputmode="numeric" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm">
+                        <button type="button" @click="buscarDoc(p)" :disabled="p.buscando" class="h-10 px-3 rounded-lg bg-indigo-600 text-xs font-bold text-white disabled:opacity-50"
+                                x-text="p.buscando ? '…' : '🔍 Buscar'">🔍 Buscar</button>
+                    </div>
+                    <input x-model="p.nombre" placeholder="Nombres y apellidos" maxlength="150" class="sm:col-span-4 h-10 rounded-lg border-gray-300 text-sm uppercase">
                     <span class="sm:col-span-2 text-right text-sm font-bold" x-text="'S/ ' + p.precio.toFixed(2)"></span>
                 </div>
             </template>
@@ -74,7 +79,8 @@
             </div>
             <p class="text-xs text-gray-500">Tu asiento queda reservado {{ $config->web_reserva_min }} minutos. La agencia te llamará para confirmar tu pago.</p>
             <p x-show="error" x-text="error" class="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"></p>
-            <div class="flex items-center justify-end gap-3">
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <button type="button" @click="cancelar()" class="h-12 px-4 rounded-xl bg-slate-100 font-bold text-slate-700">Cancelar</button>
                 <p class="text-2xl font-black text-gray-800" x-text="'S/ ' + total.toFixed(2)"></p>
                 @if ($pasajero)
                     <button type="button" @click="reservar()" :disabled="enviando" class="h-12 px-6 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50"
@@ -142,6 +148,28 @@
                     if (this.seleccion.length >= 6) { this.error = 'Máximo 6 asientos por reserva.'; return; }
                     const primero = !this.seleccion.length && d.yo;
                     this.seleccion.push({ asiento: c.n, cat: c.cat, precio: this.precios[c.cat] || 0, doc: primero ? d.yo.doc : '', nombre: primero ? d.yo.nombre : '' });
+                },
+                // Botón Buscar: en el celular no hay Enter a la mano
+                async buscarDoc(p) {
+                    const doc = String(p.doc || '').trim();
+                    if (!/^(\d{8}|\d{11})$/.test(doc)) { this.error = 'Escribe un DNI de 8 dígitos o un RUC de 11.'; return; }
+                    this.error = '';
+                    p.buscando = true;
+                    try {
+                        const r = await fetch(@js(url('pasajes/'.$negocio->id_empresa_negocio.'/documento')) + '/' + doc, { headers: { Accept: 'application/json' } });
+                        if (r.status === 429) { this.error = 'Muchas búsquedas: escribe el nombre a mano.'; return; }
+                        const j = await r.json().catch(() => null);
+                        if (j && j.ok) p.nombre = j.nombre; else this.error = j?.mensaje || 'No lo encontré: escribe el nombre.';
+                    } catch (e) {
+                        this.error = 'Sin conexión: escribe el nombre a mano.';
+                    } finally {
+                        p.buscando = false;
+                    }
+                },
+                // Tocó un asiento por error: se suelta todo y vuelve a elegir
+                cancelar() {
+                    this.seleccion = []; this.error = ''; this.recuperado = false;
+                    try { localStorage.removeItem(BORRADOR); } catch (e) {}
                 },
                 async reservar() {
                     this.error = '';

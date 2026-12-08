@@ -38,12 +38,15 @@
                 </section>
 
                 {{-- Salidas próximas --}}
-                <section class="bg-white rounded-2xl shadow-sm overflow-hidden">
-                    <h2 class="px-4 py-3 border-b font-black text-gray-800"><i class="fas fa-calendar-days text-indigo-600"></i> Salidas</h2>
+                <section class="bg-white rounded-2xl shadow-sm overflow-hidden" x-data="{ buscar: '', limpio(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }, ve(t) { return !this.buscar.trim() || this.limpio(t).includes(this.limpio(this.buscar.trim())); } }">
+                    <div class="px-4 py-3 border-b space-y-2">
+                        <h2 class="font-black text-gray-800"><i class="fas fa-calendar-days text-indigo-600"></i> Salidas</h2>
+                        <input x-model="buscar" type="search" placeholder="Buscar ciudad o unidad" class="w-full h-9 rounded-lg border-gray-300 text-sm">
+                    </div>
                     <div class="max-h-[70vh] overflow-y-auto divide-y divide-gray-100">
                         @forelse ($proximas as $s)
                             @php $lleno = (int) $s->vendidos >= (int) $s->asientos; @endphp
-                            <a href="{{ route('transportes.index', ['salida' => $s->id]) }}"
+                            <a href="{{ route('transportes.index', ['salida' => $s->id]) }}" x-show="ve(@js($s->origen.' '.$s->destino.' '.$s->unidad.' '.$s->placa))"
                                class="block px-4 py-3 {{ $elegida && $elegida->id === $s->id ? 'bg-indigo-50 ring-2 ring-inset ring-indigo-400' : 'hover:bg-gray-50' }}">
                                 <div class="flex items-center gap-2">
                                     <span class="text-lg font-black text-gray-800">{{ \Carbon\Carbon::parse($s->salida)->format('H:i') }}</span>
@@ -161,7 +164,10 @@
                             <template x-for="(p, i) in seleccion" :key="p.asiento">
                                 <div class="grid sm:grid-cols-12 gap-2 items-center rounded-xl bg-slate-50 p-2">
                                     <span class="sm:col-span-2 text-sm font-black text-indigo-700" x-text="'Asiento ' + p.asiento + ' · ' + (p.pos === 'V' ? 'ventana' : 'pasillo')"></span>
-                                    <input x-model="p.doc" @keydown.enter.prevent="buscar(p)" @blur="buscar(p)" placeholder="DNI / CE / Pasaporte" maxlength="15" class="sm:col-span-3 h-10 rounded-lg border-gray-300 text-sm">
+                                    <div class="sm:col-span-3 flex gap-1">
+                                        <input x-model="p.doc" @keydown.enter.prevent="buscar(p, true)" @blur="buscar(p)" placeholder="DNI / CE / Pasaporte" maxlength="15" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm">
+                                        <button type="button" @click="buscar(p, true)" title="Buscar el nombre" class="h-10 w-10 shrink-0 rounded-lg bg-indigo-600 text-white"><i class="fas fa-search"></i></button>
+                                    </div>
                                     <input x-model="p.nombre" placeholder="Nombres y apellidos" maxlength="150" class="sm:col-span-4 h-10 rounded-lg border-gray-300 text-sm uppercase">
                                     <input x-model="p.telefono" placeholder="Celular" maxlength="20" class="sm:col-span-2 h-10 rounded-lg border-gray-300 text-sm">
                                     <span x-show="completo" class="sm:col-span-1 text-right text-sm font-bold" x-text="'S/ ' + p.precio.toFixed(2)"></span>
@@ -175,7 +181,7 @@
                                         <option value="03">Boleta</option><option value="01">Factura</option><option value="13">Nota de venta</option>
                                     </select></label>
                                 <label class="text-xs font-semibold text-gray-500" x-show="tdocod === '01'">RUC
-                                    <input x-model="clinum" @blur="buscarRuc()" maxlength="11" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm"></label>
+                                    <span class="mt-1 flex gap-1"><input x-model="clinum" @blur="buscarRuc()" @keydown.enter.prevent="buscarRuc(true)" maxlength="11" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm"><button type="button" @click="buscarRuc(true)" title="Buscar la razón social" class="h-10 w-10 shrink-0 rounded-lg bg-indigo-600 text-white"><i class="fas fa-search"></i></button></span></label>
                                 <label class="text-xs font-semibold text-gray-500 sm:col-span-2" x-show="tdocod === '01'">Razón social
                                     <input x-model="clinom" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm uppercase"></label>
                                 <label class="text-xs font-semibold text-gray-500">Medio de pago
@@ -225,7 +231,7 @@
                             @foreach ($medios as $m)<option value="{{ $m->id_med_pag }}">{{ $m->nom_med_pag }}</option>@endforeach
                         </select></label>
                     <label class="text-xs font-semibold text-gray-500" x-show="tdocod === '01'">RUC
-                        <input x-model="clinum" @blur="buscarRuc()" maxlength="11" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm"></label>
+                        <span class="mt-1 flex gap-1"><input x-model="clinum" @blur="buscarRuc()" @keydown.enter.prevent="buscarRuc(true)" maxlength="11" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm"><button type="button" @click="buscarRuc(true)" title="Buscar la razón social" class="h-10 w-10 shrink-0 rounded-lg bg-indigo-600 text-white"><i class="fas fa-search"></i></button></span></label>
                     <label class="text-xs font-semibold text-gray-500" x-show="tdocod === '01'">Razón social
                         <input x-model="clinom" class="mt-1 w-full h-10 rounded-lg border-gray-300 text-sm uppercase"></label>
                     <label class="col-span-2 text-xs font-semibold text-gray-500">N° de operación
@@ -310,16 +316,17 @@
                         if (j && j.web) { this.web = j.web; if (d.salida) this.activos = j.activos; }
                     } catch (e) {}
                 },
-                async buscar(p) {
+                // Al salir del casillero busca solo si falta el nombre; con el botón (o Enter) busca siempre
+                async buscar(p, siempre = false) {
                     const doc = String(p.doc || '').trim();
-                    if (!/^\d{8}$/.test(doc) || p.nombre) return;
+                    if (!/^\d{8}$/.test(doc) || (p.nombre && !siempre)) return;
                     try {
                         const j = await (await fetch(@js(url('cobros/cliente')) + '/' + doc, { headers: { Accept: 'application/json' } })).json();
                         if (j.nom) p.nombre = j.nom;
                     } catch (e) {}
                 },
-                async buscarRuc() {
-                    if (!/^\d{11}$/.test(this.clinum) || this.clinom) return;
+                async buscarRuc(siempre = false) {
+                    if (!/^\d{11}$/.test(this.clinum) || (this.clinom && !siempre)) return;
                     try {
                         const j = await (await fetch(@js(url('cobros/cliente')) + '/' + this.clinum, { headers: { Accept: 'application/json' } })).json();
                         if (j.nom) this.clinom = j.nom;

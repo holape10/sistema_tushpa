@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Empresa;
 use App\Models\EmpresaNegocio;
+use App\Support\ConsultaPeru;
 use App\Support\Impresion\Impresion;
 use App\Support\Transportes;
 use Illuminate\Http\JsonResponse;
@@ -137,6 +138,15 @@ class PasajesWebController extends Controller
         }
 
         return response()->json(['ok' => true, 'ir' => route('pasajes.mis', $negocio->id_empresa_negocio)]);
+    }
+
+    /** El nombre de un DNI o RUC (botón Buscar del pasajero). Limitado por persona: cada consulta afuera gasta créditos */
+    public function documento(int $sucursal, string $doc): JsonResponse
+    {
+        $this->negocio($sucursal);
+        $r = strlen($doc) === 11 ? ConsultaPeru::ruc($doc) : ConsultaPeru::dni($doc);
+
+        return response()->json($r ? ['ok' => true, 'nombre' => $r['nombre']] : ['ok' => false, 'mensaje' => 'No lo encontré: escribe el nombre.']);
     }
 
     // ------------------------------------------------------------------ cuenta del pasajero

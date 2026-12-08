@@ -6,6 +6,7 @@ use App\Support\DemoDatos;
 use App\Support\Transportes;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 /** Transportes: plano de asientos, venta de pasajes con su comprobante, asientos que no se repiten y manifiesto */
 class TransportesTest extends FlujoTestCase
@@ -271,6 +272,17 @@ class TransportesTest extends FlujoTestCase
 
         $this->get(route('transportes.configuracion'))->assertOk()->assertViewHas('enlace', route('pasajes.web'));
         $this->get(route('pasajes.web'))->assertOk();
+    }
+
+    public function test_el_boton_buscar_de_la_web_trae_el_nombre_del_dni(): void
+    {
+        config(['services.jsonpe.token' => 'token-jsonpe', 'services.apiperu.token' => null]);
+        Http::fake(['*/dni' => Http::response(['success' => true, 'data' => ['nombres' => 'ANA', 'apellido_paterno' => 'TORRES', 'apellido_materno' => 'RIOS']])]);
+        $this->get(route('pasajes.documento', [$this->sucursal, '00000017']))->assertNotFound();
+
+        $this->webActiva();
+
+        $this->getJson(route('pasajes.documento', [$this->sucursal, '00000017']))->assertOk()->assertJson(['ok' => true, 'nombre' => 'TORRES RIOS ANA']);
     }
 
     public function test_sin_venta_por_internet_la_pagina_no_existe(): void

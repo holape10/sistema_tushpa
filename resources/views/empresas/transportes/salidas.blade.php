@@ -7,13 +7,14 @@
         $catsUnidad = $unidades->mapWithKeys(fn ($u) => [$u->id => collect(\App\Support\Transportes::asientosDe(json_decode($u->plano, true) ?: []))->pluck('cat')->unique()->values()]);
         $preciosRuta = $rutas->mapWithKeys(fn ($r) => [$r->id => (float) $r->precio]);
     @endphp
-    <div class="space-y-4" x-data="{ s: null, cats: @js($catsUnidad), preciosRuta: @js($preciosRuta), nombresCat: @js($categorias),
+    <div class="space-y-4" x-data="{ s: null, buscar: '', limpio(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }, ve(t) { return !this.buscar.trim() || this.limpio(t).includes(this.limpio(this.buscar.trim())); }, cats: @js($catsUnidad), preciosRuta: @js($preciosRuta), nombresCat: @js($categorias),
             nueva() { this.s = { id: '', ruta_id: '', unidad_id: '', salida: '', conductor: '', precio: '', precios: {}, observacion: '', repetir: 0 }; } }">
         @include('empresas.transportes.partials.nav')
         @include('empresas.partials.alert')
 
         <div class="flex flex-wrap items-center gap-2">
             <h1 class="flex-1 text-2xl font-black text-gray-800"><i class="fas fa-calendar-days text-indigo-600"></i> Salidas</h1>
+            <input x-model="buscar" type="search" placeholder="Buscar ciudad, unidad o conductor" class="h-10 w-full sm:w-64 rounded-xl border-gray-300 text-sm">
             <form method="GET"><input type="date" name="desde" value="{{ $desde }}" onchange="this.form.submit()" class="h-10 rounded-xl border-gray-300 text-sm"></form>
             <button type="button" @click="nueva()" :disabled="{{ $rutas->isEmpty() || $unidades->isEmpty() ? 'true' : 'false' }}"
                     class="h-10 px-4 rounded-xl bg-indigo-600 text-white text-sm font-bold disabled:opacity-40"><i class="fas fa-plus"></i> Salida</button>
@@ -69,7 +70,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($salidas as $x)
-                        <tr>
+                        <tr x-show="ve(@js($x->origen.' '.$x->destino.' '.$x->unidad.' '.$x->conductor))">
                             <td class="px-3 py-2 whitespace-nowrap font-bold">{{ \Carbon\Carbon::parse($x->salida)->format('d/m/Y H:i') }}</td>
                             <td class="px-3 py-2">{{ $x->origen }} → {{ $x->destino }}</td>
                             <td class="px-3 py-2">{{ $x->unidad }}<span class="block text-xs text-gray-400">{{ $x->conductor }}</span></td>

@@ -1244,6 +1244,7 @@ Route::prefix('pasajes')->name('pasajes.')->controller(PasajesWebController::cla
     Route::get('/{sucursal?}', 'index')->whereNumber('sucursal')->name('web');
     Route::get('/{sucursal}/salida/{id}', 'ver')->whereNumber(['sucursal', 'id'])->name('salida');
     Route::post('/{sucursal}/salida/{id}/reservar', 'reservar')->whereNumber(['sucursal', 'id'])->middleware('throttle:10,10,pasajes-reservar')->name('reservar');
+    Route::get('/{sucursal}/documento/{doc}', 'documento')->whereNumber('sucursal')->where('doc', '\d{8}|\d{11}')->middleware('throttle:15,10,pasajes-documento')->name('documento');
     Route::get('/{sucursal}/cuenta', 'cuenta')->whereNumber('sucursal')->name('cuenta');
     Route::post('/{sucursal}/registro', 'registro')->whereNumber('sucursal')->middleware('throttle:5,10,pasajes-registro')->name('registro');
     Route::post('/{sucursal}/ingresar', 'ingresar')->whereNumber('sucursal')->middleware('throttle:10,10,pasajes-ingresar')->name('ingresar');
