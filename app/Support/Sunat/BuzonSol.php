@@ -7,6 +7,7 @@ use App\Models\Empresa;
 use App\Support\AvisosTelegram;
 use App\Support\Estudio;
 use Carbon\Carbon;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -229,7 +230,12 @@ class BuzonSol
         if (($datos['sistema'] ?? '') === 'SUNAFIL' && config('services.sunat_buzon.proxy_sunafil')) {
             $datos['proxy'] = config('services.sunat_buzon.proxy_sunafil');
         }
-        $proceso = Process::timeout(isset($datos['leer']) ? 240 : 210)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
+        try {
+            $proceso = Process::timeout(isset($datos['leer']) ? 240 : 210)->env(['HOME' => sys_get_temp_dir()])->input(json_encode($datos))->run($comando);
+        } catch (ProcessTimedOutException) {
+            // SUNAT no respondió a tiempo: se anota como error y se vuelve a intentar en la próxima revisión
+            return ['estado' => 'ERROR', 'mensaje' => 'SUNAT tardó demasiado en responder. Se vuelve a intentar en la próxima revisión.', 'mensajes' => []];
+        }
         $salida = json_decode(trim($proceso->output()), true);
         if (! is_array($salida)) {
             return ['estado' => 'ERROR', 'mensaje' => 'El lector del buzón no respondió: '.mb_substr(trim($proceso->errorOutput()) ?: 'sin respuesta', 0, 200), 'mensajes' => []];

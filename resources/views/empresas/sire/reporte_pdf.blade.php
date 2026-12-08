@@ -8,12 +8,7 @@
     $meses = ['01' => 'ENERO', '02' => 'FEBRERO', '03' => 'MARZO', '04' => 'ABRIL', '05' => 'MAYO', '06' => 'JUNIO', '07' => 'JULIO',
         '08' => 'AGOSTO', '09' => 'SETIEMBRE', '10' => 'OCTUBRE', '11' => 'NOVIEMBRE', '12' => 'DICIEMBRE'];
     $tipos = ['01' => 'FAC', '02' => 'R/H', '03' => 'BOL', '07' => 'N/C', '08' => 'N/D', '12' => 'TCK', '14' => 'RSP'];
-    // Columnas de importes: en compras por destino del crédito fiscal (como el RCE); en ventas, como el RVIE
-    $columnas = $compras
-        ? ['B.I. grav.' => ['base_dg'], 'IGV 1' => ['igv_dg'], 'B.I. grav./no' => ['base_dgng'], 'IGV 2' => ['igv_dgng'],
-            'B.I. no grav.' => ['base_dng'], 'IGV 3' => ['igv_dng'], 'No gravado' => ['no_gravado'], 'Otros' => ['isc', 'otros'], 'Total' => ['total']]
-        : ['Exporta' => ['exporta'], 'Gravada' => ['gravada'], 'IGV' => ['igv'], 'Exonerada' => ['exonerada'], 'Inafecta' => ['inafecta'],
-            'Otros' => ['isc', 'icbper', 'otros'], 'Total' => ['total']];
+    $columnas = \App\Support\Contabilidad\SireDbf::columnasImpresion($libro);
     $monto = fn (array $c, array $claves) => array_sum(array_map(fn ($k) => (float) ($c['montos'][$k] ?? 0), $claves));
     $suma = fn (array $claves) => round(array_sum(array_map(fn ($c) => $monto($c, $claves), $comprobantes)), 2);
 @endphp

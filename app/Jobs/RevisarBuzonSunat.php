@@ -26,7 +26,8 @@ class RevisarBuzonSunat implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 300;
+    /** Chrome tiene hasta 4 minutos en SUNAT; lo demás (guardar, avisar por Telegram) necesita su margen */
+    public int $timeout = 420;
 
     public function __construct(public string $base, public ?int $clienteId, public string $ruc, public ?int $notificacion = null, public string $sistema = 'SUNAT') {}
 
@@ -35,7 +36,7 @@ class RevisarBuzonSunat implements ShouldQueue
         $cliente = $this->clienteId ? Cliente::find($this->clienteId) : null;
         $sigueSunafil = false;
         $trabajo = function () use ($cliente, &$sigueSunafil) {
-            $candado = Cache::lock('buzon-sunat:'.$this->ruc, 300);
+            $candado = Cache::lock('buzon-sunat:'.$this->ruc, 420);
             if (! $candado->get()) {
                 if ($this->notificacion) {
                     DB::table('buzon_sunat')->where('id', $this->notificacion)

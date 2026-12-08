@@ -4,8 +4,13 @@ namespace Tests\Flujos;
 
 use App\Models\Empresa;
 use App\Support\Sunat\BuzonSol;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
+use Symfony\Component\Process\Process as SymfonyProcess;
 
 /** Buzón SOL de SUNAT: lo que el lector trae se guarda una sola vez, nunca se da por vacío sin confirmar y se configura por empresa */
 class BuzonSunatTest extends FlujoTestCase
@@ -34,6 +39,22 @@ class BuzonSunatTest extends FlujoTestCase
         $e->forceFill(['buzon_activo' => true, 'buzon_usuario' => 'BUZON01', 'buzon_clave' => 'secreta'])->save();
 
         return $e->refresh();
+    }
+
+    public function test_si_sunat_no_responde_a_tiempo_queda_como_error_sin_romper_la_revision(): void
+    {
+        $empresa = $this->empresa();
+        Process::fake(function () {
+            $sinTiempo = new SymfonyProcess(['node']);
+
+            throw new ProcessTimedOutException(new SymfonyTimedOut($sinTiempo, SymfonyTimedOut::TYPE_GENERAL), new FakeProcessResult);
+        });
+
+        $r = BuzonSol::revisar($empresa, null);
+
+        $this->assertSame('ERROR', $r['estado']);
+        $this->assertStringContainsString('tardó demasiado', $r['mensaje']);
+        $this->assertSame('ERROR', DB::table('buzon_sunat_revisiones')->where('IdEmpresa', $empresa->IdEmpresa)->orderByDesc('id')->value('estado'));
     }
 
     public function test_guarda_cada_notificacion_una_sola_vez_y_marca_las_urgentes(): void

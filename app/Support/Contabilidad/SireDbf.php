@@ -20,6 +20,21 @@ class SireDbf
 {
     public const LIBROS = ['ventas' => Sire::VENTAS, 'compras' => Sire::COMPRAS];
 
+    /**
+     * Columnas de importes del registro impreso (título => montos que suma): en compras por destino del crédito fiscal
+     * (como el RCE); en ventas, como el RVIE.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function columnasImpresion(string $libro): array
+    {
+        return $libro === 'compras'
+            ? ['B.I. grav.' => ['base_dg'], 'IGV 1' => ['igv_dg'], 'B.I. grav./no' => ['base_dgng'], 'IGV 2' => ['igv_dgng'],
+                'B.I. no grav.' => ['base_dng'], 'IGV 3' => ['igv_dng'], 'No gravado' => ['no_gravado'], 'Otros' => ['isc', 'otros'], 'Total' => ['total']]
+            : ['Exporta' => ['exporta'], 'Gravada' => ['gravada'], 'IGV' => ['igv'], 'Exonerada' => ['exonerada'], 'Inafecta' => ['inafecta'],
+                'Otros' => ['isc', 'icbper', 'otros'], 'Total' => ['total']];
+    }
+
     /** Medios de pago del sistema contable (Tabla 1 de SUNAT): van en almaingr.MPAGO */
     /** Tabla 1 de SUNAT (medio de pago), con 2 dígitos como el campo MPAGO del almaingr.dbf */
     public const MEDIOS_PAGO = ['01' => 'DEPÓSITO EN CUENTA', '02' => 'GIRO', '03' => 'TRANSFERENCIA DE FONDOS', '04' => 'ORDEN DE PAGO',

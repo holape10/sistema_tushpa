@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
  */
 class SirePdf
 {
-    /** Hasta cuántos comprobantes entran en el PDF del mes (Dompdf arma todo en memoria) */
-    public const MAXIMO = 600;
+    /** Hasta cuántos comprobantes entran en el PDF del mes: Dompdf arma todo en memoria (600 usaron 700 MB y 4.5 minutos, al borde de los 5 que tiene) */
+    public const MAXIMO = 400;
 
     /**
      * El PDF de esos comprobantes, en el orden dado ($libro: compras o ventas; solo los de la empresa).

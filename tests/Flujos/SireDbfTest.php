@@ -304,6 +304,19 @@ class SireDbfTest extends FlujoTestCase
             'numero' => $numero, 'fecha' => '2026-05-22', 'moneda' => $moneda, 'total' => $total, 'created_at' => now(), 'updated_at' => now()]);
     }
 
+    public function test_el_registro_de_ventas_con_miles_de_comprobantes_se_imprime_sin_acabar_la_memoria(): void
+    {
+        Storage::fake();
+        $ruc = $this->usuario->IdEmpresa;
+        $filas = array_map(fn ($n) => "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|03|B001|{$n}||1|45678912|JUAN PEREZ|0.00|100.00|0.00|18.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|118.00|PEN|1.000|||||||1",
+            range(1, 1500));
+        $this->propuesta(Sire::VENTAS, self::RVIE, $filas);
+
+        $pdf = $this->get(route('sire.dbf.imprimir', ['ventas', 'periodo' => '202605']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->assertStringContainsString('registro_ventas_202605.pdf', $pdf->headers->get('Content-Disposition'));
+    }
+
     public function test_ventas_con_sus_cuentas_en_tienfact(): void
     {
         Storage::fake();

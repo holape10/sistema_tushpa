@@ -9,6 +9,8 @@ use App\Support\Contabilidad\SireAuditoria;
 use App\Support\Contabilidad\SireDbf;
 use App\Support\Contabilidad\SireManuales;
 use App\Support\Excel;
+use App\Support\Impresion\Impresion;
+use App\Support\Impresion\TablaPdf;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Http\JsonResponse;
@@ -276,9 +278,19 @@ class SireDbfController extends Controller
             return back()->with('error', 'No hay comprobantes para imprimir en ese periodo.');
         }
 
+        $archivo = ($libro === 'ventas' ? 'registro_ventas' : 'registro_compras')."_{$periodo}.pdf";
+        $totales = SireDbf::totales($libro, $todos);
+        // Miles de comprobantes: el PDF se escribe directo (en HTML se acaba la memoria del servidor)
+        if (count($comprobantes) > ReporteController::FILAS_PDF_HTML) {
+            @set_time_limit(300);
+
+            return response($this->pdfLargo($libro, $periodo, $comprobantes, count($todos) - count($comprobantes), $totales, $ruc), 200,
+                ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$archivo.'"']);
+        }
+
         $html = view('empresas.sire.reporte_pdf', [
             'libro' => $libro, 'periodo' => $periodo, 'comprobantes' => $comprobantes, 'excluidos' => count($todos) - count($comprobantes),
-            'totales' => SireDbf::totales($libro, $todos), 'ruc' => $ruc,
+            'totales' => $totales, 'ruc' => $ruc,
             'empresa' => DB::table('empresa')->where('IdEmpresa', $ruc)->value('NomEmpresa'),
         ])->render();
         $opciones = new Options;
@@ -289,8 +301,47 @@ class SireDbfController extends Controller
         $pdf->setPaper('A4', 'landscape');
         $pdf->render();
 
-        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.($libro === 'ventas' ? 'registro_ventas' : 'registro_compras')."_{$periodo}.pdf\""]);
+        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$archivo.'"']);
+    }
+
+    /**
+     * El registro impreso con TablaPdf: las mismas columnas y totales que el de HTML, una fila por comprobante.
+     *
+     * @param  list<array<string, mixed>>  $comprobantes
+     */
+    private function pdfLargo(string $libro, string $periodo, array $comprobantes, int $excluidos, array $totales, string $ruc): string
+    {
+        $compras = $libro === 'compras';
+        $tipos = ['01' => 'FAC', '02' => 'R/H', '03' => 'BOL', '07' => 'N/C', '08' => 'N/D', '12' => 'TCK', '14' => 'RSP'];
+        $montos = SireDbf::columnasImpresion($libro);
+        $columnas = ['n' => ['N°', 'text'], 'fecha' => ['Fecha', 'date'], 'tipo' => ['Doc.', 'text'], 'numero' => ['Serie-Número', 'text'],
+            'ruc' => [$compras ? 'RUC' : 'Doc. cliente', 'text'], 'nombre' => [$compras ? 'Proveedor' : 'Cliente', 'text']];
+        foreach (array_keys($montos) as $i => $titulo) {
+            $columnas['m'.$i] = [$titulo, 'money'];
+        }
+        $columnas += ['ctacargo' => ['Cta. cargo', 'text'], 'ctaabono' => ['Cta. abono', 'text'], 'ctacance' => ['Cta. canc.', 'text']];
+        $suma = array_fill_keys(array_map(fn ($i) => 'm'.$i, array_keys(array_values($montos))), 0.0);
+        $filas = [];
+        foreach ($comprobantes as $i => $c) {
+            $fila = ['n' => $i + 1, 'fecha' => $c['fecha'], 'tipo' => $tipos[$c['tipo']] ?? $c['tipo'], 'numero' => $c['serie'].'-'.$c['numero'],
+                'ruc' => $c['ruc'], 'nombre' => mb_strimwidth((string) $c['nombre'], 0, 38, '…').(($c['moneda'] ?? 'PEN') === 'USD' ? ' (US$ T.C. '.$c['tc'].')' : ''),
+                'ctacargo' => $c['ctacargo'], 'ctaabono' => $c['ctaabono'], 'ctacance' => $c['ctacance'] ?? ''];
+            foreach (array_values($montos) as $j => $claves) {
+                $fila['m'.$j] = array_sum(array_map(fn ($k) => (float) ($c['montos'][$k] ?? 0), $claves));
+                $suma['m'.$j] += $fila['m'.$j];
+            }
+            $filas[] = $fila;
+        }
+        $meses = ['01' => 'ENERO', '02' => 'FEBRERO', '03' => 'MARZO', '04' => 'ABRIL', '05' => 'MAYO', '06' => 'JUNIO', '07' => 'JULIO',
+            '08' => 'AGOSTO', '09' => 'SETIEMBRE', '10' => 'OCTUBRE', '11' => 'NOVIEMBRE', '12' => 'DICIEMBRE'];
+        $desde = substr($periodo, 0, 4).'-'.substr($periodo, 4, 2).'-01';
+        $r = ['titulo' => 'Registro de '.($compras ? 'compras' : 'ventas').' · '.($meses[substr($periodo, 4, 2)] ?? '').' '.substr($periodo, 0, 4),
+            'columnas' => $columnas, 'filas' => $filas, 'totales' => array_map(fn ($v) => round($v, 2), $suma),
+            'nota' => 'Solo los comprobantes que se llevan al '.($compras ? 'almaingr' : 'tienfact').'.dbf.'
+                .($excluidos ? " {$excluidos} marcados como «no se llevan» no figuran (suman S/ ".number_format($totales['no_llevan']['total'] ?? 0, 2).').' : '')];
+
+        return TablaPdf::generar($r, $desde, date('Y-m-t', strtotime($desde)), 'Periodo '.$periodo,
+            DB::table('empresa')->where('IdEmpresa', $ruc)->first(), Impresion::logoReporteArchivo());
     }
 
     /** tienfact.dbf (ventas) o almaingr.dbf (compras), solo con los comprobantes que se llevan y si todos cuadran */
