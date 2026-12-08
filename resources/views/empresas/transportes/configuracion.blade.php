@@ -21,8 +21,14 @@
             @if ($config->web_activo)
                 <div class="flex flex-wrap items-center gap-4 rounded-xl bg-slate-50 p-3">
                     <div class="w-28 h-28 bg-white rounded-lg p-1">{!! \App\Support\Carta::qr($enlace, 104) !!}</div>
-                    <div class="text-sm"><p class="font-semibold text-gray-600">Enlace para tus clientes</p>
-                        <a href="{{ $enlace }}" target="_blank" class="font-bold text-indigo-600 break-all">{{ $enlace }}</a></div>
+                    <div class="text-sm space-y-2" x-data="{ copiado: false }"><p class="font-semibold text-gray-600">Enlace para tus clientes</p>
+                        <a href="{{ $enlace }}" target="_blank" class="block font-bold text-indigo-600 break-all">{{ $enlace }}</a>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" @click="navigator.clipboard.writeText(@js($enlace)); copiado = true; setTimeout(() => copiado = false, 2000)"
+                                    class="h-9 px-3 rounded-lg bg-white ring-1 ring-gray-300 text-xs font-bold text-gray-700" x-text="copiado ? '✓ Copiado' : 'Copiar enlace'">Copiar enlace</button>
+                            <a href="https://wa.me/?text={{ rawurlencode('Compra tu pasaje aquí: '.$enlace) }}" target="_blank" rel="noopener"
+                               class="h-9 px-3 inline-flex items-center rounded-lg bg-green-600 text-xs font-bold text-white">Compartir por WhatsApp</a>
+                        </div></div>
                 </div>
             @endif
             <p class="text-xs text-gray-500">Los medios de pago (Yape, Plin…) y su QR se configuran en Mantenimiento › Medios de pago.</p>

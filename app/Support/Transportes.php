@@ -42,7 +42,46 @@ class Transportes
         'AVIONETA' => 'Avioneta (12 asientos)',
     ];
 
+    /** Cómo van los asientos en cada fila (izquierda-derecha del pasillo): columnas con asiento de cuántas hay */
+    public const DISTRIBUCIONES = ['2-2' => [[0, 1, 3, 4], 5], '2-1' => [[0, 1, 3], 4], '1-2' => [[0, 2, 3], 4], '1-1' => [[0, 2], 3],
+        '3-2' => [[0, 1, 2, 4, 5], 6], '3-3' => [[0, 1, 2, 4, 5, 6], 7]];
+
     // ------------------------------------------------------------------ planos
+
+    /**
+     * Arma un plano con solo decir cuántos asientos lleva cada piso y cómo van (2-2, 2-1…): las filas salen solas, la
+     * última con lo que sobra. En el primer piso de un bus o van, la primera fila queda para el chofer. Luego se ajusta
+     * en el editor si hace falta.
+     *
+     * @param  list<array{asientos: int, distribucion: string, categoria: string}>  $pisos
+     */
+    public static function armar(array $pisos, string $tipoUnidad): array
+    {
+        $resultado = [];
+        foreach (array_values($pisos) as $i => $p) {
+            [$columnas, $ancho] = self::DISTRIBUCIONES[$p['distribucion']] ?? self::DISTRIBUCIONES['2-2'];
+            $categoria = isset(self::CATEGORIAS[$p['categoria']]) ? $p['categoria'] : 'SEMICAMA';
+            $chofer = $i === 0 && $tipoUnidad === 'TERRESTRE';
+            $filas = (int) ceil(max(1, (int) $p['asientos']) / count($columnas));
+            $piso = self::piso(count($pisos) > 1 ? ($tipoUnidad === 'FLUVIAL' ? 'Cubierta ' : 'Piso ').($i + 1) : ($tipoUnidad === 'FLUVIAL' ? 'Cubierta' : 'Piso 1'),
+                $filas + ($chofer ? 1 : 0), $ancho);
+            if ($chofer) {
+                $piso['celdas'][0][0] = ['t' => 'CHOFER'];
+                $piso['celdas'][0][$ancho - 1] = ['t' => 'PUERTA'];
+            }
+            $faltan = (int) $p['asientos'];
+            for ($f = $chofer ? 1 : 0; $faltan > 0; $f++) {
+                foreach ($columnas as $c) {
+                    if ($faltan-- > 0) {
+                        $piso['celdas'][$f][$c] = ['t' => $categoria === 'HAMACA' ? 'H' : 'A', 'cat' => $categoria];
+                    }
+                }
+            }
+            $resultado[] = $piso;
+        }
+
+        return self::numerar(['pisos' => $resultado]);
+    }
 
     /** Un piso vacío de filas x columnas */
     private static function piso(string $nombre, int $filas, int $columnas): array

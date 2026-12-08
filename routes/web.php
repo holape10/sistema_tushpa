@@ -1222,6 +1222,7 @@ Route::middleware('auth')->prefix('transportes')->name('transportes.')->controll
     Route::get('/unidades', 'unidadesIndex')->name('unidades');
     Route::get('/unidades/plantilla/{clave}', 'plantilla')->where('clave', '[A-Z0-9_]{2,20}')->name('unidades.plantilla');
     Route::post('/unidades', 'unidadGuardar')->name('unidades.guardar');
+    Route::post('/unidades/armar', 'armar')->name('unidades.armar');
     Route::get('/rutas', 'rutasIndex')->name('rutas');
     Route::post('/rutas', 'rutaGuardar')->name('rutas.guardar');
     Route::get('/salidas/{id}/estado', 'estado')->whereNumber('id')->name('estado');

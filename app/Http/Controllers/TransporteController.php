@@ -200,6 +200,17 @@ class TransporteController extends Controller
         return response()->json(Transportes::plantilla($clave));
     }
 
+    /** Armar rápido: el plano sale de cuántos asientos lleva cada piso y cómo van */
+    public function armar(Request $request): JsonResponse
+    {
+        $this->admin();
+        $d = $request->validate(['tipo' => ['required', Rule::in(array_keys(Transportes::TIPOS))], 'pisos' => 'required|array|min:1|max:4',
+            'pisos.*.asientos' => 'required|integer|min:1|max:100', 'pisos.*.distribucion' => ['required', Rule::in(array_keys(Transportes::DISTRIBUCIONES))],
+            'pisos.*.categoria' => ['required', Rule::in(array_keys(Transportes::CATEGORIAS))]], [], ['pisos.*.asientos' => 'asientos']);
+
+        return response()->json(Transportes::armar($d['pisos'], $d['tipo']));
+    }
+
     public function unidadGuardar(Request $request): JsonResponse
     {
         $this->admin();
@@ -432,9 +443,13 @@ class TransporteController extends Controller
     public function configuracion(): View
     {
         $this->admin();
+        // Si es la sucursal que abre /pasajes sola (la primera que vende por internet), el enlace va sin número: más corto
+        $primera = DB::table('tra_config')->where('web_activo', true)
+            ->whereIn('id_empresa_negocio', DB::table('empresa_negocios')->where('estado', 'Activo')->select('id_empresa_negocio'))
+            ->min('id_empresa_negocio');
 
         return view('empresas.transportes.configuracion', ['config' => Transportes::config($this->sucursal()),
-            'enlace' => route('pasajes.web', $this->sucursal())]);
+            'enlace' => (int) $primera === $this->sucursal() ? route('pasajes.web') : route('pasajes.web', $this->sucursal())]);
     }
 
     public function configuracionGuardar(Request $request): RedirectResponse

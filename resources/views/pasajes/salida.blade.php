@@ -3,8 +3,9 @@
 @section('contenido')
     <div x-data="reservaWeb(@js([
         'plano' => $plano, 'tomados' => $tomados, 'precios' => $precios, 'paradas' => $paradas, 'medios' => $medios,
-        'yo' => $pasajero ? ['doc' => $pasajero->doc, 'nombre' => $pasajero->nombre] : null,
+        'yo' => $pasajero ? ['doc' => $pasajero->doc, 'nombre' => $pasajero->nombre] : null, 'salida' => $salida->id,
     ]))" class="space-y-4">
+        <p x-show="recuperado" x-cloak class="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">✓ Tu elección sigue aquí. Revisa y toca RESERVAR.</p>
         <div class="bg-white rounded-2xl shadow-sm p-4">
             <p class="text-xl font-black text-gray-800">{{ $salida->origen }} → {{ $salida->destino }}</p>
             <p class="text-sm text-gray-500">{{ \Carbon\Carbon::parse($salida->salida)->translatedFormat('l d/m/Y · H:i') }} · {{ $salida->unidad }}</p>
@@ -79,16 +80,42 @@
                     <button type="button" @click="reservar()" :disabled="enviando" class="h-12 px-6 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50"
                             x-text="enviando ? 'Reservando…' : 'RESERVAR'">RESERVAR</button>
                 @else
-                    <a href="{{ route('pasajes.cuenta', [$negocio->id_empresa_negocio, 'volver' => url()->current()]) }}" class="h-12 px-6 inline-flex items-center rounded-xl bg-indigo-600 font-bold text-white">Ingresa para reservar</a>
+                    <a href="{{ route('pasajes.cuenta', [$negocio->id_empresa_negocio, 'volver' => url()->current()]) }}" @click="guardarBorrador()" class="h-12 px-6 inline-flex items-center rounded-xl bg-indigo-600 font-bold text-white">Ingresa o crea tu cuenta para reservar</a>
                 @endif
             </div>
         </div>
     </div>
 
     <script>
+        // Lo que el pasajero eligió se guarda en su navegador: si tiene que crear su cuenta o ingresar, al volver sigue ahí
+        const BORRADOR = 'pasaje-borrador';
         function reservaWeb(d) {
             const ultima = Math.max(1, d.paradas.length - 1);
             return {
+                recuperado: false,
+                init() {
+                    let b = null;
+                    try { b = JSON.parse(localStorage.getItem(BORRADOR) || 'null'); } catch (e) {}
+                    if (b && b.salida === d.salida && Date.now() - b.t < 3 * 3600 * 1000) {
+                        this.desde = b.desde; this.hasta = b.hasta;
+                        if (this.medios.some((m) => m.id === b.medio)) this.medio = b.medio;
+                        this.operacion = b.operacion || '';
+                        this.seleccion = (b.seleccion || []).filter((p) => !this.ocupado({ n: p.asiento }))
+                            .map((p) => ({ ...p, precio: this.precios[p.cat] ?? p.precio }));
+                        // Ya con su cuenta: el primer pasajero sin datos es él
+                        if (d.yo && this.seleccion.length && !String(this.seleccion[0].doc).trim()) {
+                            this.seleccion[0].doc = d.yo.doc; this.seleccion[0].nombre = d.yo.nombre;
+                        }
+                        this.recuperado = this.seleccion.length > 0;
+                    }
+                    ['seleccion', 'desde', 'hasta', 'medio', 'operacion'].forEach((c) => this.$watch(c, () => this.guardarBorrador()));
+                },
+                guardarBorrador() {
+                    try {
+                        localStorage.setItem(BORRADOR, JSON.stringify({ salida: d.salida, t: Date.now(), desde: this.desde, hasta: this.hasta,
+                            medio: this.medio, operacion: this.operacion, seleccion: this.seleccion }));
+                    } catch (e) {}
+                },
                 plano: d.plano, tomados: d.tomados, precios: d.precios, paradas: d.paradas, medios: d.medios, categorias: @js(\App\Support\Transportes::CATEGORIAS),
                 seleccion: [], desde: 0, hasta: ultima, medio: d.medios.length ? d.medios[0].id : null, operacion: '', error: '', enviando: false,
                 get hastaReal() { return this.hasta >= ultima ? 99 : this.hasta; },
@@ -114,7 +141,7 @@
                     if (i >= 0) { this.seleccion.splice(i, 1); return; }
                     if (this.seleccion.length >= 6) { this.error = 'Máximo 6 asientos por reserva.'; return; }
                     const primero = !this.seleccion.length && d.yo;
-                    this.seleccion.push({ asiento: c.n, precio: this.precios[c.cat] || 0, doc: primero ? d.yo.doc : '', nombre: primero ? d.yo.nombre : '' });
+                    this.seleccion.push({ asiento: c.n, cat: c.cat, precio: this.precios[c.cat] || 0, doc: primero ? d.yo.doc : '', nombre: primero ? d.yo.nombre : '' });
                 },
                 async reservar() {
                     this.error = '';
@@ -131,6 +158,7 @@
                         const j = await r.json().catch(() => null);
                         if (r.status === 422 && j?.errors) { this.error = Object.values(j.errors)[0][0]; return; }
                         if (!j || !j.ok) { this.error = j?.mensaje || 'No se pudo reservar.'; return; }
+                        try { localStorage.removeItem(BORRADOR); } catch (e) {}
                         location.href = j.ir;
                     } catch (e) {
                         this.error = 'Sin conexión: intenta otra vez.';

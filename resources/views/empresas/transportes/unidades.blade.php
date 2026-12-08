@@ -40,9 +40,35 @@
                     <label class="flex items-center gap-2 text-sm font-semibold text-gray-600 h-10"><input type="checkbox" x-model="u.activo" class="rounded"> Activa</label>
                 </div>
 
+                {{-- Armar rápido: cuántos asientos y cómo van; el plano sale solo y luego se retoca abajo si hace falta --}}
+                <div class="bg-indigo-50 rounded-2xl p-4 space-y-2">
+                    <p class="text-sm font-black text-indigo-900">⚡ Armar rápido</p>
+                    <template x-for="(p, i) in rapido" :key="i">
+                        <div class="flex flex-wrap items-end gap-2">
+                            <span class="h-10 inline-flex items-center w-16 text-xs font-bold text-indigo-800" x-text="(u.tipo === 'FLUVIAL' ? 'Cubierta ' : 'Piso ') + (i + 1)"></span>
+                            <label class="text-xs font-semibold text-gray-500">Asientos
+                                <input type="number" x-model.number="p.asientos" min="1" max="100" class="mt-1 block w-24 h-10 rounded-lg border-gray-300 text-sm text-center font-bold"></label>
+                            <label class="text-xs font-semibold text-gray-500">Por fila
+                                <select x-model="p.distribucion" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
+                                    @foreach (array_keys($T::DISTRIBUCIONES) as $dist)<option value="{{ $dist }}">{{ str_replace('-', ' + ', $dist) }}</option>@endforeach
+                                </select></label>
+                            <label class="text-xs font-semibold text-gray-500">Tipo de asiento
+                                <select x-model="p.categoria" class="mt-1 block h-10 rounded-lg border-gray-300 text-sm">
+                                    @foreach ($T::CATEGORIAS as $clave => $nombre)<option value="{{ $clave }}">{{ $nombre }}</option>@endforeach
+                                </select></label>
+                            <button type="button" x-show="rapido.length > 1" @click="rapido.splice(i, 1)" class="h-10 px-2 text-sm font-bold text-rose-600" title="Quitar">✕</button>
+                        </div>
+                    </template>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" x-show="rapido.length < 4" @click="rapido.push({ asientos: 12, distribucion: '2-1', categoria: 'CAMA' })"
+                                class="h-10 px-4 rounded-xl bg-white text-sm font-bold text-indigo-700 ring-1 ring-indigo-200">+ Piso</button>
+                        <button type="button" @click="armar()" class="h-10 px-5 rounded-xl bg-indigo-600 text-sm font-bold text-white">Armar plano</button>
+                    </div>
+                </div>
+
                 <div class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-sm font-black text-gray-700">Empezar con:</span>
+                        <span class="text-sm font-black text-gray-700">O empezar con:</span>
                         @foreach ($T::PLANTILLAS as $clave => $nombre)
                             <button type="button" @click="plantilla(@js($clave))" class="h-8 px-3 rounded-lg bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200">{{ $nombre }}</button>
                         @endforeach
@@ -102,12 +128,33 @@
             const csrf = @js(csrf_token());
             const copia = (o) => JSON.parse(JSON.stringify(o));
             return {
-                unidades, u: null, herramienta: 'A', categoria: 'SEMICAMA', error: '', enviando: false, tipos: @js($T::TIPOS),
+                unidades, u: null, rapido: [], herramienta: 'A', categoria: 'SEMICAMA', error: '', enviando: false, tipos: @js($T::TIPOS),
                 herramientas: [['A', 'Asiento'], ['H', 'Hamaca'], ['CHOFER', 'Chofer'], ['BANO', 'Baño'], ['ESCALERA', 'Escalera'], ['PUERTA', 'Puerta'],
                     ['POS', 'Ventana / pasillo'], ['NUM', 'Número'], ['CAT', 'Categoría'], ['BORRAR', 'Borrar']],
                 pisoVacio(nombre) { return { nombre, filas: 10, columnas: 5, celdas: Array.from({ length: 10 }, () => Array(5).fill(null)) }; },
-                nueva() { this.u = { id: null, tipo: 'TERRESTRE', nombre: '', placa: '', activo: true, plano: { pisos: [this.pisoVacio('Piso 1')] } }; this.error = ''; },
-                editar(x) { this.u = copia(x); this.error = ''; },
+                // Una unidad nueva empieza ya armada (bus de 44 semicama); se cambia el número y se vuelve a armar
+                nueva() {
+                    this.u = { id: null, tipo: 'TERRESTRE', nombre: '', placa: '', activo: true, plano: { pisos: [this.pisoVacio('Piso 1')] } };
+                    this.rapido = [{ asientos: 44, distribucion: '2-2', categoria: 'SEMICAMA' }];
+                    this.error = '';
+                    this.armar(false);
+                },
+                editar(x) { this.u = copia(x); this.rapido = [{ asientos: x.asientos, distribucion: '2-2', categoria: 'SEMICAMA' }]; this.error = ''; },
+                async armar(preguntar = true) {
+                    this.error = '';
+                    if (preguntar && this.u.plano.pisos.some((p) => p.celdas.flat().some(Boolean)) && !confirm('¿Reemplazar el plano por el nuevo?')) return;
+                    try {
+                        const r = await fetch(@js(route('transportes.unidades.armar')), { method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                            body: JSON.stringify({ tipo: this.u.tipo, pisos: this.rapido }) });
+                        const d = await r.json().catch(() => null);
+                        if (r.status === 422 && d?.errors) { this.error = Object.values(d.errors)[0][0]; return; }
+                        if (!r.ok || !d?.pisos) { this.error = 'No se pudo armar el plano.'; return; }
+                        this.u.plano = d;
+                    } catch (e) {
+                        this.error = 'Sin conexión: intenta otra vez.';
+                    }
+                },
                 async plantilla(clave) {
                     if (this.u.plano.pisos.some((p) => p.celdas.flat().some(Boolean)) && !confirm('¿Reemplazar el plano por esta plantilla?')) return;
                     this.u.plano = await (await fetch(@js(url('transportes/unidades/plantilla')) + '/' + clave, { headers: { Accept: 'application/json' } })).json();

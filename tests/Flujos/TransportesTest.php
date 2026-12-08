@@ -39,6 +39,26 @@ class TransportesTest extends FlujoTestCase
         $this->assertCount(20, array_filter(Transportes::asientosDe(Transportes::plantilla('LANCHA')), fn ($a) => $a['t'] === 'H'), 'La lancha trae hamacas');
     }
 
+    public function test_armar_rapido_saca_el_plano_de_cuantos_asientos_y_como_van(): void
+    {
+        $plano = $this->postJson(route('transportes.unidades.armar'), ['tipo' => 'TERRESTRE', 'pisos' => [
+            ['asientos' => 12, 'distribucion' => '2-1', 'categoria' => 'CAMA'], ['asientos' => 45, 'distribucion' => '2-2', 'categoria' => 'SEMICAMA'],
+        ]])->assertOk()->json();
+        $asientos = Transportes::asientosDe($plano);
+
+        $this->assertCount(57, $asientos, '12 cama abajo + 45 semicama arriba (la última fila con el que sobra)');
+        $this->assertSame(['CAMA', 1, 'SEMICAMA', 2], [$asientos['1']['cat'], $asientos['1']['piso'], $asientos['57']['cat'], $asientos['57']['piso']]);
+        $this->assertSame('CHOFER', $plano['pisos'][0]['celdas'][0][0]['t'], 'El chofer adelante, en el primer piso');
+        $this->assertNull($plano['pisos'][1]['celdas'][0][2], 'El pasillo queda libre');
+
+        $lancha = Transportes::asientosDe($this->postJson(route('transportes.unidades.armar'), ['tipo' => 'FLUVIAL',
+            'pisos' => [['asientos' => 20, 'distribucion' => '3-3', 'categoria' => 'HAMACA']]])->json());
+        $this->assertCount(20, array_filter($lancha, fn ($a) => $a['t'] === 'H'), 'Hamacas y sin chofer en una lancha');
+
+        $this->postJson(route('transportes.unidades.armar'), ['tipo' => 'TERRESTRE', 'pisos' => [['asientos' => 500, 'distribucion' => '2-2', 'categoria' => 'CAMA']]])
+            ->assertUnprocessable();
+    }
+
     public function test_el_numero_escrito_y_el_lado_cambiado_a_mano_se_respetan(): void
     {
         $plano = ['pisos' => [['nombre' => 'Piso 1', 'filas' => 1, 'columnas' => 3, 'celdas' => [[
@@ -243,6 +263,14 @@ class TransportesTest extends FlujoTestCase
     {
         $this->post(route('pasajes.registro', $this->sucursal), ['doc' => $doc, 'nombre' => 'Ana Torres', 'celular' => '987111222',
             'password' => 'secreto1', 'password_confirmation' => 'secreto1'])->assertRedirect();
+    }
+
+    public function test_el_enlace_de_la_unica_sucursal_que_vende_por_internet_va_sin_numero(): void
+    {
+        $this->webActiva();
+
+        $this->get(route('transportes.configuracion'))->assertOk()->assertViewHas('enlace', route('pasajes.web'));
+        $this->get(route('pasajes.web'))->assertOk();
     }
 
     public function test_sin_venta_por_internet_la_pagina_no_existe(): void
