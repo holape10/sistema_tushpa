@@ -325,6 +325,23 @@ class TransportesTest extends FlujoTestCase
         $this->get(route('pasajes.boleto', [$this->sucursal, $p->grupo]))->assertNotFound();
     }
 
+    public function test_la_factura_pedida_por_internet_llega_a_la_caja_con_su_ruc(): void
+    {
+        $yape = $this->webActiva();
+        $salida = $this->salida();
+        $this->registrarse();
+        $pasajeros = [['asiento' => '3', 'doc' => '44556677', 'nombre' => 'Ana Torres']];
+
+        $this->postJson(route('pasajes.reservar', [$this->sucursal, $salida]), ['pasajeros' => $pasajeros, 'medio' => $yape, 'comprobante' => '01'])
+            ->assertJsonValidationErrors(['ruc', 'razon']);
+
+        $this->postJson(route('pasajes.reservar', [$this->sucursal, $salida]), ['pasajeros' => $pasajeros, 'medio' => $yape, 'comprobante' => '01',
+            'ruc' => '20123456789', 'razon' => 'Colegio San Juan'])->assertJson(['ok' => true]);
+
+        $reserva = Transportes::reservasWeb($this->sucursal)->first();
+        $this->assertSame(['20123456789', 'COLEGIO SAN JUAN'], [$reserva->ruc, $reserva->razon]);
+    }
+
     public function test_la_reserva_por_internet_sale_impresa_en_la_caja_predeterminada(): void
     {
         $yape = $this->webActiva();

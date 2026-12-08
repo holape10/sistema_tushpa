@@ -25,7 +25,7 @@
                                     <span class="font-black" x-text="'S/ ' + r.total.toFixed(2)"></span>
                                 </div>
                                 <p class="text-xs text-gray-600" x-text="r.ruta + ' · ' + r.salida + ' · ' + r.pasajes + ' asiento(s)'"></p>
-                                <p class="text-xs text-gray-600"><span x-text="r.medio"></span><span x-show="r.operacion" x-text="' · Op. ' + r.operacion"></span>
+                                <p class="text-xs text-gray-600"><span x-text="r.medio"></span><span x-show="r.operacion" x-text="' · Op. ' + r.operacion"></span><b x-show="r.ruc" class="text-indigo-700" x-text="' · Factura ' + r.ruc"></b>
                                     · vence <span x-text="r.vence"></span></p>
                                 <div class="mt-2 flex flex-wrap gap-1.5">
                                     <a :href="'tel:' + r.telefono" class="h-8 px-3 inline-flex items-center rounded-lg bg-white text-xs font-bold text-emerald-700 ring-1 ring-emerald-300"><i class="fas fa-phone mr-1"></i> <span x-text="r.telefono"></span></a>
@@ -382,6 +382,10 @@
                     const m = medios.find((x) => r.medio && x.nombre.toUpperCase() === String(r.medio).toUpperCase());
                     if (m) this.medio = m.id;
                     this.operacion = r.operacion || '';
+                    // Si pidió factura por internet, el cobro ya sale con su RUC
+                    this.tdocod = r.ruc ? '01' : '03';
+                    this.clinum = r.ruc || '';
+                    this.clinom = r.razon || '';
                 },
                 async cobrar(imprimir) {
                     this.enviando = true;

@@ -290,7 +290,8 @@ class TransporteController extends Controller
         return Transportes::reservasWeb($this->sucursal())->map(fn ($r) => ['grupo' => $r->grupo, 'salida_id' => (int) $r->salida_id,
             'salida' => now()->parse($r->salida)->format('d/m H:i'), 'ruta' => $r->origen.' → '.$r->destino, 'pasajes' => (int) $r->pasajes,
             'total' => round((float) $r->total, 2), 'nombre' => $r->nombre, 'telefono' => $r->telefono, 'medio' => $r->medio,
-            'operacion' => $r->operacion, 'vence' => now()->parse($r->vence)->format('H:i')])->values()->all();
+            'operacion' => $r->operacion, 'vence' => now()->parse($r->vence)->format('H:i'),
+            'ruc' => $r->ruc ?? null, 'razon' => $r->razon ?? null])->values()->all();
     }
 
     private function datosPasajeros(Request $request): array

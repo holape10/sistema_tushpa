@@ -9,6 +9,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -356,7 +357,7 @@ class Transportes
                 'posicion' => $f['asiento']['pos'], 'precio' => $f['precio'], 'tdicod' => $f['tdicod'], 'doc' => $f['doc'], 'nombre' => $f['nombre'],
                 'telefono' => $f['telefono'], 'estado' => $estado, 'IdUsuario' => $usuario, 'tramo_desde' => $prep['desde'], 'tramo_hasta' => $prep['hasta'],
                 'codigo' => strtoupper(Str::random(10)), 'grupo' => $grupo, 'created_at' => now(), 'updated_at' => now(),
-            ] + array_intersect_key($extra, array_flip(['IdCpe_cabecera', 'reservado_hasta', 'origen_venta', 'web_usuario_id', 'medio_web', 'operacion_web'])));
+            ] + array_intersect_key($extra, array_flip(['IdCpe_cabecera', 'reservado_hasta', 'origen_venta', 'web_usuario_id', 'medio_web', 'operacion_web', 'ruc_web', 'razon_web'])));
         }
 
         return $ids;
@@ -423,7 +424,7 @@ class Transportes
      * Reserva asientos sin cobrar (en caja o por internet): quedan tomados hasta que vence la reserva; si no se cobra a
      * tiempo, se liberan solos. Devuelve el código del grupo (para cobrarla o liberarla).
      *
-     * @param  array{origen?: string, minutos?: int, web_usuario_id?: ?int, medio_web?: ?string, operacion_web?: ?string}  $opciones
+     * @param  array{origen?: string, minutos?: int, web_usuario_id?: ?int, medio_web?: ?string, operacion_web?: ?string, ruc_web?: ?string, razon_web?: ?string}  $opciones
      */
     public static function reservar(int $sucursal, ?int $usuario, int $salidaId, array $d, array $opciones = []): string
     {
@@ -438,7 +439,9 @@ class Transportes
             $grupo = strtoupper(Str::random(10));
             self::guardar($prep, 'RESERVADO', ['grupo' => $grupo, 'reservado_hasta' => $hasta, 'origen_venta' => $opciones['origen'] ?? 'CAJA',
                 'web_usuario_id' => $opciones['web_usuario_id'] ?? null, 'medio_web' => $opciones['medio_web'] ?? null,
-                'operacion_web' => $opciones['operacion_web'] ?? null], $usuario);
+                'operacion_web' => $opciones['operacion_web'] ?? null]
+                // Factura pedida por internet: solo si la pidió (así no falla en una base que aún no tiene la columna)
+                + (! empty($opciones['ruc_web']) ? ['ruc_web' => $opciones['ruc_web'], 'razon_web' => $opciones['razon_web'] ?? null] : []), $usuario);
 
             return $grupo;
         });
@@ -509,7 +512,8 @@ class Transportes
             ->where('s.id_empresa_negocio', $sucursal)->where('p.estado', 'RESERVADO')->where('p.origen_venta', 'WEB')->where('p.reservado_hasta', '>', now())
             ->groupBy('p.grupo', 's.id', 's.salida', 'r.origen', 'r.destino')
             ->selectRaw('p.grupo, s.id AS salida_id, s.salida, r.origen, r.destino, COUNT(*) AS pasajes, SUM(p.precio) AS total, MIN(p.nombre) AS nombre,
-                MIN(p.telefono) AS telefono, MIN(p.medio_web) AS medio, MIN(p.operacion_web) AS operacion, MIN(p.reservado_hasta) AS vence, MIN(p.created_at) AS creada')
+                MIN(p.telefono) AS telefono, MIN(p.medio_web) AS medio, MIN(p.operacion_web) AS operacion, MIN(p.reservado_hasta) AS vence, MIN(p.created_at) AS creada'
+                .(Schema::hasColumn('tra_pasajes', 'ruc_web') ? ', MIN(p.ruc_web) AS ruc, MIN(p.razon_web) AS razon' : ''))
             ->orderBy('creada')->get();
     }
 
@@ -609,7 +613,7 @@ class Transportes
         return array_map(fn ($p) => ['id' => (int) $p->id, 'asiento' => (string) $p->asiento, 'nombre' => $p->nombre, 'doc' => $p->doc,
             'telefono' => $p->telefono, 'estado' => $p->estado, 'grupo' => $p->grupo, 'desde' => (int) $p->tramo_desde, 'hasta' => (int) $p->tramo_hasta,
             'origen' => $p->origen_venta, 'vence' => $p->reservado_hasta ? now()->parse($p->reservado_hasta)->format('d/m H:i') : null,
-            'subio' => (bool) $p->embarcado_at, 'comprobante' => $p->serdoc ? $p->serdoc.'-'.str_pad((string) $p->numdoc, 8, '0', STR_PAD_LEFT) : null], self::activos($salidaId));
+            'subio' => (bool) $p->embarcado_at, 'ruc' => $p->ruc_web ?? null, 'razon' => $p->razon_web ?? null, 'comprobante' => $p->serdoc ? $p->serdoc.'-'.str_pad((string) $p->numdoc, 8, '0', STR_PAD_LEFT) : null], self::activos($salidaId));
     }
 
     /**

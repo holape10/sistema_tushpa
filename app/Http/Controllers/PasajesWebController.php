@@ -111,7 +111,10 @@ class PasajesWebController extends Controller
             'pasajeros.*.doc' => 'required|string|max:15', 'pasajeros.*.nombre' => 'required|string|max:150',
             'desde' => 'nullable|integer|min:0|max:99', 'hasta' => 'nullable|integer|min:1|max:99',
             'medio' => 'required|integer', 'operacion' => 'nullable|string|max:30',
-        ], [], ['pasajeros.*.doc' => 'documento del pasajero', 'pasajeros.*.nombre' => 'nombre del pasajero', 'medio' => 'medio de pago']);
+            'comprobante' => 'nullable|in:03,01', 'ruc' => 'exclude_unless:comprobante,01|required|digits:11',
+            'razon' => 'exclude_unless:comprobante,01|required|string|max:150',
+        ], [], ['pasajeros.*.doc' => 'documento del pasajero', 'pasajeros.*.nombre' => 'nombre del pasajero', 'medio' => 'medio de pago',
+            'ruc' => 'RUC', 'razon' => 'razón social']);
         $medio = DB::table('medios_pagos')->where('id_empresa_negocio', $negocio->id_empresa_negocio)->where('id_med_pag', $d['medio'])->value('nom_med_pag');
         if (! $medio) {
             return response()->json(['ok' => false, 'mensaje' => 'Elige con qué vas a pagar.']);
@@ -127,7 +130,8 @@ class PasajesWebController extends Controller
         try {
             $grupo = Transportes::reservar($negocio->id_empresa_negocio, null, $id, ['pasajeros' => $pasajeros, 'desde' => $d['desde'] ?? null,
                 'hasta' => $d['hasta'] ?? null], ['origen' => 'WEB', 'minutos' => (int) Transportes::config($negocio->id_empresa_negocio)->web_reserva_min,
-                    'web_usuario_id' => $pasajero->id, 'medio_web' => $medio, 'operacion_web' => ($d['operacion'] ?? null) ? mb_strtoupper(trim($d['operacion'])) : null]);
+                    'web_usuario_id' => $pasajero->id, 'medio_web' => $medio, 'operacion_web' => ($d['operacion'] ?? null) ? mb_strtoupper(trim($d['operacion'])) : null,
+                    'ruc_web' => $d['ruc'] ?? null, 'razon_web' => isset($d['razon']) ? mb_strtoupper(trim($d['razon'])) : null]);
         } catch (\RuntimeException $e) {
             return response()->json(['ok' => false, 'mensaje' => $e->getMessage()]);
         }

@@ -63,6 +63,24 @@
             </template>
 
             <div class="pt-2 border-t space-y-2">
+                <p class="text-sm font-black text-gray-700">Comprobante</p>
+                <div class="flex gap-2">
+                    <button type="button" @click="comprobante = '03'" class="h-10 px-4 rounded-xl text-sm font-bold ring-1"
+                            :class="comprobante === '03' ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-gray-700 ring-gray-300'">Boleta</button>
+                    <button type="button" @click="comprobante = '01'" class="h-10 px-4 rounded-xl text-sm font-bold ring-1"
+                            :class="comprobante === '01' ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-gray-700 ring-gray-300'">Factura</button>
+                </div>
+                <div x-show="comprobante === '01'" x-cloak class="grid sm:grid-cols-12 gap-2">
+                    <div class="sm:col-span-4 flex gap-1">
+                        <input x-model="ruc" @keydown.enter.prevent="buscarRuc()" placeholder="RUC" maxlength="11" inputmode="numeric" class="flex-1 min-w-0 h-10 rounded-lg border-gray-300 text-sm">
+                        <button type="button" @click="buscarRuc()" :disabled="buscandoRuc === true" class="h-10 px-3 rounded-lg bg-indigo-600 text-xs font-bold text-white disabled:opacity-50"
+                                x-text="buscandoRuc ? '…' : '🔍 Buscar'">🔍 Buscar</button>
+                    </div>
+                    <input x-model="razon" placeholder="Razón social" maxlength="150" class="sm:col-span-8 h-10 rounded-lg border-gray-300 text-sm uppercase">
+                </div>
+            </div>
+
+            <div class="pt-2 border-t space-y-2">
                 <p class="text-sm font-black text-gray-700">¿Con qué pagas?</p>
                 <div class="flex flex-wrap gap-2">
                     <template x-for="m in medios" :key="m.id">
@@ -106,6 +124,7 @@
                         this.desde = b.desde; this.hasta = b.hasta;
                         if (this.medios.some((m) => m.id === b.medio)) this.medio = b.medio;
                         this.operacion = b.operacion || '';
+                        this.comprobante = b.comprobante === '01' ? '01' : '03'; this.ruc = b.ruc || ''; this.razon = b.razon || '';
                         this.seleccion = (b.seleccion || []).filter((p) => !this.ocupado({ n: p.asiento }))
                             .map((p) => ({ ...p, precio: this.precios[p.cat] ?? p.precio }));
                         // Ya con su cuenta: el primer pasajero sin datos es él
@@ -114,16 +133,18 @@
                         }
                         this.recuperado = this.seleccion.length > 0;
                     }
-                    ['seleccion', 'desde', 'hasta', 'medio', 'operacion'].forEach((c) => this.$watch(c, () => this.guardarBorrador()));
+                    ['seleccion', 'desde', 'hasta', 'medio', 'operacion', 'comprobante', 'ruc', 'razon'].forEach((c) => this.$watch(c, () => this.guardarBorrador()));
                 },
                 guardarBorrador() {
                     try {
                         localStorage.setItem(BORRADOR, JSON.stringify({ salida: d.salida, t: Date.now(), desde: this.desde, hasta: this.hasta,
-                            medio: this.medio, operacion: this.operacion, seleccion: this.seleccion }));
+                            medio: this.medio, operacion: this.operacion, seleccion: this.seleccion,
+                            comprobante: this.comprobante, ruc: this.ruc, razon: this.razon }));
                     } catch (e) {}
                 },
                 plano: d.plano, tomados: d.tomados, precios: d.precios, paradas: d.paradas, medios: d.medios, categorias: @js(\App\Support\Transportes::CATEGORIAS),
                 seleccion: [], desde: 0, hasta: ultima, medio: d.medios.length ? d.medios[0].id : null, operacion: '', error: '', enviando: false,
+                comprobante: '03', ruc: '', razon: '', buscandoRuc: false,
                 get hastaReal() { return this.hasta >= ultima ? 99 : this.hasta; },
                 get elegido() { return this.medios.find((m) => m.id === this.medio); },
                 get total() { return Math.round(this.seleccion.reduce((s, p) => s + p.precio, 0) * 100) / 100; },
@@ -166,6 +187,22 @@
                         p.buscando = false;
                     }
                 },
+                async buscarRuc() {
+                    const ruc = String(this.ruc || '').trim();
+                    if (!/^\d{11}$/.test(ruc)) { this.error = 'Escribe un RUC de 11 dígitos.'; return; }
+                    this.error = '';
+                    this.buscandoRuc = true;
+                    try {
+                        const r = await fetch(@js(url('pasajes/'.$negocio->id_empresa_negocio.'/documento')) + '/' + ruc, { headers: { Accept: 'application/json' } });
+                        if (r.status === 429) { this.error = 'Muchas búsquedas: escribe la razón social a mano.'; return; }
+                        const j = await r.json().catch(() => null);
+                        if (j && j.ok) this.razon = j.nombre; else this.error = j?.mensaje || 'No lo encontré: escribe la razón social.';
+                    } catch (e) {
+                        this.error = 'Sin conexión: escribe la razón social a mano.';
+                    } finally {
+                        this.buscandoRuc = false;
+                    }
+                },
                 // Tocó un asiento por error: se suelta todo y vuelve a elegir
                 cancelar() {
                     this.seleccion = []; this.error = ''; this.recuperado = false;
@@ -174,13 +211,16 @@
                 async reservar() {
                     this.error = '';
                     if (this.seleccion.some((p) => !String(p.doc).trim() || !String(p.nombre).trim())) { this.error = 'Completa el documento y el nombre de cada pasajero.'; return; }
+                    if (this.comprobante === '01' && (!/^\d{11}$/.test(String(this.ruc).trim()) || !String(this.razon).trim())) { this.error = 'Para factura pon el RUC y la razón social.'; return; }
                     if (!this.medio) { this.error = 'Elige con qué vas a pagar.'; return; }
                     this.enviando = true;
                     try {
                         const r = await fetch(@js(route('pasajes.reservar', [$negocio->id_empresa_negocio, $salida->id])), { method: 'POST',
                             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
                             body: JSON.stringify({ pasajeros: this.seleccion.map((p) => ({ asiento: p.asiento, doc: String(p.doc).trim(), nombre: String(p.nombre).trim() })),
-                                desde: this.desde, hasta: this.hastaReal, medio: this.medio, operacion: this.operacion || null }) });
+                                desde: this.desde, hasta: this.hastaReal, medio: this.medio, operacion: this.operacion || null,
+                                comprobante: this.comprobante, ruc: this.comprobante === '01' ? String(this.ruc).trim() : null,
+                                razon: this.comprobante === '01' ? String(this.razon).trim() : null }) });
                         if (r.status === 419) { location.reload(); return; }
                         if (r.status === 429) { this.error = 'Demasiados intentos: espera unos minutos.'; return; }
                         const j = await r.json().catch(() => null);
