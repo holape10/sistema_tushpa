@@ -3,6 +3,7 @@
 namespace App\Models\Central;
 
 use App\Support\Tenancy\Tenancy;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,7 +21,7 @@ class Cliente extends Model
     protected $guarded = [];
 
     /** sol_clave: clave SOL principal, guardada cifrada (con ella se traen los XML de las compras por json.pe) */
-    protected $casts = ['vence_el' => 'date', 'prueba_hasta' => 'date', 'suspendido_el' => 'date', 'cert_vence' => 'date', 'sol_clave' => 'encrypted'];
+    protected $casts = ['vence_el' => 'date', 'prueba_hasta' => 'date', 'suspendido_el' => 'date', 'cert_vence' => 'date', 'cert_vence_manual' => 'date', 'sol_clave' => 'encrypted'];
 
     protected $hidden = ['sol_clave'];
 
@@ -51,6 +52,12 @@ class Cliente extends Model
     public function activo(): bool
     {
         return $this->estado === 'ACTIVO';
+    }
+
+    /** Vencimiento del certificado que ve el cliente: el puesto a mano en el panel o, si no hay, el real */
+    public function certVenceMostrado(): ?Carbon
+    {
+        return $this->cert_vence_manual ?? $this->cert_vence;
     }
 
     /** Se registró en la web y todavía no paga (prueba gratis, vigente o vencida) */

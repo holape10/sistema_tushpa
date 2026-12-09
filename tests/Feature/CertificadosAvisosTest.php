@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Central\Cliente;
 use App\Models\Central\Superadmin;
+use App\Support\Sunat\Certificado;
 use App\Support\TelegramCitas;
 use App\Support\Tenancy\CertificadosClientes;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,35 @@ class CertificadosAvisosTest extends TestCase
         (new \ReflectionMethod(CertificadosClientes::class, 'avisarPanel'))->invoke(null, $avisos);
 
         Http::assertSent(fn ($r) => ($r['chat_id'] ?? null) === '222' && str_contains((string) $r['text'], 'RUC 20666666664') && ! str_contains((string) $r['text'], '20666666665'));
+    }
+
+    public function test_el_vencimiento_manual_se_guarda_en_el_panel_y_manda_en_los_avisos(): void
+    {
+        $empresa = $this->empresa('20666666667', 300, self::MARCA);
+        $dueno = $this->usuario(dueno: true);
+        $this->actingAs($dueno, 'superadmin');
+
+        $this->patch(route('admin.clientes.update', $empresa), ['razon_social' => 'EMPRESA 20666666667', 'cert_vence_manual' => now()->subDays(2)->toDateString()])
+            ->assertRedirect(route('admin.clientes.index'));
+
+        $this->assertSame(now()->subDays(2)->toDateString(), $empresa->fresh()->cert_vence_manual->toDateString());
+        $this->assertSame(['vencidos' => 1, 'por_vencer' => 0], CertificadosClientes::paraFranja($this->usuario(self::MARCA)),
+            'El real vence en 300 días, pero se avisa con el manual');
+        $this->get(route('admin.clientes.index', ['q' => '20666666667']))->assertOk()
+            ->assertSeeText('Manual venció '.now()->subDays(2)->format('d/m/Y'))->assertSeeText('Real '.now()->addDays(300)->format('d/m/Y'));
+    }
+
+    public function test_el_cliente_ve_el_manual_y_si_no_hay_el_real(): void
+    {
+        $empresa = $this->empresa('20666666668', 300, null);
+        app()->instance('tenancy.cliente', $empresa);
+        $real = now()->addDays(300)->toDateString();
+
+        $this->assertSame($real, Certificado::venceParaCliente($real, '20666666668'), 'Sin manual, el real');
+
+        $empresa->update(['cert_vence_manual' => '2027-01-15']);
+        $this->assertSame('2027-01-15', Certificado::venceParaCliente($real, '20666666668'));
+        $this->assertSame($real, Certificado::venceParaCliente($real, '20111111111'), 'En un estudio, otra empresa que lleva sigue con su real');
     }
 
     public function test_el_mensaje_para_la_empresa_dice_cuando_vence_y_que_hacer(): void

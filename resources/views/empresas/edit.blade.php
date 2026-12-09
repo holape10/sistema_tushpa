@@ -12,7 +12,7 @@
             + ($contrato ? ['contrato' => ['Contrato', 'fa-file-signature']] : []);
         $sireListo = \App\Support\Sunat\Sire::configurado($empresa);
         $logo = $empresa->LogEmpresa && is_file(public_path($empresa->LogEmpresa)) ? $empresa->LogEmpresa : null;
-        $venceCert = $empresa->fec_fin_cer ? \Carbon\Carbon::parse($empresa->fec_fin_cer) : null;
+        $venceCert = ($fechaVenceCert = \App\Support\Sunat\Certificado::venceParaCliente($empresa->fec_fin_cer, (string) $empresa->IdEmpresa)) ? \Carbon\Carbon::parse($fechaVenceCert) : null;
         $ojo = fn ($id) => '<button type="button" onclick="verClave(\''.$id.'\', this)" class="absolute right-2 top-1/2 -translate-y-1/2 mt-0.5 text-gray-400 hover:text-gray-600"><i class="fas fa-eye"></i></button>';
     @endphp
 

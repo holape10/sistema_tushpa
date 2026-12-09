@@ -140,12 +140,12 @@
                             @if ($cl->vence_el)
                                 <span class="{{ $cl->vence_el->isPast() ? 'text-rose-600 font-semibold' : ($cl->vence_el->lte(now()->addDays(7)) ? 'text-amber-600 font-semibold' : '') }}">{{ $cl->vence_el->format('d/m/Y') }}</span>
                             @else — @endif
-                            {{-- Certificado digital: rojo vencido, ámbar en 30 días --}}
-                            @if ($cl->cert_vence)
-                                @php $diasCert = (int) now()->startOfDay()->diffInDays($cl->cert_vence, false); @endphp
+                            {{-- Certificado digital: rojo vencido, ámbar en 30 días. El manual es el que ve el cliente; el real, el del archivo --}}
+                            @foreach (array_filter(['Manual' => $cl->cert_vence_manual, 'Real' => $cl->cert_vence]) as $tipoCert => $fechaCert)
+                                @php $diasCert = (int) now()->startOfDay()->diffInDays($fechaCert, false); @endphp
                                 <span class="block text-xs {{ $diasCert < 0 ? 'text-rose-600 font-semibold' : ($diasCert <= 30 ? 'text-amber-600 font-semibold' : 'text-slate-400') }}"
-                                      title="Certificado digital">🔐 {{ $diasCert < 0 ? 'Venció' : 'Cert.' }} {{ $cl->cert_vence->format('d/m/Y') }}</span>
-                            @endif
+                                      title="{{ $tipoCert === 'Manual' ? 'Vencimiento del certificado puesto a mano (lo ve el cliente)' : 'Vencimiento real del certificado' }}">🔐 {{ $cl->cert_vence_manual ? $tipoCert : 'Cert.' }}{{ $diasCert < 0 ? ' venció' : '' }} {{ $fechaCert->format('d/m/Y') }}</span>
+                            @endforeach
                         </td>
                         <td class="px-4 py-3" data-label="Estado">
                             @if ($cl->estado === 'ELIMINADO')

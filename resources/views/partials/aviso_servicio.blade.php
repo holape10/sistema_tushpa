@@ -137,7 +137,7 @@
 @php
     // Certificado digital por vencer (15 días) o vencido: solo el administrador, una vez al día
     $venceCert = auth()->check() && auth()->user()->esAdmin()
-        ? \Illuminate\Support\Facades\DB::table('empresa')->where('IdEmpresa', auth()->user()->IdEmpresa)->value('fec_fin_cer') : null;
+        ? \App\Support\Sunat\Certificado::venceParaCliente(\Illuminate\Support\Facades\DB::table('empresa')->where('IdEmpresa', auth()->user()->IdEmpresa)->value('fec_fin_cer'), (string) auth()->user()->IdEmpresa) : null;
     $diasCert = $venceCert ? (int) now()->startOfDay()->diffInDays(\Carbon\Carbon::parse($venceCert)->startOfDay(), false) : null;
 @endphp
 @if ($diasCert !== null && $diasCert <= 15)

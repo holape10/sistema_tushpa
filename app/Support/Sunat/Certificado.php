@@ -3,6 +3,7 @@
 namespace App\Support\Sunat;
 
 use App\Models\Empresa;
+use App\Support\Tenancy\Tenancy;
 use Carbon\Carbon;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -144,6 +145,19 @@ class Certificado
             @unlink($cnf);
             @unlink($pfxPath);
         }
+    }
+
+    /**
+     * Vencimiento que ve el cliente: el puesto a mano en el panel (por ejemplo, hasta cuándo pagó el certificado) o, si no
+     * hay, el real. Solo para mostrar y avisar: para firmar se usa siempre el real. En un estudio contable el manual es
+     * solo de su propia empresa (el RUC del sistema), no de las empresas que lleva.
+     */
+    public static function venceParaCliente(?string $real, ?string $ruc = null): ?string
+    {
+        $cliente = Tenancy::cliente();
+        $manual = $cliente && ($ruc === null || (string) $cliente->ruc === $ruc) ? $cliente->cert_vence_manual : null;
+
+        return $manual ? $manual->toDateString() : $real;
     }
 
     /** Días que le quedan al certificado (0 = vence hoy, negativo = ya venció); null si no hay fecha */

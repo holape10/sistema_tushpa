@@ -1,8 +1,10 @@
 {{-- Vigencia del certificado digital: días que quedan; vencido en producción = no se puede enviar nada a SUNAT.
      $enLinea: la etiqueta verde (al costado de PRODUCCIÓN); si no, los avisos grandes (por vencer, vencido, falta) --}}
 @php
-    $diasCert = \App\Support\Sunat\Certificado::diasRestantes($empresa->fec_fin_cer);
-    $fechaCert = $empresa->fec_fin_cer ? \Carbon\Carbon::parse($empresa->fec_fin_cer)->format('d/m/Y') : null;
+    // La fecha que ve el cliente: la puesta a mano en el panel o la real del certificado
+    $venceCert = \App\Support\Sunat\Certificado::venceParaCliente($empresa->fec_fin_cer, (string) $empresa->IdEmpresa);
+    $diasCert = \App\Support\Sunat\Certificado::diasRestantes($venceCert);
+    $fechaCert = $venceCert ? \Carbon\Carbon::parse($venceCert)->format('d/m/Y') : null;
     $urlCert = route('empresas.edit', $empresa->IdEmpresa).'#certificado';
 @endphp
 @if ($enLinea ?? false)

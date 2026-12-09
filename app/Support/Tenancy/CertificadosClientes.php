@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Vencimiento del certificado digital de cada empresa: se copia de su base a la central (para verlo en el panel) y se
+ * Vencimiento del certificado digital de cada empresa: se copia de su base a la central (para verlo en el panel).
+ * Se avisa con la fecha puesta a mano en el panel si la hay (es la que ve el cliente) o, si no, con la real. Se
  * avisa a tiempo (sin certificado vigente no se puede firmar ni enviar comprobantes a SUNAT):
  *  - al Telegram del dueño (todas) y al de cada usuario del panel (las empresas que ve: su marca o las que creó);
  *  - al Telegram de los administradores de la empresa que lo tienen vinculado;
@@ -49,10 +50,12 @@ class CertificadosClientes
         $avisos = [];
         foreach (Cliente::where('estado', 'ACTIVO')->get() as $cliente) {
             try {
-                $vence = self::sincronizar($cliente);
+                $real = self::sincronizar($cliente);
             } catch (\Throwable) {
                 continue;   // una base con problemas no detiene la revisión de las demás
             }
+            // Se avisa con la fecha puesta a mano en el panel, si la hay (es la que ve el cliente)
+            $vence = $cliente->cert_vence_manual ? Carbon::parse($cliente->cert_vence_manual)->startOfDay() : $real;
             if (! $vence) {
                 continue;
             }
@@ -158,9 +161,10 @@ class CertificadosClientes
      */
     public static function paraFranja(object $usuario): array
     {
-        $base = fn () => VisibilidadPanel::filtrar(Cliente::query(), $usuario)->where('estado', 'ACTIVO')->whereNotNull('cert_vence');
+        $vence = 'COALESCE(cert_vence_manual, cert_vence)';
+        $base = fn () => VisibilidadPanel::filtrar(Cliente::query(), $usuario)->where('estado', 'ACTIVO')->whereRaw("{$vence} IS NOT NULL");
 
-        return ['vencidos' => $base()->where('cert_vence', '<', now()->toDateString())->count(),
-            'por_vencer' => $base()->whereBetween('cert_vence', [now()->toDateString(), now()->addDays(15)->toDateString()])->count()];
+        return ['vencidos' => $base()->whereRaw("{$vence} < ?", [now()->toDateString()])->count(),
+            'por_vencer' => $base()->whereRaw("{$vence} BETWEEN ? AND ?", [now()->toDateString(), now()->addDays(15)->toDateString()])->count()];
     }
 }

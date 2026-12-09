@@ -30,6 +30,9 @@ use Illuminate\Validation\Rule;
 
 class ClienteController extends Controller
 {
+    /** Vencimiento del certificado con el que se avisa: el manual del panel o, si no hay, el real */
+    public const CERT_VENCE = 'COALESCE(cert_vence_manual, cert_vence)';
+
     private function esDueno(): bool
     {
         return (bool) Auth::guard('superadmin')->user()->es_dueno;
@@ -118,7 +121,7 @@ class ClienteController extends Controller
             ->when($filtro === 'vencidos', fn ($w) => $w->where('estado', 'ACTIVO')->where('vence_el', '<', now()->toDateString())->orderBy('vence_el'))
             ->when($filtro === 'por_vencer', fn ($w) => $w->where('estado', 'ACTIVO')->whereBetween('vence_el', [now()->toDateString(), now()->addDays(7)->toDateString()])->orderBy('vence_el'))
             // Certificado digital vencido o que vence en 30 días (el que vence primero arriba)
-            ->when($filtro === 'certificados', fn ($w) => $w->where('estado', 'ACTIVO')->whereNotNull('cert_vence')->where('cert_vence', '<=', now()->addDays(30)->toDateString())->orderBy('cert_vence'))
+            ->when($filtro === 'certificados', fn ($w) => $w->where('estado', 'ACTIVO')->whereRaw(self::CERT_VENCE.' <= ?', [now()->addDays(30)->toDateString()])->orderByRaw(self::CERT_VENCE))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('ruc', 'like', $q.'%')
                 ->orWhere('subdominio', 'like', $q.'%')
                 ->orWhere('razon_social', 'like', '%'.$q.'%')
@@ -131,7 +134,7 @@ class ClienteController extends Controller
             'suspendidos' => $base()->where('estado', 'SUSPENDIDO')->count(),
             'vencidos' => $base()->where('estado', 'ACTIVO')->where('vence_el', '<', now()->toDateString())->count(),
             'por_vencer' => $base()->where('estado', 'ACTIVO')->whereBetween('vence_el', [now()->toDateString(), now()->addDays(7)->toDateString()])->count(),
-            'certificados' => $base()->where('estado', 'ACTIVO')->whereNotNull('cert_vence')->where('cert_vence', '<=', now()->addDays(30)->toDateString())->count(),
+            'certificados' => $base()->where('estado', 'ACTIVO')->whereRaw(self::CERT_VENCE.' <= ?', [now()->addDays(30)->toDateString()])->count(),
             // Ingreso mensual de los clientes activos según su plan
             'ingreso' => (float) $base()->where('clientes.estado', 'ACTIVO')->whereNull('clientes.prueba_hasta')
                 ->join('planes', 'planes.id', '=', 'clientes.plan_id')->sum('planes.precio'),
@@ -245,7 +248,8 @@ class ClienteController extends Controller
         $d = $request->validate($this->reglas() + ['creado_por' => 'nullable|integer|exists:central.superadmins,id',
             'rubro' => ['nullable', Rule::in(array_keys(Rubros::RUBROS))],
             'cambiar_menu' => 'nullable|boolean', 'modulos' => 'nullable|array', 'modulos.*' => 'string|max:100',
-            'sol_usuario' => 'nullable|string|max:20', 'sol_clave' => 'nullable|string|max:60'], $this->mensajes(), $this->nombres());
+            'sol_usuario' => 'nullable|string|max:20', 'sol_clave' => 'nullable|string|max:60', 'cert_vence_manual' => 'nullable|date'],
+            $this->mensajes(), $this->nombres() + ['cert_vence_manual' => 'vencimiento manual del certificado']);
         $d['sol_usuario'] = mb_strtoupper(trim((string) ($d['sol_usuario'] ?? ''))) ?: null;
         $d['sol_clave'] = ($d['sol_clave'] ?? null) ?: null;
         $d['representante'] = mb_strtoupper(trim((string) ($d['representante'] ?? ''))) ?: null;
