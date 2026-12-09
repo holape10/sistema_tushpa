@@ -103,6 +103,7 @@
     {{-- Mantenimiento › Apariencia: el color, el fondo y la letra que eligió la empresa --}}
     @auth {!! \App\Support\Apariencia::estilo() !!} @endauth
     @include('partials.pwa')
+    @include('partials.fiestas', ['parte' => 'estilos'])
 </head>
 
 <body class="bg-gray-100" x-data="menuLateral(@js($modulosMenu), @js($grupoActual ?: null))"
@@ -123,6 +124,7 @@
            class="fixed inset-y-0 left-0 z-40 w-64 -translate-x-full bg-indigo-900 text-white transform transition-transform duration-200 shadow-2xl flex flex-col isolate">
         {{-- Textura kené de fondo: muy tenue para no competir con el texto --}}
         <div class="kene kene-meandro absolute inset-0 -z-10 text-white/[0.04]" aria-hidden="true"></div>
+        @include('partials.fiestas', ['parte' => 'menu'])
 
         <div class="px-4 pt-4 pb-3 shrink-0">
             <div class="flex items-center gap-2">
@@ -266,6 +268,7 @@
                 :class="[anclado ? 'pl-6' : 'pl-16'{{ $barraCompacta ? ", verBarra ? 'translate-y-0' : '-translate-y-full'" : '' }}]">
             <h1 class="text-gray-700 font-semibold text-sm sm:text-base">@yield('title', 'Panel')</h1>
             <div class="flex items-center gap-4">
+                @include('partials.fiestas', ['parte' => 'saludo'])
                 @include('partials.pwa_boton')
                 @include('partials.empresa_estudio')
                 {{-- Multisucursal: en qué sucursal trabaja (el administrador puede cambiarla) --}}
@@ -303,7 +306,11 @@
         </header>
         </div>
         @unless ($barraCompacta)
-            <div class="kene kene-franja h-3 shrink-0 text-indigo-300/60" aria-hidden="true"></div>
+            @if (\App\Support\Temporada::fiesta())
+                @include('partials.fiestas', ['parte' => 'franja'])
+            @else
+                <div class="kene kene-franja h-3 shrink-0 text-indigo-300/60" aria-hidden="true"></div>
+            @endif
         @endunless
 
         {{-- Con la barra escondida, el contenido deja libre la esquina de los 3 palitos: en el celular por arriba

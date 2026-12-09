@@ -41,6 +41,7 @@
             <div class="login-orbe absolute -top-32 -left-24 w-[28rem] h-[28rem] rounded-full bg-fuchsia-500/25 blur-3xl -z-10"></div>
             <div class="login-orbe absolute -bottom-40 -right-24 w-[32rem] h-[32rem] rounded-full bg-cyan-400/20 blur-3xl -z-10" style="animation-delay: -7s"></div>
             <div class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(5,5,30,.55))]"></div>
+            @include('partials.fiestas', ['parte' => 'login'])
 
             <div class="relative w-full max-w-lg flex flex-col items-center text-center">
                 <img src="{{ asset(config('marca.logo')) }}" alt="Sistema {{ config('marca.nombre') }}" width="320" height="128" fetchpriority="high"

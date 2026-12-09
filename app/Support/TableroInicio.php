@@ -209,6 +209,20 @@ class TableroInicio
             }
         }
 
+        // Mercadería parada: solo a quien tiene el reporte en su menú (comercio y farmacia), no al restaurante con sus insumos
+        if ($user->modulos()->where('mod_url', '/reportes/mercaderia-parada')->exists()) {
+            $parada = Cache::remember(self::claveMercaderiaParada($suc), now()->addHours(6), function () use ($suc) {
+                $d = MercaderiaParada::datos($suc, self::DIAS_PARADA);
+
+                return ['cantidad' => $d['total_productos'], 'capital' => $d['capital']];
+            });
+            if ($parada['cantidad'] && $parada['capital'] >= 1) {
+                $lista[] = ['icono' => '🧊', 'nivel' => 'bajo', 'titulo' => 'S/ '.number_format($parada['capital'], 2).' en mercadería parada',
+                    'detalle' => $parada['cantidad'].' producto(s) sin venderse hace '.self::DIAS_PARADA.' días o más',
+                    'url' => route('mercaderia_parada.index', ['dias' => self::DIAS_PARADA]), 'boton' => 'Ver'];
+            }
+        }
+
         if (($user->esAdmin() || $user->tieneModulo('/sunat/buzon')) && BuzonSol::disponible()) {
             $rucs = Estudio::activo() ? Estudio::empresas($user)->pluck('IdEmpresa')->all() : [(string) $user->IdEmpresa];
             $buzon = DB::table('buzon_sunat')->whereIn('IdEmpresa', $rucs)->whereNull('visto_at')
@@ -228,6 +242,15 @@ class TableroInicio
         }
 
         return $lista;
+    }
+
+    /** Desde cuántos días sin vender se avisa en Inicio */
+    public const DIAS_PARADA = 90;
+
+    /** Se calcula cada 6 horas: recorre el stock y el kardex de toda la sucursal */
+    public static function claveMercaderiaParada(int $suc): string
+    {
+        return "inicio:mercaderia_parada:{$suc}";
     }
 
     public static function claveCostosRaros(int $suc): string

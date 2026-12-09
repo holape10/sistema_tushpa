@@ -87,6 +87,7 @@ use App\Http\Controllers\LineaTiempoController;
 use App\Http\Controllers\LlamadorController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\MedioPagoController;
+use App\Http\Controllers\MercaderiaParadaController;
 use App\Http\Controllers\MermaController;
 use App\Http\Controllers\MesaController;
 use App\Http\Controllers\MetaMozoController;
@@ -235,6 +236,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/promociones/{id}/estado', [PromocionVentaController::class, 'estado'])->whereNumber('id')->name('promociones.estado');
     Route::post('/promociones/{id}/eliminar', [PromocionVentaController::class, 'eliminar'])->whereNumber('id')->name('promociones.eliminar');
     Route::get('/reportes/consumo-cajas/excel', [ConsumoCajasController::class, 'excel'])->name('consumo_cajas.excel');
+    Route::get('/reportes/mercaderia-parada', [MercaderiaParadaController::class, 'index'])->name('mercaderia_parada.index');
+    Route::get('/reportes/mercaderia-parada/excel', [MercaderiaParadaController::class, 'excel'])->name('mercaderia_parada.excel');
     Route::post('/comandas/carrito/vaciar', [ComandaCarritoController::class, 'clearCart'])->name('comandas.clear_cart');
     Route::get('/comandas/solicitudes', [SolicitudCartaController::class, 'index'])->name('comandas.solicitudes');
     Route::post('/avisos-celular', [AvisoCelularController::class, 'suscribir'])->name('avisos_celular.suscribir');
