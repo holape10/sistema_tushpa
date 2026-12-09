@@ -122,11 +122,11 @@
                     <input type="date" name="vence_el" value="{{ old('vence_el', $cliente->vence_el?->format('Y-m-d')) }}" class="mt-1 w-full rounded-xl border-slate-300">
                 </label>
                 @if ($cliente->exists)
-                    {{-- El cliente ve el manual; si se deja vacío, ve el real (el del certificado que subió) --}}
+                    {{-- Viene con la fecha real; si se cambia, el cliente ve la nueva. Si se deja la real (o vacío), sigue a la real --}}
                     <label class="block">
                         <span class="text-sm font-semibold text-slate-600">Vencimiento del certificado (manual)</span>
-                        <input type="date" name="cert_vence_manual" value="{{ old('cert_vence_manual', $cliente->cert_vence_manual?->format('Y-m-d')) }}" class="mt-1 w-full rounded-xl border-slate-300">
-                        <span class="block mt-1 text-xs text-slate-500">Real: {{ $cliente->cert_vence?->format('d/m/Y') ?? 'sin certificado' }} · Vacío = el cliente ve el real</span>
+                        <input type="date" name="cert_vence_manual" value="{{ old('cert_vence_manual', ($cliente->cert_vence_manual ?? $cliente->cert_vence)?->format('Y-m-d')) }}" class="mt-1 w-full rounded-xl border-slate-300">
+                        <span class="block mt-1 text-xs text-slate-500">Real: {{ $cliente->cert_vence?->format('d/m/Y') ?? 'sin certificado' }} · Si la cambias, el cliente ve la nueva</span>
                     </label>
                 @endif
                 {{-- Representante legal: sale en su contrato de servicio --}}

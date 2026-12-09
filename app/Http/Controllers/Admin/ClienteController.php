@@ -20,6 +20,7 @@ use App\Support\Tenancy\Reiniciador;
 use App\Support\Tenancy\Tenancy;
 use App\Support\Tenancy\VisibilidadPanel;
 use App\Support\Ubigeo;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -253,6 +254,11 @@ class ClienteController extends Controller
         $d['sol_usuario'] = mb_strtoupper(trim((string) ($d['sol_usuario'] ?? ''))) ?: null;
         $d['sol_clave'] = ($d['sol_clave'] ?? null) ?: null;
         $d['representante'] = mb_strtoupper(trim((string) ($d['representante'] ?? ''))) ?: null;
+        // El campo viene con la fecha real: si no se cambió, no queda como manual (así sigue al certificado nuevo que suba)
+        if (array_key_exists('cert_vence_manual', $d) && $d['cert_vence_manual']
+            && Carbon::parse($d['cert_vence_manual'])->toDateString() === $cliente->cert_vence?->toDateString()) {
+            $d['cert_vence_manual'] = null;
+        }
         if (! $this->esDueno()) {
             unset($d['creado_por']);   // solo el dueño reasigna empresas
         }

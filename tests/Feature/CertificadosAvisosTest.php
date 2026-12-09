@@ -97,6 +97,17 @@ class CertificadosAvisosTest extends TestCase
             ->assertSeeText('Manual venció '.now()->subDays(2)->format('d/m/Y'))->assertSeeText('Real '.now()->addDays(300)->format('d/m/Y'));
     }
 
+    public function test_si_se_guarda_la_fecha_real_sin_cambiarla_no_queda_como_manual(): void
+    {
+        $empresa = $this->empresa('20666666669', 300, null);
+        $real = now()->addDays(300)->toDateString();
+        $this->actingAs($this->usuario(dueno: true), 'superadmin');
+
+        $this->patch(route('admin.clientes.update', $empresa), ['razon_social' => 'EMPRESA 20666666669', 'cert_vence_manual' => $real])
+            ->assertRedirect(route('admin.clientes.index'));
+        $this->assertNull($empresa->fresh()->cert_vence_manual, 'Guardar sin tocar la fecha no la vuelve manual: sigue al certificado que suba');
+    }
+
     public function test_el_cliente_ve_el_manual_y_si_no_hay_el_real(): void
     {
         $empresa = $this->empresa('20666666668', 300, null);
