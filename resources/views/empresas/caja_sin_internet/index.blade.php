@@ -33,7 +33,7 @@
             }));
 
             return {
-                p: null, cargando: true, online: navigator.onLine, agente: null, agenteMotivo: '', pendientes: 0, errores: 0, nombrePc: '', subiendo: false,
+                p: null, bloqueo: null, cargando: true, online: navigator.onLine, agente: null, agenteMotivo: '', pendientes: 0, errores: 0, nombrePc: '', subiendo: false,
                 vista: 'venta', busqueda: '', categoria: null, carrito: [], mesasAbiertas: [], mesa: null, elegirPresentacion: null,
                 cobro: null, ventas: [], aviso: null, avisoTipo: 'ok', procesando: false, volvio: false, subidasAlVolver: 0, pedidosCobrados: [],
                 ultima: null, enviarCocina: true, pisoActual: null, pvResultados: [], pvActivo: 0, pvAbierto: false, pvMedio: null, pvMonto: '',
@@ -43,10 +43,13 @@
                     this.nombrePc = C.pcLocal();
                     if (this.online) {
                         try { this.p = this.nombrePc ? await C.actualizarPaquete() : (await C.activarSola() ? await C.paquete() : null); this.nombrePc = this.p?.pc || ''; } catch (e) {
-                            if (e.message === 'SESION') this.avisar('Tu sesión venció. Ingresa de nuevo al sistema para subir las ventas.', 'error');
+                            if (e.message === 'SUSPENDIDA') { /* la pantalla de bloqueo lo dice */ }
+                            else if (e.message === 'SESION') this.avisar('Tu sesión venció. Ingresa de nuevo al sistema para subir las ventas.', 'error');
                             else if (!this.p) this.avisar(e.message, 'error');
                         }
                     }
+                    // Empresa suspendida o demasiados días sin conectarse: la caja no abre (las ventas ya hechas siguen guardadas)
+                    this.bloqueo = await C.bloqueo();
                     this.cargando = false;
                     // Comercios (sin mesas) abren en la vista de Punto de venta; se recuerda la última que usó
                     if (this.p) {
@@ -65,7 +68,7 @@
                     });
                     window.addEventListener('offline', () => { this.online = false; });
                     window.addEventListener('caja-offline-sincronizada', () => this.refrescar());
-                    setInterval(async () => { await this.revisarAgente(); if (this.online) this.subir(true); }, 60000);
+                    setInterval(async () => { await this.revisarAgente(); if (this.online) await this.subir(true); this.bloqueo = await C.bloqueo(); }, 60000);
                 },
 
                 /** El agente de impresión de esta PC: si no responde, por qué (se muestra arriba y al imprimir) */
@@ -541,7 +544,27 @@
     <div x-show="cargando" class="flex-1 flex items-center justify-center text-gray-500">Cargando…</div>
 
     {{-- Esta PC aún no es caja sin internet --}}
-    <div x-show="!cargando && !p" class="flex-1 flex items-center justify-center p-4">
+    {{-- Caja cerrada: empresa suspendida o muchos días sin conectarse --}}
+    <div x-show="!cargando && bloqueo" class="flex-1 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow p-6 max-w-md w-full space-y-3 text-center">
+            <div class="text-5xl">🔒</div>
+            <template x-if="bloqueo === 'suspendida'">
+                <div class="space-y-2">
+                    <h1 class="text-lg font-bold">Empresa suspendida</h1>
+                    <p class="text-sm text-gray-600">Regulariza tu pago para seguir vendiendo. Las ventas ya hechas en esta PC no se pierden.</p>
+                </div>
+            </template>
+            <template x-if="bloqueo === 'sin_conexion'">
+                <div class="space-y-2">
+                    <h1 class="text-lg font-bold">Conéctate a internet</h1>
+                    <p class="text-sm text-gray-600">Esta caja lleva más de <span x-text="window.CajaOffline.DIAS_SIN_CONEXION"></span> días sin conectarse. Conéctala para seguir vendiendo.</p>
+                </div>
+            </template>
+            <a href="{{ url('/') }}" class="block py-3 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700">Volver a intentar</a>
+        </div>
+    </div>
+
+    <div x-show="!cargando && !p && !bloqueo" class="flex-1 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow p-6 max-w-md w-full space-y-3">
             <h1 class="text-lg font-bold">Activar esta PC como caja sin internet</h1>
             <p class="text-sm text-gray-600">Las PCs de caja se activan solas al usar el sistema con el turno abierto. Si esta no se activó, ponle un nombre: guardará los productos, precios y mesas, y tendrá su propia serie de comprobantes.</p>
@@ -555,7 +578,7 @@
         </div>
     </div>
 
-    <template x-if="!cargando && p">
+    <template x-if="!cargando && p && !bloqueo">
         <div class="flex-1 flex min-h-0">
             {{-- Izquierda: productos / mesas / ventas --}}
             <section class="flex-1 flex flex-col min-w-0">

@@ -5,7 +5,7 @@
  * esos datos, imprime directo con el agente de la PC (http://127.0.0.1:17777) y guarda las ventas en la PC.
  * Al volver el internet las sube solas (cualquier pantalla del sistema abierta lo hace) y ahí se envían a SUNAT.
  *
- * window.CajaOffline: paquete(), actualizarPaquete(), siguienteNumero(), guardarVenta(), pendientes(), sincronizar(),
+ * window.CajaOffline: paquete(), actualizarPaquete(), bloqueo(), siguienteNumero(), guardarVenta(), pendientes(), sincronizar(),
  *                     mesas(), guardarMesa(), borrarMesa(), imprimir(), agenteDisponible(), ticketVenta(), ticketComanda(),
  *                     ticketPrecuenta(), totales(), numeroLetras(), mantener()
  */
@@ -76,14 +76,34 @@
     async function actualizarPaquete(nombre) {
         if (!CFG.paquete) throw new Error('Falta la dirección del paquete.');
         const r = await fetch(CFG.paquete + '?pc=' + encodeURIComponent(nombre || pcLocal()), { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+        // Empresa suspendida (falta de pago): queda anotado en la PC para que la caja no abra aunque le quiten el internet
+        if (r.headers.get('X-Tushpa-Suspendida')) {
+            await escribir('kv', true, 'suspendida');
+            throw new Error('SUSPENDIDA');
+        }
         if (r.status === 401 || r.redirected) throw new Error('SESION');
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) throw new Error(d.mensaje || 'No se pudo bajar los datos de la caja.');
         await escribir('kv', d, 'paquete');
         await escribir('kv', Date.now(), 'paquete_fecha');
+        await escribir('kv', false, 'suspendida');
         try { localStorage.setItem('tushpa_pc', d.pc); } catch (e) { /* sin almacenamiento */ }
         guardarPantalla();
         return d;
+    }
+
+    /** Días que la caja puede vender sin conectarse; pasado eso pide internet (nadie trabaja siempre desconectado) */
+    const DIAS_SIN_CONEXION = 3;
+
+    /**
+     * ¿La caja sin internet debe quedar cerrada? 'suspendida' (la empresa se bloqueó por falta de pago),
+     * 'sin_conexion' (más de DIAS_SIN_CONEXION días sin conectarse) o null (puede vender).
+     */
+    async function bloqueo() {
+        if (await leer('kv', 'suspendida').catch(() => false)) return 'suspendida';
+        const fecha = await leer('kv', 'paquete_fecha').catch(() => 0);
+        if (fecha && Date.now() - fecha > DIAS_SIN_CONEXION * 86400000) return 'sin_conexion';
+        return null;
     }
 
     /** Guarda la pantalla de la caja en la PC (el service worker la sirve desde ahí cuando no hay internet) */
@@ -464,7 +484,7 @@
     }
 
     window.CajaOffline = {
-        pcLocal, activarSola, paquete, actualizarPaquete, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
+        pcLocal, activarSola, paquete, actualizarPaquete, bloqueo, DIAS_SIN_CONEXION, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
         mesas, guardarMesa, borrarMesa, totales, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
         agenteDisponible, agenteEstado, imprimir, mantener, TIPOS,
     };

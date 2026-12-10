@@ -154,7 +154,8 @@ class IdentificarEmpresa
         abort_unless($cliente && (int) ($cliente->marca_id ?? 0) === (int) ($marcaId ?? 0), 404);
 
         if (! $cliente->activo()) {
-            return response()->view('tenancy.suspendido', ['cliente' => $cliente], 503);
+            // La caja sin internet lee esta marca: con ella deja de abrir en la PC aunque después le quiten el internet
+            return response()->view('tenancy.suspendido', ['cliente' => $cliente], 503)->header('X-Tushpa-Suspendida', '1');
         }
 
         Tenancy::conectar($cliente->base_datos);
