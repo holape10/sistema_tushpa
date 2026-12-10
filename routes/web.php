@@ -29,6 +29,7 @@ use App\Http\Controllers\ClinicaRecordatorioController;
 use App\Http\Controllers\ClinicaReporteController;
 use App\Http\Controllers\CobroController;
 use App\Http\Controllers\CocinaController;
+use App\Http\Controllers\CocinaReporteController;
 use App\Http\Controllers\ColegioConfigController;
 use App\Http\Controllers\ColegioController;
 use App\Http\Controllers\ColegioReporteController;
@@ -291,6 +292,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/cocina/ticket/{id}/recuperar', [CocinaController::class, 'recuperar'])->whereNumber('id');
     Route::post('/cocina/configuracion', [CocinaController::class, 'configuracion'])->name('cocina.config');
     Route::post('/cocina/entregado/{ped_id}', [CocinaController::class, 'entregado'])->whereNumber('ped_id');
+    Route::get('/reportes/tiempos-cocina', [CocinaReporteController::class, 'tiempos'])->name('cocina.tiempos');
+    Route::get('/cocina/que-preparar', [CocinaReporteController::class, 'prevision'])->name('cocina.prevision');
     // Llamador: televisor para los clientes con los pedidos para llevar "Preparando" y "¡Listo!"
     Route::get('/llamador', [LlamadorController::class, 'index'])->name('llamador.index');
     Route::get('/llamador/datos', [LlamadorController::class, 'datos'])->name('llamador.datos');

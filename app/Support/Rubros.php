@@ -56,7 +56,7 @@ class Rubros
         'RESTOBAR' => ['icono' => 'fa-utensils', 'nombre' => 'Restobar', 'ejemplos' => 'Restaurante, cafetería, discoteca, bar', 'modulos' => [
             '/comandas', '/comandas/punto-venta', '/promotores', '/discoteca', '/dedicatorias', '/pv', '/punto-venta', '/pisos', '/mesas', '/cocina', '/llamador', '/reservas', '/motorizados', '/delivery', '/delivery/liquidacion', '/delivery/reporte', '/carta/configuracion', '/recetas', '/entradas', '/preparados', '/mermas', '/reportes/consumo-insumos', '/productos?tipo=4', '/productos?tipo=6',
             '/reportes/ventas-vendedor', '/reportes/ventas-delivery', '/reportes/consumo-cajas', '/reportes/descuentos-cortesias', '/control-insumos',
-            '/cupones', '/promociones', '/reportes/propinas', '/metas-mozos', '/encuestas', '/autoservicio',
+            '/cupones', '/promociones', '/reportes/propinas', '/metas-mozos', '/encuestas', '/autoservicio', '/reportes/tiempos-cocina', '/cocina/que-preparar',
         ]],
         'GENERAL' => ['icono' => 'fa-cart-shopping', 'nombre' => 'Comercio general', 'ejemplos' => 'Comercio, ferretería, construcción, lavandería', 'modulos' => [
             '/punto-venta', '/punto-venta-ia', '/pv-movil', '/proformas', '/guias', '/inventarios', '/transferencias', '/kardex/movimiento?tipo=I',
@@ -72,7 +72,7 @@ class Rubros
         ]],
         'HOTELERIA' => ['icono' => 'fa-bed', 'nombre' => 'Hotelería', 'ejemplos' => 'Hotel, hospedaje con restaurante', 'modulos' => [
             '/hotel', '/hotel/reporte', '/reservas', '/comandas', '/comandas/punto-venta', '/promotores', '/pv', '/punto-venta', '/pisos', '/mesas', '/cocina', '/llamador', '/productos?tipo=4',
-            '/reportes/consumo-cajas', '/control-insumos',
+            '/reportes/consumo-cajas', '/control-insumos', '/reportes/tiempos-cocina', '/cocina/que-preparar',
         ]],
         'GIMNASIO' => ['icono' => 'fa-dumbbell', 'nombre' => 'Gimnasio', 'ejemplos' => 'Gimnasio, academia (membresías y control de ingreso)', 'modulos' => [
             '/gimnasio', '/gimnasio/acceso', '/gimnasio/entrenador', '/gimnasio/reporte', '/pv',
