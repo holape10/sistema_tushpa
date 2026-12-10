@@ -41,7 +41,7 @@ class Rubros
         'SIRE' => ['icono' => 'fa-landmark', 'nombre' => 'SIRE y tributos', 'detalle' => 'Propuestas RVIE / RCE de SUNAT y resumen tributario del mes',
             'modulos' => ['/sire/ventas', '/sire/compras', '/sire/credenciales', '/tributos']],
         'PLANILLA' => ['icono' => 'fa-file-signature', 'nombre' => 'Planilla', 'detalle' => 'Trabajadores, planillas y boletas de pago',
-            'modulos' => ['/planilla/trabajadores', '/planilla', '/planilla/parametros']],
+            'modulos' => ['/planilla/trabajadores', '/planilla', '/planilla/parametros', '/planilla/costo-laboral']],
         'ASISTENCIA' => ['icono' => 'fa-user-clock', 'nombre' => 'Asistencia', 'detalle' => 'Marcación, turnos, tareo y reporte de jornadas',
             'modulos' => ['/asistencia', '/asistencia/motivos', '/asistencia/tareo', '/asistencia/jornadas', '/asistencia/matriz', '/asistencia/turnos', '/asistencia/configuracion']],
         'TIENDA' => ['icono' => 'fa-bag-shopping', 'nombre' => 'Tienda virtual', 'detalle' => 'Catálogo en línea con pedidos (según su plan)',

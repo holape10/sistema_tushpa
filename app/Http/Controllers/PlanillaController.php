@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Contabilidad\Contabilidad;
+use App\Support\CostoLaboral;
 use App\Support\Excel;
 use App\Support\Planilla;
 use Illuminate\Http\Request;
@@ -82,6 +83,29 @@ class PlanillaController extends Controller
                 'calcular_quinta' => $request->boolean('calcular_quinta'), 'updated_at' => now()]);
 
         return back()->with('success', "Parámetros de {$d['anio']} guardados.");
+    }
+
+    // ================================================================== COSTO LABORAL
+
+    /** Cuánto de lo vendido se va en el personal, mes a mes, y a qué horas sobra o falta gente (solo lee) */
+    public function costoLaboral(Request $request)
+    {
+        $user = Auth::user();
+        abort_unless($user->esAdmin() || $user->tieneModulo('/planilla/costo-laboral') || $user->contadorCon('/planilla'), 403, 'No tienes acceso a esta pantalla.');
+        $periodo = preg_replace('/\D/', '', (string) $request->get('periodo', now()->format('Ym')));
+        if (! preg_match('/^\d{6}$/', $periodo)) {
+            $periodo = now()->format('Ym');
+        }
+        $sucursal = (int) $user->id_empresa_negocio;
+        $ruc = (string) $user->IdEmpresa;
+        $meses = CostoLaboral::meses($sucursal, $ruc, $periodo);
+
+        return view('empresas.planilla.costo_laboral', [
+            'periodo' => $periodo,
+            'meses' => $meses,
+            'actual' => end($meses),
+            'porHora' => CostoLaboral::porHora($sucursal, $periodo),
+        ]);
     }
 
     // ================================================================== PLANILLAS

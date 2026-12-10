@@ -129,6 +129,25 @@ class AsistenciaController extends Controller
         return $this->intentar($e, 'LECTOR', $request->ip());
     }
 
+    /**
+     * Marcación con la cara: la cámara del kiosko reconoce al trabajador comparando con su foto de Usuarios (en el mismo
+     * equipo, con face-api.js) y manda a quién reconoció. Las mismas reglas que con el DNI (local, turno, autorización).
+     */
+    public function marcarCara(Request $request)
+    {
+        $request->validate(['emp_id' => 'required|integer']);
+        $sucursal = $this->sucursal();
+        if (! Asistencia::ipPermitida($sucursal, $request->ip())) {
+            return response()->json(['success' => false, 'message' => 'Equipo fuera del local (IP no permitida).']);
+        }
+        $e = $this->empleado((int) $request->emp_id, $sucursal);
+        if (! $e) {
+            return response()->json(['success' => false, 'message' => 'Ese trabajador no tiene asistencia en esta sucursal.']);
+        }
+
+        return $this->intentar($e, 'CARA', $request->ip());
+    }
+
     private function intentar(object $e, string $origen, string $ip)
     {
         $s = Asistencia::situacion($e->emp_id);

@@ -34,6 +34,8 @@
                     <input x-ref="dni" x-model="dni" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="[ ESCANEA TU DNI AQUÍ ]"
                            class="flex-1 min-w-0 h-14 rounded-2xl border-0 bg-white text-slate-800 text-2xl font-black tracking-[0.2em] text-center placeholder:text-slate-300 placeholder:text-base placeholder:tracking-widest focus:ring-4 focus:ring-amber-300">
                     <button class="h-14 px-5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-black"><i class="fas fa-check"></i></button>
+                    <button type="button" x-show="conFoto" @click="abrirCara()" title="Marcar con la cara"
+                            class="h-14 px-4 rounded-2xl bg-white/15 hover:bg-white/25 font-black whitespace-nowrap"><i class="fas fa-face-smile"></i> <span class="hidden sm:inline">Cara</span></button>
                 </form>
             </div>
         </div>
@@ -100,6 +102,19 @@
         </div>
     </div>
 
+    {{-- Modal: marcar con la cara --}}
+    <div x-show="modal === 'cara'" x-cloak class="fixed inset-0 z-40 bg-slate-900/80 flex items-center justify-center p-4" @click.self="cerrar()">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-5 text-center">
+            <h2 class="text-lg font-black text-slate-800"><i class="fas fa-face-smile text-indigo-600"></i> Mira a la cámara</h2>
+            <div class="relative mt-3 rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3]">
+                <video x-ref="video" autoplay muted playsinline class="w-full h-full object-cover -scale-x-100"></video>
+                <div class="absolute inset-8 rounded-[45%] border-4 border-dashed pointer-events-none" :class="cara.reconocido ? 'border-emerald-400' : 'border-white/60'"></div>
+            </div>
+            <p class="mt-3 text-sm font-semibold" :class="cara.error ? 'text-rose-600' : 'text-slate-500'" x-text="cara.texto"></p>
+            <button type="button" @click="cerrar()" class="mt-3 w-full py-3 rounded-xl bg-slate-100 font-bold text-slate-600 hover:bg-slate-200">Cerrar</button>
+        </div>
+    </div>
+
     {{-- Modal autorización del administrador --}}
     <div x-show="modal === 'auth'" x-cloak class="fixed inset-0 z-40 bg-slate-900/70 flex items-center justify-center p-4" @click.self="cerrar()">
         <form @submit.prevent="autorizar()" class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -151,7 +166,10 @@
             const R = {
                 estado: @json(route('asistencia.estado')), lector: @json(route('asistencia.lector')),
                 qr: @json(url('asistencia/qr')), autorizar: @json(route('asistencia.autorizar')),
+                cara: @json(route('asistencia.cara')), faceapi: @json(asset('vendor/face-api')),
             };
+            // Qué tan parecida debe ser la cara a la foto (más bajo = más estricto) y cuántas lecturas seguidas deben coincidir
+            const UMBRAL_CARA = 0.45, LECTURAS_IGUALES = 2, SEGUNDOS_SIN_RECONOCER = 8;
             const ESTILOS = {
                 trabajando: { nombre: 'Trabajando', tarjeta: 'bg-emerald-50 border-emerald-300', avatar: 'bg-emerald-500', etiqueta: 'bg-emerald-500 text-white', punto: 'bg-emerald-400' },
                 refrigerio: { nombre: 'Refrigerio', tarjeta: 'bg-amber-50 border-amber-300', avatar: 'bg-amber-500', etiqueta: 'bg-amber-400 text-amber-950', punto: 'bg-amber-400' },
@@ -170,6 +188,8 @@
                 tarjetas, motivos, reloj: '', fecha: '', dni: '', buscar: '', filtro: '', modal: null, enviando: false,
                 qr: { svg: '', empleado: '', accion: '', restante: 0, total: 90, id: null, marcas: 0 },
                 auth: {}, aviso: { visible: false, ok: true, texto: '', foto: null }, _timerQr: null, _timerAviso: null,
+                cara: { texto: '', error: false, reconocido: false }, _caras: null, _stream: null, _bucle: null,
+                get conFoto() { return this.tarjetas.some(t => t.foto); },
 
                 iniciar() {
                     this.tic(); setInterval(() => this.tic(), 1000);
@@ -252,7 +272,103 @@
                     this.refrescar();
                 },
 
+                // ------------------------------------------------ marcar con la cara (todo se reconoce en este equipo)
+                cargarScript(src) {
+                    return new Promise((ok, mal) => {
+                        if (window.faceapi) return ok();
+                        const s = document.createElement('script');
+                        s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el reconocimiento facial.'));
+                        document.head.appendChild(s);
+                    });
+                },
+                /** Huella de la cara de cada trabajador sacada de su foto (se guarda en el equipo: la próxima vez es al instante) */
+                async huellas() {
+                    const f = window.faceapi, opciones = new f.TinyFaceDetectorOptions({ inputSize: 416 });
+                    const lista = [];
+                    for (const t of this.tarjetas.filter(t => t.foto)) {
+                        const clave = 'tushpa_cara_' + t.foto;
+                        let huella = null;
+                        try { huella = JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { /* sin almacenamiento */ }
+                        if (!huella) {
+                            try {
+                                const img = await f.fetchImage(t.foto);
+                                const d = await f.detectSingleFace(img, opciones).withFaceLandmarks(true).withFaceDescriptor();
+                                // Sin cara en la foto también se guarda (vacía): no se vuelve a revisar hasta que cambien la foto
+                                huella = d ? Array.from(d.descriptor) : [];
+                                try { localStorage.setItem(clave, JSON.stringify(huella)); } catch (e) { /* lleno: se recalcula */ }
+                            } catch (e) { huella = []; /* la foto no cargó: se intenta de nuevo la próxima vez */ }
+                        }
+                        if (huella.length) lista.push(new f.LabeledFaceDescriptors(String(t.id), [new Float32Array(huella)]));
+                    }
+                    return lista;
+                },
+                async abrirCara() {
+                    this.modal = 'cara';
+                    this.cara = { texto: 'Preparando la cámara…', error: false, reconocido: false };
+                    try {
+                        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este equipo no permite usar la cámara aquí.');
+                        this._stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
+                        this.$refs.video.srcObject = this._stream;
+                        if (!this._caras) {
+                            this.cara.texto = 'Cargando el reconocimiento (solo la primera vez)…';
+                            await this.cargarScript(R.faceapi + '/face-api.js');
+                            const f = window.faceapi;
+                            await Promise.all([f.nets.tinyFaceDetector.loadFromUri(R.faceapi + '/model'), f.nets.faceLandmark68TinyNet.loadFromUri(R.faceapi + '/model'),
+                                f.nets.faceRecognitionNet.loadFromUri(R.faceapi + '/model')]);
+                            this.cara.texto = 'Leyendo las fotos de los trabajadores…';
+                            const huellas = await this.huellas();
+                            if (!huellas.length) throw new Error('Ninguna foto de Usuarios muestra bien la cara. Sube fotos de frente.');
+                            this._caras = new f.FaceMatcher(huellas, UMBRAL_CARA);
+                        }
+                        if (this.modal !== 'cara') return this.apagarCamara();
+                        this.cara.texto = 'Acércate y mira de frente';
+                        this.buscarCara();
+                    } catch (e) {
+                        this.cara = { texto: e.name === 'NotAllowedError' ? 'Permite el uso de la cámara en el navegador.' : (e.message || 'No se pudo abrir la cámara.'), error: true, reconocido: false };
+                    }
+                },
+                buscarCara() {
+                    const f = window.faceapi, opciones = new f.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+                    let anterior = null, iguales = 0, inicio = Date.now(), ocupado = false;
+                    clearInterval(this._bucle);
+                    this._bucle = setInterval(async () => {
+                        if (ocupado || this.modal !== 'cara' || this.$refs.video.readyState < 2) return;
+                        ocupado = true;
+                        try {
+                            const d = await f.detectSingleFace(this.$refs.video, opciones).withFaceLandmarks(true).withFaceDescriptor();
+                            const mejor = d ? this._caras.findBestMatch(d.descriptor) : null;
+                            const id = mejor && mejor.label !== 'unknown' ? Number(mejor.label) : null;
+                            iguales = id && id === anterior ? iguales + 1 : (id ? 1 : 0);
+                            anterior = id;
+                            if (id && iguales >= LECTURAS_IGUALES) {
+                                clearInterval(this._bucle);
+                                this.cara.reconocido = true;
+                                return this.marcarCara(id);
+                            }
+                            if (Date.now() - inicio > SEGUNDOS_SIN_RECONOCER * 1000) {
+                                this.cara = { texto: d ? 'No te reconozco. Usa tu DNI o pide que actualicen tu foto.' : 'No veo ninguna cara. Acércate a la cámara.', error: true, reconocido: false };
+                                inicio = Date.now();
+                            }
+                        } finally { ocupado = false; }
+                    }, 350);
+                },
+                async marcarCara(id) {
+                    const t = this.tarjetas.find(x => x.id === id);
+                    this.cara.texto = 'Hola ' + (t ? t.nombre : '') + ', registrando…';
+                    const d = await json(R.cara, { method: 'POST', body: JSON.stringify({ emp_id: id }) }).catch(() => ({ message: 'Sin conexión con el servidor.' }));
+                    this.cerrar();
+                    if (d.require_auth) return this.pedirAutorizacion(d);
+                    this.mostrar(!!d.success, d.message || 'No se pudo registrar.', d.success ? d.foto : null);
+                    if (d.success) this.refrescar();
+                },
+                apagarCamara() {
+                    clearInterval(this._bucle);
+                    this._stream?.getTracks().forEach(t => t.stop());
+                    this._stream = null;
+                },
+
                 cerrar() {
+                    this.apagarCamara();
                     this.modal = null; clearInterval(this._timerQr);
                     this.$nextTick(() => this.$refs.dni.focus());
                 },

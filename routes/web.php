@@ -1378,6 +1378,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/asistencia', [AsistenciaController::class, 'kiosko'])->name('asistencia.kiosko');
     Route::get('/asistencia/estado', [AsistenciaController::class, 'estado'])->name('asistencia.estado');
     Route::post('/asistencia/lector', [AsistenciaController::class, 'marcarLector'])->name('asistencia.lector');
+    Route::post('/asistencia/cara', [AsistenciaController::class, 'marcarCara'])->middleware('throttle:60,1')->name('asistencia.cara');
     Route::get('/asistencia/qr/{emp}', [AsistenciaController::class, 'qr'])->whereNumber('emp')->name('asistencia.qr');
     Route::post('/asistencia/autorizar', [AsistenciaController::class, 'autorizar'])->name('asistencia.autorizar');
 
@@ -1413,6 +1414,7 @@ Route::middleware('auth')->group(function () {
 
     // Planilla y boletas de pago
     Route::get('/planilla', [PlanillaController::class, 'index'])->name('planilla.index');
+    Route::get('/planilla/costo-laboral', [PlanillaController::class, 'costoLaboral'])->name('planilla.costo_laboral');
     Route::post('/planilla/generar', [PlanillaController::class, 'generar'])->name('planilla.generar');
     Route::post('/planilla/fila/{id}', [PlanillaController::class, 'fila'])->whereNumber('id')->name('planilla.fila');
     Route::delete('/planilla/fila/{id}', [PlanillaController::class, 'quitar'])->whereNumber('id')->name('planilla.quitar');
