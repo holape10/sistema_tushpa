@@ -179,6 +179,19 @@ class PlanillaController extends Controller
         return back()->with('success', 'Trabajador quitado de esta planilla.');
     }
 
+    /** Vuelve a leer de Asistencia las faltas, tardanzas y horas extra de cada trabajador (planilla en borrador) */
+    public function traerAsistencia(int $id)
+    {
+        $ruc = $this->ruc();
+        try {
+            $n = Planilla::traerAsistencia($ruc, $id);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['planilla' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $n ? "Asistencia actualizada en {$n} trabajador(es)." : 'La planilla ya estaba al día con la asistencia.');
+    }
+
     public function cerrar(Request $request, int $id)
     {
         $ruc = $this->ruc();

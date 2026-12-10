@@ -1418,6 +1418,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/planilla/generar', [PlanillaController::class, 'generar'])->name('planilla.generar');
     Route::post('/planilla/fila/{id}', [PlanillaController::class, 'fila'])->whereNumber('id')->name('planilla.fila');
     Route::delete('/planilla/fila/{id}', [PlanillaController::class, 'quitar'])->whereNumber('id')->name('planilla.quitar');
+    Route::post('/planilla/{id}/asistencia', [PlanillaController::class, 'traerAsistencia'])->whereNumber('id')->name('planilla.asistencia');
     Route::post('/planilla/{id}/cerrar', [PlanillaController::class, 'cerrar'])->whereNumber('id')->name('planilla.cerrar');
     Route::post('/planilla/{id}/reabrir', [PlanillaController::class, 'reabrir'])->whereNumber('id')->name('planilla.reabrir');
     Route::get('/planilla/{id}/boletas', [PlanillaController::class, 'boletas'])->whereNumber('id')->name('planilla.boletas');

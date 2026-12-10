@@ -55,13 +55,81 @@ class Planilla
         }
         $marcados = DB::table('asistencias')->where('emp_id', $empId)->whereBetween('fecha', [$ini->toDateString(), $hasta->toDateString()])
             ->whereNotNull('check_in_1')->pluck('tardanza_minutos', 'fecha');
-        // Falta = día con turno de trabajo asignado, sin marcación y que no es feriado
-        $feriados = Asistencia::feriados($ini->toDateString(), $hasta->toDateString(), 0);
+        // Falta = día con turno de trabajo asignado, sin marcación y que no es feriado (los nacionales y los que la sucursal
+        // del trabajador registró, igual que el Tareo: si no, un feriado propio de la empresa se descontaba como falta)
+        $sucursal = (int) DB::table('empleado')->where('emp_id', $empId)->value('id_empresa_negocio');
+        $feriados = Asistencia::feriados($ini->toDateString(), $hasta->toDateString(), $sucursal);
         $faltas = DB::table('asistencia_horarios as h')->join('asistencia_turnos as t', 't.id', '=', 'h.turno_id')
             ->where('h.emp_id', $empId)->where('t.tipo', 'TRABAJO')->whereBetween('h.fecha', [$ini->toDateString(), $hasta->toDateString()])
             ->pluck('h.fecha')->filter(fn ($f) => ! isset($marcados[$f]) && ! isset($feriados[$f]))->count();
 
         return ['faltas' => $faltas, 'tardanza' => (int) $marcados->sum()];
+    }
+
+    /**
+     * Horas extra del mes según la asistencia (lo marcado por encima de su jornada, como en el reporte de Jornadas).
+     * Por ley, cada día las 2 primeras horas extra van al 25 % y las siguientes al 35 %.
+     *
+     * @return array{he25: float, he35: float}
+     */
+    public static function horasExtra(int $empId, string $periodo): array
+    {
+        $ini = Carbon::createFromFormat('!Ym', $periodo)->startOfMonth();
+        $fin = $ini->copy()->endOfMonth();
+        $hasta = $fin->lt(today()) ? $fin : today()->subDay();
+        if ($hasta->lt($ini)) {
+            return ['he25' => 0.0, 'he35' => 0.0];
+        }
+        $turnos = [];
+        $he25 = $he35 = 0;
+        foreach (DB::table('asistencias')->where('emp_id', $empId)->whereBetween('fecha', [$ini->toDateString(), $hasta->toDateString()])
+            ->whereNotNull('check_in_1')->get() as $a) {
+            $turno = $a->turno_id ? ($turnos[$a->turno_id] ??= DB::table('asistencia_turnos')->where('id', $a->turno_id)->first()) : null;
+            $extra = Asistencia::jornada($a, $turno)['extra'];
+            $he25 += min($extra, 120);
+            $he35 += max($extra - 120, 0);
+        }
+
+        return ['he25' => round($he25 / 60, 2), 'he35' => round($he35 / 60, 2)];
+    }
+
+    /**
+     * "Traer asistencia": vuelve a leer faltas, tardanzas y horas extra del mes y recalcula cada trabajador de la planilla
+     * en borrador. Lo demás que se escribió a mano (días, bonos, adelantos, otros descuentos) se respeta. Devuelve cuántas
+     * filas cambiaron.
+     */
+    public static function traerAsistencia(string $ruc, int $id): int
+    {
+        return DB::transaction(function () use ($ruc, $id) {
+            $pl = DB::table('planillas')->where('id', $id)->where('IdEmpresa', $ruc)->lockForUpdate()->first();
+            if (! $pl) {
+                throw new \RuntimeException('No se encontró la planilla.');
+            }
+            if ($pl->estado !== 'BORRADOR') {
+                throw new \RuntimeException('La planilla ya está cerrada.');
+            }
+            $p = self::parametros($ruc, (int) substr($pl->periodo, 0, 4));
+            $cambiadas = 0;
+            foreach (DB::table('planilla_detalle')->where('planilla_id', $id)->get() as $d) {
+                $t = self::trabajador($d->emp_id);
+                if (! $t) {
+                    continue;
+                }
+                $a = self::asistencia($d->emp_id, $pl->periodo);
+                $he = self::horasExtra($d->emp_id, $pl->periodo);
+                $nuevo = ['faltas' => $a['faltas'], 'tardanza_min' => $a['tardanza'], 'he25' => $he['he25'], 'he35' => $he['he35']];
+                if ((float) $d->faltas === (float) $nuevo['faltas'] && (int) $d->tardanza_min === $nuevo['tardanza_min']
+                    && (float) $d->he25 === $nuevo['he25'] && (float) $d->he35 === $nuevo['he35']) {
+                    continue;
+                }
+                $f = $nuevo + ['dias' => $d->dias, 'bonos' => $d->bonos, 'adelantos' => $d->adelantos, 'otros_descuentos' => $d->otros_descuentos];
+                DB::table('planilla_detalle')->where('id', $d->id)->update(self::calcular($f, $t, $p));
+                $cambiadas++;
+            }
+            self::totales($id);
+
+            return $cambiadas;
+        });
     }
 
     /** Calcula una fila de la planilla a partir de los datos editables (días, faltas, horas extra, bonos, adelantos…) */

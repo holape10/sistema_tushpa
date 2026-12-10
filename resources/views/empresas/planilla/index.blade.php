@@ -46,6 +46,8 @@
             @if ($editable)
                 <form method="POST" action="{{ route('planilla.generar') }}">@csrf <input type="hidden" name="periodo" value="{{ $periodo }}">
                     <button class="px-4 py-2 rounded-xl bg-white shadow-sm text-sm font-semibold text-gray-700" title="Agrega a los trabajadores nuevos"><i class="fas fa-user-plus"></i> Agregar nuevos</button></form>
+                <form method="POST" action="{{ route('planilla.asistencia', $planilla->id) }}" onsubmit="return confirm('Se reemplazan las faltas, tardanzas y horas extra de cada trabajador con lo marcado en Asistencia. ¿Seguir?')">@csrf
+                    <button class="px-4 py-2 rounded-xl bg-white shadow-sm text-sm font-semibold text-gray-700" title="Faltas, tardanzas y horas extra del mes según Asistencia"><i class="fas fa-user-clock"></i> Traer asistencia</button></form>
                 <form method="POST" action="{{ route('planilla.cerrar', $planilla->id) }}" class="flex items-center gap-2 ml-auto" onsubmit="return confirm('Al cerrar ya no se podrá editar y se registrará el asiento en el Libro diario. ¿Cerrar?')">
                     @csrf <label class="text-sm text-gray-600">Fecha de pago <input type="date" name="fecha_pago" value="{{ now()->toDateString() }}" required class="rounded-lg border-gray-300 text-sm"></label>
                     <button class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold"><i class="fas fa-lock"></i> Cerrar planilla</button></form>
