@@ -26,6 +26,8 @@ use App\Support\PadronRuc;
 use App\Support\PanelDueno;
 use App\Support\Procesos;
 use App\Support\Promociones;
+use App\Support\Sedes\CatalogoCentral;
+use App\Support\Sedes\TorreControl;
 use App\Support\Sunat\BuzonSol;
 use App\Support\Sunat\Comunicados;
 use App\Support\Sunat\ConsultaTickets;
@@ -923,6 +925,26 @@ Artisan::command('telegram:resumenes {--ruc= : Solo esta empresa}', function () 
 })->purpose('Manda por Telegram el resumen de ventas a la hora que eligió cada administrador');
 
 Schedule::command('telegram:resumenes')->everyFifteenMinutes()->withoutOverlapping(14);
+
+// Mis sedes: aplica los precios programados (y termina las promociones) y avisa por Telegram si una sede se pone en rojo
+Artisan::command('sedes:vigilar {--ruc= : Solo esta empresa}', function () {
+    $clientes = Tenancy::activa()
+        ? Cliente::where('estado', 'ACTIVO')->when($this->option('ruc'), fn ($q, $ruc) => $q->where('ruc', $ruc))->get()
+        : collect([null]);
+    $tarea = fn () => [CatalogoCentral::aplicarProgramados(), TorreControl::vigilar()];
+    foreach ($clientes as $cliente) {
+        try {
+            [$precios, $avisos] = $cliente ? Tenancy::en($cliente->base_datos, $tarea) : $tarea();
+            if ($precios || $avisos) {
+                $this->info(($cliente?->ruc ?? 'local').": {$precios} precio(s), {$avisos} aviso(s)");
+            }
+        } catch (Throwable $e) {
+            $this->error(($cliente?->ruc ?? 'local').': '.$e->getMessage());
+        }
+    }
+})->purpose('Precios programados de todas las sedes y avisos de sede en rojo');
+
+Schedule::command('sedes:vigilar')->everyFiveMinutes()->withoutOverlapping(10);
 
 Artisan::command('ventas:cuaderno {archivo : JSON con las hojas del cuaderno (database/seeders/data/...)} {--tipo=13 : 13 = nota de venta, 03 = boleta} {--usuario= : IdUsuario que vende (vacío = el administrador con turno abierto)} {--grabar : Grabar de verdad (sin esto solo revisa y no deja nada)}', function () {
     $ruta = is_file($this->argument('archivo')) ? $this->argument('archivo') : base_path($this->argument('archivo'));

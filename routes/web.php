@@ -138,6 +138,7 @@ use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RequerimientoController;
 use App\Http\Controllers\ReservaController;
 use App\Http\Controllers\RespaldoEmpresaController;
+use App\Http\Controllers\SedesController;
 use App\Http\Controllers\SeguimientoController;
 use App\Http\Controllers\SeguridadController;
 use App\Http\Controllers\SeparadoController;
@@ -293,6 +294,20 @@ Route::middleware('auth')->group(function () {
     Route::post('/cocina/configuracion', [CocinaController::class, 'configuracion'])->name('cocina.config');
     Route::post('/cocina/entregado/{ped_id}', [CocinaController::class, 'entregado'])->whereNumber('ped_id');
     Route::get('/reportes/tiempos-cocina', [CocinaReporteController::class, 'tiempos'])->name('cocina.tiempos');
+    // Mis sedes: torre de control, liga, catálogo central, reparto de mercadería y cliente único (empresas con varias sucursales)
+    Route::controller(SedesController::class)->prefix('sedes')->name('sedes.')->group(function () {
+        Route::get('/', 'torre')->name('torre');
+        Route::get('/torre/datos', 'torreDatos')->name('torre.datos');
+        Route::get('/liga', 'liga')->name('liga');
+        Route::get('/catalogo', 'catalogo')->name('catalogo');
+        Route::post('/catalogo/copiar', 'copiar')->name('catalogo.copiar');
+        Route::post('/catalogo/precios', 'precios')->name('catalogo.precios');
+        Route::post('/catalogo/programar', 'programar')->name('catalogo.programar');
+        Route::post('/catalogo/programar/{id}/anular', 'anularProgramado')->whereNumber('id')->name('catalogo.anular');
+        Route::get('/reparto', 'reparto')->name('reparto');
+        Route::post('/reparto', 'enviar')->middleware('throttle:20,1')->name('reparto.enviar');
+        Route::get('/clientes', 'clientes')->name('clientes');
+    });
     Route::get('/cocina/que-preparar', [CocinaReporteController::class, 'prevision'])->name('cocina.prevision');
     // Llamador: televisor para los clientes con los pedidos para llevar "Preparando" y "¡Listo!"
     Route::get('/llamador', [LlamadorController::class, 'index'])->name('llamador.index');
