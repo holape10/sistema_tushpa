@@ -45,6 +45,12 @@
                 📷 Crear con foto (IA)
             </button>
             --}}
+            @if (in_array(2, \App\Support\Rubros::tiposProducto(), true))
+                <button type="button" @click="$dispatch('cargar-carta')"
+                        class="inline-flex justify-center items-center gap-1 px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 text-white text-sm font-semibold hover:opacity-90 transition whitespace-nowrap">
+                    📖 Cargar carta con foto
+                </button>
+            @endif
             <a href="{{ route('productos.create') }}"
                class="inline-flex justify-center items-center px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition whitespace-nowrap">
                 + Nuevo Producto
@@ -212,4 +218,7 @@
     <div class="mt-4">{{ $productos->links() }}</div>
 
     @include('empresas.productos.partials.crear_voz')
+    @if (in_array(2, \App\Support\Rubros::tiposProducto(), true))
+        @include('empresas.productos.partials.cargar_carta')
+    @endif
 @endsection

@@ -19,6 +19,7 @@ use App\Http\Controllers\CajaSinInternetController;
 use App\Http\Controllers\CambioController;
 use App\Http\Controllers\CampanaController;
 use App\Http\Controllers\CartaController;
+use App\Http\Controllers\CartaFotoController;
 use App\Http\Controllers\CategoriaController;
 use App\Http\Controllers\CentroCostoController;
 use App\Http\Controllers\ClinicaArchivoController;
@@ -1517,6 +1518,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/productos/voz/interpretar', [ProductoVozController::class, 'interpretar'])->middleware('throttle:30,1')->name('productos.voz.interpretar');
     Route::post('/productos/foto/leer', [ProductoVozController::class, 'foto'])->middleware('throttle:30,1')->name('productos.foto.leer');
     Route::post('/productos/voz/crear', [ProductoVozController::class, 'crear'])->middleware('throttle:30,1')->name('productos.voz.crear');
+    Route::post('/productos/carta/leer', [CartaFotoController::class, 'leer'])->middleware('throttle:30,1')->name('productos.carta.leer');
+    Route::post('/productos/carta/crear', [CartaFotoController::class, 'crear'])->middleware('throttle:10,1')->name('productos.carta.crear');
     // Etiquetas con código de barras (ticketera, impresora de etiquetas o PDF)
     // Precios por costo: lo que subió de costo en las compras y ahora gana menos, con el precio que mantiene su ganancia
     Route::get('/productos/precios-costo', [PreciosCostoController::class, 'index'])->name('productos.precios_costo');
