@@ -62,7 +62,7 @@ class AsistenteTest extends FlujoTestCase
             $this->respuesta('end_turn', [['type' => 'text', 'text' => 'Hoy vendiste **S/ 60.00**: 2 lomos saltados.']], 4000, 200),
         ]);
 
-        $this->get(route('asistente.index'))->assertOk()->assertSee('Asistente IA');
+        $this->get(route('asistente.index'))->assertOk()->assertSee('Asistente IA')->assertSee('tushi-saludando')->assertSee('Soy <b>Tushi</b>', false);
         $r = $this->postJson(route('asistente.preguntar'), ['pregunta' => '¿Cuánto vendí hoy?'])->assertOk()->assertJson(['ok' => true]);
 
         $this->assertStringContainsString('<strong>S/ 60.00</strong>', $r->json('html'));

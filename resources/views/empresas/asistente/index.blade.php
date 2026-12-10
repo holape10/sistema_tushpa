@@ -9,8 +9,10 @@
 @endphp
 <div class="max-w-3xl mx-auto flex flex-col" style="min-height: calc(100vh - 9rem)" x-data="asistente(@js($historial), @js($cupo))">
     <div class="bg-white rounded-2xl shadow-sm p-4 sm:p-5 flex flex-wrap items-center gap-3">
+        {{-- Tushi, la mascota: saluda al entrar; triste si el asistente no está disponible --}}
+        <x-tushi :pose="$bloqueo ? 'triste' : 'saludando'" class="w-20 h-20 shrink-0 tushi-flota" />
         <div class="flex-1 min-w-56">
-            <h1 class="text-xl font-extrabold text-gray-800">✨ Asistente IA</h1>
+            <h1 class="text-xl font-extrabold text-gray-800">Tushi · Asistente IA</h1>
             <p class="text-sm text-gray-500">Pregúntale por tus ventas, utilidad, stock, cuentas y contabilidad, escribiendo o hablando 🎤. Si le pides un gráfico, te lo muestra. Solo consulta: no cambia nada.</p>
         </div>
         <div class="text-right">
@@ -25,17 +27,31 @@
 
     <div class="flex-1 mt-4 space-y-3" x-ref="lista">
         <template x-if="!mensajes.length">
+            <div>
+            <div class="flex items-end gap-2 mb-3">
+                <x-tushi pose="senalando" class="w-24 h-24 shrink-0" />
+                <div class="mb-6 rounded-2xl rounded-bl-md bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-800">
+                    ¡Hola! Soy <b>Tushi</b> 🔥 Pregúntame lo que quieras de tu negocio. Por ejemplo:
+                </div>
+            </div>
             <div class="grid sm:grid-cols-2 gap-2">
                 @foreach ($ejemplos as $ejemplo)
                     <button type="button" @click="texto = @js($ejemplo); enviar()" @disabled($bloqueo)
                             class="text-left rounded-xl bg-white p-3 text-sm text-gray-700 shadow-sm ring-1 ring-gray-100 hover:ring-indigo-300 disabled:opacity-50">{{ $ejemplo }}</button>
                 @endforeach
             </div>
+            </div>
         </template>
         <template x-for="(m, i) in mensajes" :key="i">
             <div :class="m.role === 'user' ? 'flex justify-end' : ''">
                 <div x-show="m.role === 'user'" class="max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 text-white px-4 py-2.5 text-sm whitespace-pre-line" x-html="m.html"></div>
-                <div x-show="m.role !== 'user'" class="rounded-2xl rounded-bl-md bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-800">
+                <div x-show="m.role !== 'user'" class="flex items-start gap-2">
+                {{-- Tushi al lado de cada respuesta: la que acaba de llegar, feliz y con un saltito --}}
+                <div class="w-11 h-11 shrink-0 mt-1">
+                    <template x-if="m.nueva"><x-tushi pose="feliz" class="w-11 h-11 tushi-salta" /></template>
+                    <template x-if="!m.nueva"><x-tushi pose="normal" class="w-11 h-11" /></template>
+                </div>
+                <div class="flex-1 min-w-0 rounded-2xl rounded-bl-md bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-800">
                     <div class="asistente-respuesta" x-html="m.html"></div>
                     {{-- Los gráficos que pidió el usuario, debajo de la respuesta --}}
                     <template x-for="(g, j) in (m.graficos || [])" :key="j">
@@ -45,12 +61,17 @@
                         </div>
                     </template>
                 </div>
+                </div>
             </div>
         </template>
-        <div x-show="pensando" x-cloak class="flex items-center gap-2 rounded-2xl bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-500">
-            <span class="h-4 w-4 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin"></span> Revisando tus datos… (puede tomar hasta un minuto)
+        <div x-show="pensando" x-cloak class="flex items-center gap-3 rounded-2xl bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-500">
+            <x-tushi pose="normal" class="w-14 h-14 shrink-0 tushi-piensa" />
+            <span>Tushi está revisando tus datos<span class="tushi-puntos"><span>.</span><span>.</span><span>.</span></span> <span class="text-xs text-gray-400">(puede tomar hasta un minuto)</span></span>
         </div>
-        <p x-show="error" x-cloak class="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm" x-text="error"></p>
+        <div x-show="error" x-cloak class="flex items-center gap-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm">
+            <x-tushi pose="triste" class="w-14 h-14 shrink-0" />
+            <p x-text="error"></p>
+        </div>
     </div>
 
     <form @submit.prevent="enviar()" class="sticky bottom-3 mt-4 flex items-end gap-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-gray-200">
@@ -72,6 +93,9 @@
     .asistente-respuesta th, .asistente-respuesta td { border-bottom: 1px solid #e5e7eb; padding: .3rem .4rem; text-align: left; }
     .asistente-respuesta h1, .asistente-respuesta h2, .asistente-respuesta h3 { font-weight: 800; margin: .4rem 0; }
     .asistente-respuesta code { background: #f3f4f6; padding: 0 .2rem; border-radius: .25rem; }
+    .tushi-puntos span { animation: tushi-punto 1.2s infinite; opacity: 0; font-weight: 800; }
+    .tushi-puntos span:nth-child(2) { animation-delay: .2s; } .tushi-puntos span:nth-child(3) { animation-delay: .4s; }
+    @keyframes tushi-punto { 0%, 20% { opacity: 0; } 40%, 80% { opacity: 1; } 100% { opacity: 0; } }
 </style>
 @endsection
 
@@ -145,7 +169,14 @@
                         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
                         body: JSON.stringify({ pregunta }) });
                     const d = await r.json().catch(() => ({ ok: false, mensaje: 'Error del servidor (' + r.status + ').' }));
-                    if (d.ok) { this.mensajes.push({ role: 'assistant', html: d.html, graficos: d.graficos || [] }); this.cupo = d.cupo; }
+                    if (d.ok) {
+                        // La respuesta nueva llega con Tushi feliz; a los segundos vuelve a su cara normal
+                        this.mensajes.forEach(m => { m.nueva = false; });
+                        const m = { role: 'assistant', html: d.html, graficos: d.graficos || [], nueva: true };
+                        this.mensajes.push(m);
+                        setTimeout(() => { this.mensajes[this.mensajes.length - 1] === m && (this.mensajes[this.mensajes.length - 1].nueva = false); }, 3000);
+                        this.cupo = d.cupo;
+                    }
                     else { this.error = d.mensaje || d.message || 'No se pudo responder.'; this.mensajes.pop(); this.texto = pregunta; }
                 } catch (e) { this.error = 'Sin conexión. Intenta de nuevo.'; this.mensajes.pop(); this.texto = pregunta; }
                 this.pensando = false; this.bajar();
