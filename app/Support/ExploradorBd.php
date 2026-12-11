@@ -84,10 +84,7 @@ class ExploradorBd
         }
 
         return Tenancy::en($base, function () use ($tabla, $buscar, $pagina) {
-            $llave = collect(Schema::getIndexes($tabla))->firstWhere('primary', true)['columns'] ?? [];
-            $columnas = collect(Schema::getColumns($tabla))->map(fn ($c) => ['nombre' => $c['name'], 'tipo' => $c['type'], 'nulo' => (bool) $c['nullable'],
-                'llave' => in_array($c['name'], $llave, true), 'auto' => (bool) ($c['auto_increment'] ?? false), 'defecto' => ($c['default'] ?? null) !== null,
-                'editable' => EdicionTabla::columnaEditable($c, $llave)])->values()->all();
+            [$llave, $columnas] = self::estructura($tabla);
             // Se busca en las columnas de texto y números (no en las de claves u ocultas)
             $buscadas = collect($columnas)->filter(fn ($c) => preg_match('/char|text|int|decimal|date/i', $c['tipo']) && ! preg_match('/pass|clave|secret|token|certificado/i', $c['nombre']))
                 ->pluck('nombre')->take(20)->values()->all();
@@ -113,6 +110,52 @@ class ExploradorBd
                 'hay_mas' => $filas->count() > self::POR_PAGINA, 'buscadas' => $buscadas, 'llave' => $llave,
                 'cortados' => $pagina->map(fn ($f) => EdicionTabla::cortados((array) $f))->all()];
         });
+    }
+
+    /**
+     * Llave primaria y columnas de una tabla (de la base activa), con lo que se puede editar de cada una.
+     *
+     * @return array{0: list<string>, 1: list<array{nombre: string, tipo: string, nulo: bool, llave: bool, auto: bool, defecto: bool, editable: bool}>}
+     */
+    private static function estructura(string $tabla): array
+    {
+        $llave = collect(Schema::getIndexes($tabla))->firstWhere('primary', true)['columns'] ?? [];
+        $columnas = collect(Schema::getColumns($tabla))->map(fn ($c) => ['nombre' => $c['name'], 'tipo' => $c['type'], 'nulo' => (bool) $c['nullable'],
+            'llave' => in_array($c['name'], $llave, true), 'auto' => (bool) ($c['auto_increment'] ?? false), 'defecto' => ($c['default'] ?? null) !== null,
+            'editable' => EdicionTabla::columnaEditable($c, $llave)])->values()->all();
+
+        return [$llave, $columnas];
+    }
+
+    /**
+     * Un «SELECT * FROM tabla [WHERE…] [ORDER BY…] [LIMIT…]» de una sola tabla con llave trae filas completas: se pueden editar
+     * igual que al abrir la tabla. Con columnas elegidas, JOIN o subconsultas no se sabe a qué fila va cada cambio: null.
+     *
+     * @param  array{filas: list<array<string, mixed>>}  $resultado
+     * @return array{tabla: string, columnas: list<array<string, mixed>>, filas: list<array<string, mixed>>, llave: list<string>, cortados: list<list<string>>}|null
+     */
+    public static function editableDeConsulta(string $base, string $sql, array $resultado): ?array
+    {
+        if (! preg_match('/^\s*select\s+\*\s+from\s+`?(\w{1,64})`?(.*)$/is', rtrim(trim($sql), ';'), $m)) {
+            return null;
+        }
+        $resto = trim($m[2]);
+        if (($resto !== '' && ! preg_match('/^(where|order\s+by|limit)\b/i', $resto)) || preg_match('/\b(join|union|select|from|into)\b/i', $resto)) {
+            return null;
+        }
+        $tabla = $m[1];
+        if (! self::tablas($base)->contains('tabla', $tabla)) {
+            return null;
+        }
+        [$llave, $columnas] = Tenancy::en($base, fn () => self::estructura($tabla));
+        $filas = $resultado['filas'];
+        // Cada fila debe traer todas las columnas de la tabla (si no, no es la misma tabla o cambió)
+        if (! $llave || ($filas && array_keys($filas[0]) !== array_column($columnas, 'nombre'))) {
+            return null;
+        }
+
+        return ['tabla' => $tabla, 'columnas' => $columnas, 'filas' => $filas, 'llave' => $llave,
+            'cortados' => array_map(fn ($f) => EdicionTabla::cortados((array) $f), $filas)];
     }
 
     /**

@@ -90,7 +90,8 @@ class BaseDatosController extends Controller
             return response()->download($ruta, 'consulta_'.$base.'_'.now()->format('Ymd_His').'.xlsx')->deleteFileAfterSend();
         }
 
-        return $this->pantalla($request, ['resultado' => $resultado]);
+        return $this->pantalla($request, ['resultado' => $resultado,
+            'resultadoEditable' => ExploradorBd::editableDeConsulta($base, $d['sql'], $resultado)]);
     }
 
     /**
@@ -215,7 +216,7 @@ class BaseDatosController extends Controller
             'bases' => ExploradorBd::bases($this->yo()), 'etiquetas' => $this->etiquetas(), 'base' => $base, 'tablas' => $base ? ExploradorBd::tablas($base) : collect(),
             'tabla' => $tabla, 'vista' => $vista, 'errorTabla' => $errorTabla, 'q' => (string) $request->input('q', ''),
             'pagina' => max(1, (int) $request->input('pagina', 1)), 'sql' => (string) $request->input('sql', ''),
-            'resultado' => $extra['resultado'] ?? null, 'error' => $extra['error'] ?? null,
+            'resultado' => $extra['resultado'] ?? null, 'resultadoEditable' => $extra['resultadoEditable'] ?? null, 'error' => $extra['error'] ?? null,
             'tieneClave' => (bool) $this->yo()->clave_bd, 'edicion' => $this->edicionActiva($request) ? (int) $sesion['hasta'] : null,
         ]);
     }

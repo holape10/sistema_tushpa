@@ -158,4 +158,16 @@ class BaseDatosTablaTest extends TestCase
         $this->get(route('admin.basedatos.index', ['base' => $this->base, 'tabla' => self::TABLA]))->assertOk()->assertDontSee('Agregar fila')
             ->assertSee('abre tu segunda clave');
     }
+
+    public function test_un_select_de_una_sola_tabla_se_puede_editar_y_uno_con_columnas_elegidas_no(): void
+    {
+        $this->conClaveAbierta();
+        $this->post(route('admin.basedatos.consulta'), ['base' => $this->base, 'sql' => 'SELECT * FROM '.self::TABLA.' WHERE id IN (1, 3);'])
+            ->assertOk()->assertSee('Agregar fila')->assertSee('SAL')->assertDontSee('AZUCAR')->assertDontSee('secreto');
+
+        $this->post(route('admin.basedatos.consulta'), ['base' => $this->base, 'sql' => 'SELECT nombre FROM '.self::TABLA])
+            ->assertOk()->assertDontSee('Agregar fila')->assertSee('AZUCAR');
+        $this->post(route('admin.basedatos.consulta'), ['base' => $this->base, 'sql' => 'SELECT * FROM '.self::SIN_LLAVE])
+            ->assertOk()->assertDontSee('Agregar fila');
+    }
 }

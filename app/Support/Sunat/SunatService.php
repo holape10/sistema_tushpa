@@ -39,7 +39,10 @@ use Greenter\Ws\Services\ConsultCdrService;
 use Greenter\Ws\Services\SoapClient;
 use Greenter\Ws\Services\SunatEndpoints;
 use Greenter\Ws\Services\WsdlProvider;
+use Greenter\Zip\ZipFileDecompress;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -56,6 +59,9 @@ class SunatService
     public const TIPOS_ELECTRONICOS = ['01', '03', '07', '08'];
 
     public const ESTADOS_REENVIABLES = ['PENDIENTE', 'ERROR', 'RECHAZADO'];
+
+    /** Segundos que un envío espera a que termine otro envío del mismo comprobante (las pruebas lo bajan a 0) */
+    public static int $esperaEnvio = 60;
 
     private const MAX_POR_RESUMEN = 500;
 
@@ -370,6 +376,23 @@ class SunatService
     /** @return array{ok: bool, estado: string, codigo: ?string, mensaje: string} */
     public function enviarComprobante(int $id): array
     {
+        // Un doble clic, dos pestañas o el envío programado a la vez mandaban el mismo comprobante dos veces: el segundo
+        // envío recibía "ya registrado" (1033). Mientras uno se envía, el otro espera su turno y ve el estado ya resuelto.
+        $candado = Cache::lock('sunat-envio:'.DB::connection()->getDatabaseName().':'.$id, 150);
+        try {
+            $candado->block(self::$esperaEnvio);
+        } catch (LockTimeoutException) {
+            throw new RuntimeException('Ese comprobante ya se está enviando. Espera un momento y actualiza la página.');
+        }
+        try {
+            return $this->enviarUno($id);
+        } finally {
+            $candado->release();
+        }
+    }
+
+    private function enviarUno(int $id): array
+    {
         $cab = DB::table('cpe_cabecera')
             ->where('IdCpe_cabecera', $id)
             ->where('id_empresa_negocio', $this->negocio->id_empresa_negocio)
@@ -475,9 +498,37 @@ class SunatService
             file_put_contents($this->rutaArchivo($nombre, 'cdr'), $res->getCdrZip());
         }
         $r = $this->interpretarCdr($res->getCdrResponse());
+        // La constancia es de ese número, pero puede ser de otro comprobante: el cliente ya usó esa serie con otro sistema.
+        // Si SUNAT lo respondió antes de que existiera esta venta, no es nuestra: ese número ya está ocupado.
+        $respondido = self::fechaCdr($res->getCdrZip());
+        if ($r['ok'] && $respondido && $respondido < substr((string) $cab->ccafem, 0, 10)) {
+            return ['ok' => false, 'estado' => 'RECHAZADO', 'codigo' => '1033',
+                'mensaje' => "SUNAT ya tiene el número {$cab->serdoc}-".(int) $cab->numdoc.' de otro comprobante (aceptado el '
+                    .date('d/m/Y', strtotime($respondido)).', antes de esta venta). Ese número ya se usó: cambia la serie y emite de nuevo.'];
+        }
         $r['mensaje'] = 'Constancia recuperada de '.($this->esOse() ? 'el OSE' : 'SUNAT').': '.$r['mensaje'];
 
         return $r;
+    }
+
+    /** Fecha (Y-m-d) en que SUNAT respondió la constancia (CDR), leída del XML dentro del zip */
+    public static function fechaCdr(?string $zip): ?string
+    {
+        if (! $zip) {
+            return null;
+        }
+        try {
+            foreach ((new ZipFileDecompress)->decompress($zip, fn ($n) => str_ends_with(strtolower($n), '.xml')) as $archivo) {
+                if (preg_match('/<cbc:ResponseDate>(\d{4}-\d{2}-\d{2})/', $archivo['content'], $m)
+                    || preg_match('/<cbc:IssueDate>(\d{4}-\d{2}-\d{2})/', $archivo['content'], $m)) {
+                    return $m[1];
+                }
+            }
+        } catch (\Throwable) {
+            // Zip dañado: no se puede saber la fecha
+        }
+
+        return null;
     }
 
     /** Traduce la respuesta de SUNAT a un estado del sistema */

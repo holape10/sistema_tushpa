@@ -315,7 +315,7 @@
 
         {{-- Con la barra escondida, el contenido deja libre la esquina de los 3 palitos: en el celular por arriba
              (el ancho es lo que falta), desde tablet por la izquierda --}}
-        <main class="flex-1 overflow-y-auto {{ $barraCompacta ? 'px-2 pt-14 pb-3 sm:p-6 sm:pl-16' : 'p-4 sm:p-6' }}">
+        <main id="contenido-principal" class="flex-1 overflow-y-auto {{ $barraCompacta ? 'px-2 pt-14 pb-3 sm:p-6 sm:pl-16' : 'p-4 sm:p-6' }}">
             @include('layouts._mantenimiento_sunat')
             {{-- Seguridad: ingresos desde equipos nuevos por revisar (solo el administrador) --}}
             @if (auth()->check() && auth()->user()->esAdmin() && ! request()->routeIs('seguridad.*')
@@ -421,6 +421,20 @@
         })();
     </script>
 @endif
+<script>
+    // Los enlaces a una sección de la misma página (#datos, #impresion…) solo desplazan el contenido: el salto normal del
+    // navegador también movía la página entera hacia arriba y dejaba un espacio en blanco abajo
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href^="#"]');
+        const main = document.getElementById('contenido-principal');
+        const destino = a && a.getAttribute('href').length > 1 ? document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))) : null;
+        if (!destino || !main || !main.contains(destino)) return;
+        e.preventDefault();
+        const margen = parseFloat(getComputedStyle(destino).scrollMarginTop) || 0;
+        main.scrollTo({ top: destino.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - margen, behavior: 'smooth' });
+        history.replaceState(null, '', a.getAttribute('href'));
+    });
+</script>
 @stack('scripts')
 @include('partials.aviso_servicio')
 </body>

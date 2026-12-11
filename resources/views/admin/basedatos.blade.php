@@ -130,7 +130,16 @@
                 @if ($resultado)
                     <section class="rounded-2xl bg-white shadow-sm overflow-hidden">
                         <p class="px-4 py-2 border-b text-sm font-bold">Resultado <span class="font-normal text-slate-500">· {{ number_format($resultado['total']) }} fila(s){{ $resultado['cortado'] ? ' · se muestran las primeras '.count($resultado['filas']) : '' }}</span></p>
-                        @include('admin.partials.tabla_filas', ['filas' => $resultado['filas'], 'titulos' => array_keys($resultado['filas'][0] ?? [])])
+                        @if ($resultadoEditable && $edicion)
+                            {{-- SELECT * de una sola tabla con llave: se edita igual que al abrir la tabla --}}
+                            @include('admin.partials.tabla_editable', ['vista' => $resultadoEditable, 'tabla' => $resultadoEditable['tabla'],
+                                'delicada' => \App\Support\EdicionTabla::delicada($resultadoEditable['tabla'])])
+                        @else
+                            @if ($resultadoEditable && $tieneClave)
+                                <p class="px-4 py-2 border-b text-xs text-slate-500">✏️ Para editar aquí mismo abre tu segunda clave arriba.</p>
+                            @endif
+                            @include('admin.partials.tabla_filas', ['filas' => $resultado['filas'], 'titulos' => array_keys($resultado['filas'][0] ?? [])])
+                        @endif
                     </section>
                 @endif
 
