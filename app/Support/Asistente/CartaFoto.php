@@ -4,6 +4,11 @@ namespace App\Support\Asistente;
 
 use Anthropic\Core\Exceptions\APIConnectionException;
 use Anthropic\Core\Exceptions\APIStatusException;
+use Anthropic\Core\Exceptions\APITimeoutException;
+use Anthropic\Core\Exceptions\AuthenticationException;
+use Anthropic\Core\Exceptions\BadRequestException;
+use Anthropic\Core\Exceptions\OverloadedException;
+use Anthropic\Core\Exceptions\RateLimitException;
 use App\Models\User;
 use App\Support\ImagenProducto;
 use Illuminate\Http\UploadedFile;
@@ -18,8 +23,8 @@ class CartaFoto
 {
     public const EXTENSIONES = 'jpg,jpeg,png,webp';
 
-    /** La letra de una carta es chica: se manda con más detalle que la foto de un paquete */
-    private const LADO_FOTO = 2200;
+    /** La IA achica toda foto a unos 1568 px de lado: mandarla más grande solo la hace más lenta y pesada */
+    private const LADO_FOTO = 1600;
 
     /** Una hoja de carta trae a lo mucho unos 150 platos */
     private const MAX_PLATOS = 200;
@@ -49,7 +54,8 @@ class CartaFoto
         if ($motivo = Asistente::bloqueoComun()) {
             throw new \RuntimeException($motivo);
         }
-        $temporal = tempnam(sys_get_temp_dir(), 'carta').'.webp';
+        $base = tempnam(sys_get_temp_dir(), 'carta');
+        $temporal = $base.'.webp';
         try {
             if (! ImagenProducto::redimensionar($foto->getRealPath(), $temporal, self::LADO_FOTO, ImagenProducto::orientacion($foto->getRealPath()))) {
                 throw new \RuntimeException('No se pudo abrir la foto. Toma una foto JPG o PNG.');
@@ -57,6 +63,7 @@ class CartaFoto
             $imagen = base64_encode((string) file_get_contents($temporal));
         } finally {
             @unlink($temporal);
+            @unlink($base);
         }
         $categorias = DB::table('categorias')->where('id_empresa_negocio', $user->id_empresa_negocio)->orderBy('cat_nom')->limit(80)->pluck('cat_nom')->implode(', ');
         $modelo = ConteoFoto::modelo();
@@ -70,7 +77,7 @@ class CartaFoto
                 'system' => [['type' => 'text', 'text' => 'Pasas al sistema la carta de un restaurante peruano leyendo la foto de una de sus hojas. '
                     .'Devuelve TODOS los platos y bebidas que tienen precio, en el orden de la carta, cada uno con la sección (categoría) en la que está. '
                     .'Si un plato tiene varios tamaños o presentaciones con precio distinto (personal/familiar, 1/4, 1/2, entero, vaso/jarra), devuelve uno por cada tamaño con su precio. '
-                    .'Copia los nombres y precios tal como están impresos: no inventes precios; si uno no se lee, precio null. '
+                    .'La foto puede estar girada o de lado: léela en el sentido del texto. Copia los nombres y precios tal como están impresos: no inventes precios; si uno no se lee, precio null. '
                     .'Si la sección se parece a una categoría existente, usa la existente. Si un plato no tiene sección a la vista, usa la sección de arriba o "CARTA". '
                     .'No incluyas textos que no son platos (horarios, teléfonos, promociones sin precio).']],
                 'outputConfig' => ['format' => ['type' => 'json_schema', 'schema' => self::ESQUEMA]],
@@ -87,8 +94,24 @@ class CartaFoto
             if (! is_array($datos) || empty($datos['es_carta']) || empty($datos['platos'])) {
                 $error = 'No se leen platos en la foto. Tómala de frente, con buena luz y que se lean los precios.';
             }
-        } catch (APIStatusException|APIConnectionException) {
-            $error = 'No se pudo conectar con la IA. Intenta de nuevo en un momento.';
+        } catch (AuthenticationException $e) {
+            report($e);
+            $error = 'La clave de la IA no es válida en el servidor.';
+        } catch (RateLimitException|OverloadedException $e) {
+            $error = 'La IA está ocupada. Intenta de nuevo en un minuto.';
+        } catch (BadRequestException $e) {
+            // Se guarda el motivo real en el registro para poder corregirlo
+            report($e);
+            $error = 'La IA no aceptó la foto ('.mb_substr((string) ($e->getAPIMessage() ?? $e->getMessage()), 0, 120).').';
+        } catch (APIStatusException $e) {
+            report($e);
+            $error = 'La IA no respondió (error '.($e->status ?? '?').'). Intenta de nuevo en un momento.';
+        } catch (APITimeoutException $e) {
+            report($e);
+            $error = 'La IA demoró demasiado. Intenta de nuevo o toma la hoja en dos fotos.';
+        } catch (APIConnectionException $e) {
+            report($e);
+            $error = 'No se pudo conectar con la IA ('.mb_substr($e->getMessage(), 0, 120).').';
         }
         Asistente::anotar($user, 'Cargar carta con foto', $modelo, $uso, 0, $error);
         if ($error) {

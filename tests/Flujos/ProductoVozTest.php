@@ -2,9 +2,12 @@
 
 namespace Tests\Flujos;
 
+use Anthropic\Core\Exceptions\APIStatusException;
 use App\Support\Asistente\Asistente;
 use App\Support\Asistente\ProductoVoz;
 use App\Support\ImagenProducto;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -177,5 +180,19 @@ class ProductoVozTest extends FlujoTestCase
         $this->postJson(route('productos.carta.crear'), ['platos' => [['categoria' => 'POLLOS', 'nombre' => 'POLLO ENTERO', 'precio' => null]]])
             ->assertStatus(422);
         $this->assertFalse(DB::table('productos')->where('pronom', 'POLLO ENTERO')->where('id_empresa_negocio', $this->sucursal)->exists());
+    }
+
+    public function test_si_la_ia_rechaza_la_carta_dice_el_motivo_y_si_esta_ocupada_lo_avisa(): void
+    {
+        $peticion = new Request('POST', 'https://api.anthropic.com/v1/messages');
+        $respuesta = fn (int $codigo, string $mensaje) => new Response($codigo, ['Content-Type' => 'application/json'],
+            json_encode(['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => $mensaje]]));
+        $leer = fn () => $this->post(route('productos.carta.leer'), ['foto' => UploadedFile::fake()->image('carta.jpg', 900, 1200)], ['Accept' => 'application/json'])->json();
+
+        Asistente::$falso = fn () => throw APIStatusException::from($peticion, $respuesta(400, 'image exceeds 5 MB maximum'));
+        $this->assertSame('La IA no aceptó la foto (image exceeds 5 MB maximum).', $leer()['mensaje']);
+
+        Asistente::$falso = fn () => throw APIStatusException::from($peticion, $respuesta(529, 'Overloaded'));
+        $this->assertSame('La IA está ocupada. Intenta de nuevo en un minuto.', $leer()['mensaje']);
     }
 }
