@@ -82,13 +82,19 @@
             <h2 class="font-black text-gray-800 flex-1">💌 Dedicatorias en la pantalla</h2>
             <a href="{{ route('dedicatorias.index') }}" class="h-9 px-3 inline-flex items-center rounded-xl bg-pink-50 text-pink-700 text-sm font-bold">Ver dedicatorias de la noche →</a>
         </div>
-        <p class="text-sm text-gray-500">El cliente paga una dedicatoria (por ejemplo S/ 20) desde el QR de su mesa o con el mozo, y escribe su mensaje en la nota.
-            La caja la aprueba y sale en grande en los televisores. Crea un producto "DEDICATORIA" con su precio y elígelo aquí.</p>
+        <ol class="text-sm text-gray-600 list-decimal pl-5 space-y-0.5">
+            <li>Crea un producto <b>DEDICATORIA</b> tipo <b>Servicio</b> con su precio (ej. S/ 20) y elígelo abajo.</li>
+            <li>El cliente toca <b>💌 Dedicatoria</b> en el QR de su mesa y escribe su mensaje. O el mozo la agrega en la comanda con el mensaje en la nota.</li>
+            <li>Acepta el pedido de la mesa y apruébala en <b>Dedicatorias de la noche</b>: sale en grande en los televisores.</li>
+        </ol>
         <label class="block text-xs font-semibold text-gray-500 max-w-md">Producto de la dedicatoria
             <select x-model.number="config.dedicatoria" @change="guardar()" class="mt-1 w-full h-10 rounded-xl border-gray-300 text-sm">
                 <option value="0">— Sin dedicatorias —</option>
                 @foreach ($todos as $p)<option value="{{ $p->IdProducto }}">{{ $p->pronom }} · S/ {{ number_format($p->propun, 2) }}</option>@endforeach
             </select></label>
+        {{-- Un producto con stock pide existencias: sin stock, la carta QR no deja pedir la dedicatoria --}}
+        <p x-show="@js($todos->whereIn('promocion', [0, 4, 6])->pluck('IdProducto')->map(fn ($id) => (int) $id)->values()).includes(Number(config.dedicatoria))" x-cloak
+           class="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 text-sm max-w-md">Ese producto controla stock. Cámbialo a tipo <b>Servicio</b> para que no se trabe por falta de stock.</p>
     </section>
 
     {{-- Rey de la noche --}}

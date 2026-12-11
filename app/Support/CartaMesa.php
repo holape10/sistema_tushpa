@@ -56,7 +56,8 @@ class CartaMesa
         $lineas = null;
         $total = null;
         if ($tipo === 'PEDIDO') {
-            $lineas = self::lineasDeCarta($suc, $items);
+            // Modo discoteca: la dedicatoria se pide desde su botón aunque el producto no esté en la carta
+            $lineas = self::lineasDeCarta($suc, $items, Discoteca::productoDedicatoria($suc));
             $total = round(collect($lineas)->sum(fn ($l) => $l['precio'] * $l['cantidad']), 2);
         } else {
             // Llamar al mozo o pedir la cuenta: si ya hay una igual esperando, no se repite
@@ -90,14 +91,21 @@ class CartaMesa
      *
      * @return array<int, array{IdProducto: int, presentacion: ?int, factor: float, nombre: string, precio: float, cantidad: float, nota: string, opciones: ?array, opciones_texto: string}>
      */
-    public static function lineasDeCarta(int $suc, array $items): array
+    public static function lineasDeCarta(int $suc, array $items, ?array $dedicatoria = null): array
     {
         $carta = collect(Carta::categorias($suc))->flatMap(fn ($c) => $c['productos'])->keyBy('id');
+        if ($dedicatoria) {
+            $carta[$dedicatoria['id']] = ['id' => $dedicatoria['id'], 'nombre' => $dedicatoria['nombre'], 'precio' => $dedicatoria['precio'], 'presentaciones' => [], 'opciones' => []];
+        }
         $lineas = [];
         foreach ($items as $item) {
             $producto = $carta[(int) $item['id']] ?? null;
             if (! $producto) {
                 throw new \RuntimeException('Uno de los productos ya no está en la carta. Actualiza la página y vuelve a armar tu pedido.');
+            }
+            // Una dedicatoria sin mensaje no tiene qué mostrar en la pantalla
+            if ($dedicatoria && $producto['id'] === $dedicatoria['id'] && trim((string) ($item['nota'] ?? '')) === '') {
+                throw new \RuntimeException('Escribe el mensaje de tu dedicatoria.');
             }
             $presentacion = ! empty($item['presentacion']) ? collect($producto['presentaciones'])->firstWhere('id', (int) $item['presentacion']) : null;
             if (! empty($item['presentacion']) && ! $presentacion) {

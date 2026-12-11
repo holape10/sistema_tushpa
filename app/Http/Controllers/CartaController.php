@@ -44,7 +44,7 @@ class CartaController extends Controller
             'pedidoMesa' => $pedidoMesa ? ['id' => (int) $fila->mes_id, 'k' => (string) $request->query('k')] : null,
             // Modo discoteca en la mesa: la bolsa de tragos en vivo y la dedicatoria para la pantalla
             'bolsa' => $pedidoMesa ? Discoteca::bolsaPantalla($negocio->id_empresa_negocio) : [],
-            'dedicatoria' => $pedidoMesa ? (Discoteca::config($negocio->id_empresa_negocio)['dedicatoria'] ?: null) : null,
+            'dedicatoria' => $pedidoMesa ? Discoteca::productoDedicatoria($negocio->id_empresa_negocio) : null,
             'delivery' => $delivery,
             'mediosPago' => array_diff_key(Delivery::MEDIOS_PAGO, ['PAGADO' => 1]),
             'conTarifas' => $delivery && Delivery::tarifas($negocio->id_empresa_negocio),

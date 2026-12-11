@@ -270,6 +270,8 @@ class Discoteca
             ->where('p.id_empresa_negocio', $suc)->where('d.estadoitem', '!=', 'Eliminado')->where('d.ped_det_id', '>', $despuesDe)
             ->whereBetween('d.fecha_hora', [$ahora->copy()->subMinutes(3), $ahora])
             ->whereRaw('d.ped_det_can * d.ped_det_pre >= ?', [$desde])
+            // La dedicatoria sale con su propio mensaje, no como "¡Salud!"
+            ->when(self::config($suc)['dedicatoria'], fn ($q, $id) => $q->where('d.IdProducto', '!=', $id))
             ->orderBy('d.ped_det_id')->limit(5)
             ->get(['d.ped_det_id', 'd.descripcion', 'd.ped_det_can', 'm.mes_nom', 'pi.pis_nom'])
             ->map(fn ($l) => ['id' => (int) $l->ped_det_id, 'mesa' => (string) ($l->mes_nom ?? 'Barra'), 'zona' => (string) ($l->pis_nom ?? ''),
@@ -277,6 +279,34 @@ class Discoteca
     }
 
     // ------------------------------------------------------------------ dedicatorias
+
+    /**
+     * El producto de la dedicatoria tal como se cobra (con su precio del momento). No necesita estar en la carta:
+     * en el QR de la mesa sale su propio botón, aunque el producto no tenga categoría visible.
+     *
+     * @return array{id: int, nombre: string, precio: float, tipo: int}|null
+     */
+    public static function productoDedicatoria(int $suc): ?array
+    {
+        $id = self::config($suc)['dedicatoria'];
+        if (! $id) {
+            return null;
+        }
+        $p = DB::table('productos')->where('IdProducto', $id)->where('id_empresa_negocio', $suc)->where('proest', 'Activo')
+            ->first(['IdProducto', 'pronom', 'propun', 'promocion']);
+        if (! $p) {
+            return null;
+        }
+        $precio = (float) (Precios::vigentes([$p])[$p->IdProducto] ?? $p->propun);
+
+        return $precio > 0 ? ['id' => (int) $p->IdProducto, 'nombre' => (string) $p->pronom, 'precio' => $precio, 'tipo' => (int) $p->promocion] : null;
+    }
+
+    /** El mensaje sin lo que agrega la carta QR al pedido ("· PIDIÓ JUAN") */
+    private static function mensajeLimpio(string $texto): string
+    {
+        return trim((string) preg_replace('/\s*·\s*PIDIÓ .*$/u', '', $texto));
+    }
 
     /**
      * Las dedicatorias de la noche: cada línea del producto "Dedicatoria" pedida en una mesa (su mensaje es la nota),
@@ -298,7 +328,7 @@ class Discoteca
             ->where('d.fecha_hora', '>=', self::inicioNoche($suc, $ahora))->orderByDesc('d.ped_det_id')
             ->get(['d.ped_det_id', 'd.item_obs', 'd.fecha_hora', 'm.mes_nom', 'x.estado', 'x.mensaje'])
             ->map(fn ($l) => ['id' => (int) $l->ped_det_id, 'mesa' => (string) ($l->mes_nom ?? 'Barra'),
-                'mensaje' => (string) ($l->mensaje ?? $l->item_obs ?? ''), 'hora' => Carbon::parse($l->fecha_hora)->format('H:i'), 'estado' => $l->estado])->all();
+                'mensaje' => (string) ($l->mensaje ?? self::mensajeLimpio((string) $l->item_obs)), 'hora' => Carbon::parse($l->fecha_hora)->format('H:i'), 'estado' => $l->estado])->all();
     }
 
     /** La caja aprueba (sale en la pantalla ahora) o rechaza una dedicatoria; al aprobar puede corregir el mensaje */
@@ -317,7 +347,7 @@ class Discoteca
     /**
      * Las aprobadas en los últimos 2 minutos (cada televisor muestra cada una una vez).
      *
-     * @return list<array{id: int, mesa: string, mensaje: string}>
+     * @return list<array{id: string, mesa: string, mensaje: string}>
      */
     public static function dedicatoriasPantalla(int $suc, ?Carbon $ahora = null): array
     {
@@ -329,8 +359,9 @@ class Discoteca
         return DB::table('dedicatorias as x')->join('pedidos_detalle as d', 'd.ped_det_id', '=', 'x.ped_det_id')
             ->join('pedidos as p', 'p.ped_id', '=', 'd.ped_id')->leftJoin('mesas as m', 'm.mes_id', '=', 'p.mes_id')
             ->where('x.id_empresa_negocio', $suc)->where('x.estado', 'APROBADA')->whereBetween('x.aprobada_at', [$ahora->copy()->subMinutes(2), $ahora])
-            ->orderBy('x.aprobada_at')->get(['x.id', 'x.mensaje', 'm.mes_nom'])
-            ->map(fn ($x) => ['id' => (int) $x->id, 'mesa' => (string) ($x->mes_nom ?? ''), 'mensaje' => (string) $x->mensaje])->all();
+            ->orderBy('x.aprobada_at')->get(['x.id', 'x.mensaje', 'x.aprobada_at', 'm.mes_nom'])
+            // La clave lleva la hora de aprobación: "Mostrar otra vez" vuelve a salir en los televisores que ya la mostraron
+            ->map(fn ($x) => ['id' => $x->id.'-'.Carbon::parse($x->aprobada_at)->timestamp, 'mesa' => (string) ($x->mes_nom ?? ''), 'mensaje' => (string) $x->mensaje])->all();
     }
 
     // ------------------------------------------------------------------ Rey de la noche
@@ -356,6 +387,24 @@ class Discoteca
         $primero = self::rankingEntre($suc, $inicio, $fin->copy()->subSecond(), false, 1)[0] ?? null;
         if (! $primero) {
             return null;
+        }
+        // Varios televisores consultan a la vez: uno solo corona al rey (si no, se crearían cupones de más)
+        $candado = Cache::lock('rey:'.DB::connection()->getDatabaseName().':'.$suc.':'.$noche, 15);
+        if (! $candado->get()) {
+            return null;
+        }
+        try {
+            return self::coronar($suc, $c, $noche, $inicio, $primero, $ahora);
+        } finally {
+            $candado->release();
+        }
+    }
+
+    /** Crea el rey de esa noche (y su cupón), si otro no lo creó justo antes */
+    private static function coronar(int $suc, array $c, string $noche, Carbon $inicio, array $primero, Carbon $ahora): object
+    {
+        if ($rey = DB::table('reyes_noche')->where('id_empresa_negocio', $suc)->where('noche', $noche)->first()) {
+            return $rey;
         }
         $cupon = null;
         $codigo = null;
@@ -406,7 +455,8 @@ class Discoteca
         $noche = $inicio->format('Ymd');
         $avisos = [];
         $una = function (string $clave, string $titulo, string $texto) use (&$avisos, $suc, $noche) {
-            if (Cache::add("discoteca:{$suc}:{$noche}:{$clave}", 1, now()->addHours(30))) {
+            // La base va en la clave: la sucursal 1 de una empresa no tapa los avisos de la sucursal 1 de otra
+            if (Cache::add('discoteca:'.DB::connection()->getDatabaseName().":{$suc}:{$noche}:{$clave}", 1, now()->addHours(30))) {
                 $avisos[] = ['titulo' => $titulo, 'texto' => $texto];
             }
         };

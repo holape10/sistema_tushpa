@@ -74,7 +74,8 @@
     <main class="max-w-3xl mx-auto px-3 pt-3 pb-4">
         <p x-show="!carrito.length && !q.trim()" class="text-xs text-slate-500 mb-2.5">👆 Toca un plato para agregarlo. Al terminar, toca <b>Ver mi pedido</b> y envíalo al mozo.</p>
         {{-- Modo discoteca: la bolsa de tragos en vivo y la dedicatoria para la pantalla --}}
-        @php $dedicaEnCarta = ($dedicatoria ?? null) ? collect($categorias)->flatMap(fn ($c) => $c['productos'])->firstWhere('id', $dedicatoria ?? null) : null; @endphp
+        {{-- La dedicatoria tiene su propio botón (con su mensaje): no hace falta que el producto esté en la carta --}}
+        @php $dedicaEnCarta = $dedicatoria ?? null; @endphp
         @if (! empty($bolsa))
             <section x-init="iniciarBolsa()" class="mb-3 rounded-2xl bg-gradient-to-br from-purple-900 to-indigo-900 text-white p-3 shadow">
                 <p class="text-sm font-black">📈 Bolsa de tragos <span class="font-normal text-white/70">· precios en vivo</span></p>
@@ -107,6 +108,7 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             @foreach ($categorias as $c)
                 @foreach ($c['productos'] as $p)
+                    @continue($dedicaEnCarta && $p['id'] === $dedicaEnCarta['id'])
                     <button type="button" x-show="enMesa({{ $c['id'] }}, @js($p['nombre'].' '.$p['descripcion'].' '.$c['nombre']))" @click="agregar({{ $p['id'] }})"
                             :class="cantidadDe({{ $p['id'] }}) ? 'ring-2 ring-[color:var(--acento)]' : 'ring-1 ring-slate-200'"
                             class="relative flex min-h-[104px] flex-col rounded-2xl bg-white p-3 text-left shadow-sm active:scale-[.97] transition-transform select-none">
@@ -483,7 +485,8 @@
     <script>
         function carta() {
             const n = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-            const PRODUCTOS = @js($pide ? collect($categorias)->flatMap(fn ($c) => $c['productos'])->mapWithKeys(fn ($p) => [$p['id'] => ['nombre' => $p['nombre'], 'precio' => $p['precio'], 'presentaciones' => $p['presentaciones'], 'opciones' => $p['opciones'] ?? []]]) : []);
+            const PRODUCTOS = @js($pide ? collect($categorias)->flatMap(fn ($c) => $c['productos'])->mapWithKeys(fn ($p) => [$p['id'] => ['nombre' => $p['nombre'], 'precio' => $p['precio'], 'presentaciones' => $p['presentaciones'], 'opciones' => $p['opciones'] ?? []]])
+                ->when($dedicatoria ?? null, fn ($c, $d) => $c->put($d['id'], ['nombre' => $d['nombre'], 'precio' => $d['precio'], 'presentaciones' => [], 'opciones' => []])) : []);
             const LOCAL = @js($local ?? null);
             // Pedido desde la mesa: { id, k } (el QR firmado de la mesa)
             const MESA = @js($pedidoMesa);

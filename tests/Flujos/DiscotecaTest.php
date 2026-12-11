@@ -186,4 +186,42 @@ class DiscotecaTest extends FlujoTestCase
             ->assertSee('Bolsa de tragos')->assertSee('iniciarBolsa()', false);
         $this->assertSame($cuba->IdProducto, $this->getJson(route('carta.bolsa', $this->sucursal))->assertOk()->json('0.id'));
     }
+
+    public function test_la_dedicatoria_se_pide_desde_el_qr_aunque_el_producto_no_este_en_la_carta(): void
+    {
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['carta_activa' => 1, 'carta_pedido_mesa' => 1]);
+        $dedicatoria = $this->producto('DEDICATORIA', 20);
+        // Sin categoría visible: antes el botón no salía y el pedido se rechazaba
+        DB::table('categorias')->where('cat_id', $dedicatoria->cat_id)->update(['visible' => 0]);
+        DB::table('productos')->where('IdProducto', $dedicatoria->IdProducto)->update(['promocion' => 9]);
+        $this->activar(['dedicatoria' => $dedicatoria->IdProducto]);
+        $mesa = $this->mesa('BOX 4');
+        $k = CartaMesa::firma($mesa);
+
+        $this->get(route('carta.ver', ['sucursal' => $this->sucursal, 'mesa' => $mesa, 'k' => $k]))->assertOk()->assertSee('Dedicatoria en la pantalla');
+        $pedir = fn (string $nota) => $this->postJson(route('carta.mesa', [$this->sucursal, $mesa]),
+            ['k' => $k, 'tipo' => 'PEDIDO', 'items' => [['id' => $dedicatoria->IdProducto, 'cantidad' => 1, 'nota' => $nota]]]);
+        $pedir('')->assertStatus(422)->assertJson(['message' => 'Escribe el mensaje de tu dedicatoria.']);
+        $pedir('Feliz cumple Ana')->assertOk();
+        $this->assertSame(20.0, (float) DB::table('carta_solicitudes')->where('mes_id', $mesa)->value('total'));
+    }
+
+    public function test_la_dedicatoria_no_muestra_quien_la_pidio_y_se_puede_mostrar_otra_vez(): void
+    {
+        $dedicatoria = $this->producto('DEDICATORIA', 20);
+        $this->activar(['dedicatoria' => $dedicatoria->IdProducto, 'ranking' => true, 'celebrar_desde' => 10]);
+        $ped = $this->pedido($dedicatoria, 1, $this->mesa('BOX 5'));
+        DB::table('pedidos_detalle')->where('ped_id', $ped)->update(['item_obs' => 'TE AMO LUCIA · PIDIÓ CARLOS']);
+        $token = Discoteca::token($this->sucursal);
+
+        $linea = Discoteca::dedicatorias($this->sucursal)[0];
+        $this->assertSame('TE AMO LUCIA', $linea['mensaje']);
+        $this->assertSame([], Discoteca::celebraciones($this->sucursal), 'La dedicatoria no se celebra como botella.');
+
+        $this->postJson(route('dedicatorias.decidir', $linea['id']), ['aprobar' => true, 'mensaje' => $linea['mensaje']])->assertOk();
+        $primera = $this->getJson(route('pantalla.datos', $token))->json('dedicatorias.0.id');
+        Carbon::setTestNow(now()->addMinute());
+        $this->postJson(route('dedicatorias.decidir', $linea['id']), ['aprobar' => true, 'mensaje' => $linea['mensaje']])->assertOk();
+        $this->assertNotSame($primera, $this->getJson(route('pantalla.datos', $token))->json('dedicatorias.0.id'), 'Mostrar otra vez vuelve a salir.');
+    }
 }

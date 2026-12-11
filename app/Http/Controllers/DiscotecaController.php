@@ -34,7 +34,7 @@ class DiscotecaController extends Controller
         return view('empresas.discoteca.index', [
             'config' => Discoteca::config($suc), 'tragos' => $enBolsa,
             // Para la dedicatoria: cualquier producto de la sucursal (ej. uno llamado "DEDICATORIA" de S/ 20)
-            'todos' => DB::table('productos')->where('id_empresa_negocio', $suc)->where('proest', 'Activo')->orderBy('pronom')->get(['IdProducto', 'pronom', 'propun']),
+            'todos' => DB::table('productos')->where('id_empresa_negocio', $suc)->where('proest', 'Activo')->orderBy('pronom')->get(['IdProducto', 'pronom', 'propun', 'promocion']),
             'reyes' => Discoteca::reyes($suc)->map(fn ($r) => (array) $r + ['whatsapp' => Discoteca::mensajeRey($r, $negocio)])->values(),
             'pantalla' => route('pantalla.ver', Discoteca::token($suc)),
             // Para agregar a la bolsa: los productos que se venden (los que ya están no se repiten)
