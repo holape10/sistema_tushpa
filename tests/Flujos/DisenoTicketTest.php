@@ -110,4 +110,30 @@ class DisenoTicketTest extends FlujoTestCase
         $this->assertStringContainsString("\x1Dv0\x00".chr(31)."\x00", (new Escpos(32))->logo($ruta)->bytes());
         unlink($ruta);
     }
+
+    public function test_la_cocina_con_sonar_pita_con_cada_comanda_y_sin_abrir_un_cajon_de_dinero(): void
+    {
+        $imp = DB::table('configuracion_impresoras')->insertGetId(['descripcion' => 'COCINA', 'tip_conex_imp' => 'COMPARTIDO', 'ruta' => 'COCINA',
+            'columnas' => 42, 'activo' => 1, 'sonar_comanda' => 1, 'abrir_cajon' => 0, 'id_empresa_negocio' => $this->sucursal, 'IdEmpresa' => $this->usuario->IdEmpresa]);
+        $plato = $this->producto('LOMO SALTADO', 20)->IdProducto;
+        DB::table('categorias')->where('cat_id', DB::table('productos')->where('IdProducto', $plato)->value('cat_id'))->update(['impresora' => $imp]);
+        $comanda = fn () => base64_decode((string) DB::table('cola_impresion')->where('id_impresora', $imp)->orderByDesc('id')->value('contenido'));
+        $pitido = "\x1BB\x03\x03";
+        $timbre = "\x1Bp\x00\x19\xFA";
+
+        Impresion::comandaPara($this->sucursal, 'MESA 1', 'P-1', [['IdProducto' => $plato, 'nombre' => 'LOMO SALTADO', 'cantidad' => 1]]);
+        $this->assertStringEndsWith($pitido.$timbre."\x1Bp\x01\x19\xFA", $comanda(), 'Pita y suena el timbre del puerto del cajón.');
+
+        // La misma ticketera con cajón de dinero: solo el pitido, sin abrir la caja en cada comanda
+        DB::table('configuracion_impresoras')->where('Id', $imp)->update(['abrir_cajon' => 1]);
+        Impresion::comandaPara($this->sucursal, 'MESA 1', 'P-2', [['IdProducto' => $plato, 'nombre' => 'LOMO SALTADO', 'cantidad' => 1]]);
+        $this->assertStringEndsWith($pitido, $comanda());
+
+        DB::table('configuracion_impresoras')->where('Id', $imp)->update(['sonar_comanda' => 0]);
+        Impresion::comandaPara($this->sucursal, 'MESA 1', 'P-3', [['IdProducto' => $plato, 'nombre' => 'LOMO SALTADO', 'cantidad' => 1]]);
+        $this->assertStringNotContainsString($pitido, $comanda(), 'Sin marcar: no suena.');
+
+        $this->post(route('impresion.sonido', $imp))->assertSessionHas('success');
+        $this->assertStringContainsString($pitido, $comanda(), 'La prueba de sonido manda el pitido.');
+    }
 }

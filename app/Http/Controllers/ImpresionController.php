@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class ImpresionController extends Controller
@@ -90,6 +91,7 @@ class ImpresionController extends Controller
             'diseno' => 'nullable|in:CLASICO,MODERNO,COMPACTO,EN_LINEA,PERSONALIZADO',
             'predeterminado' => 'nullable|boolean',
             'abrir_cajon' => 'nullable|boolean',
+            'sonar_comanda' => 'nullable|boolean',
             'letra_invertida' => 'nullable|boolean',
             'activo' => 'nullable|boolean',
         ], ['ruta.regex' => 'Para RED escribe la IP (ej. 192.168.1.50 o 192.168.1.50:9100); para COMPARTIDO el nombre con el que compartiste la impresora; para A4 el nombre de la impresora en Windows.'],
@@ -98,6 +100,7 @@ class ImpresionController extends Controller
         return [
             'descripcion' => mb_strtoupper(trim($d['descripcion'])), 'tip_conex_imp' => $d['tip_conex_imp'], 'ruta' => trim($d['ruta']),
             'columnas' => (int) $d['columnas'], 'diseno' => $d['diseno'] ?? 'CLASICO', 'predeterminado' => (int) $request->boolean('predeterminado'),
+        ] + (Schema::hasColumn('configuracion_impresoras', 'sonar_comanda') ? ['sonar_comanda' => (int) $request->boolean('sonar_comanda')] : []) + [
             'abrir_cajon' => (int) $request->boolean('abrir_cajon'), 'letra_invertida' => (int) $request->boolean('letra_invertida'), 'activo' => (int) $request->boolean('activo', true),
         ];
     }
@@ -206,6 +209,17 @@ class ImpresionController extends Controller
         $aviso = Impresion::agenteConectado($this->sucursal()) ? '' : ' (el agente no está conectado: se imprimirá cuando se conecte)';
 
         return back()->with('success', 'Prueba enviada a '.$imp->descripcion.$aviso.'.');
+    }
+
+    /** Manda solo el pitido (y un papelito) para saber si esa ticketera suena */
+    public function pruebaSonido($id)
+    {
+        $this->soloAdmin();
+        $imp = Impresion::impresora((int) $id, $this->sucursal());
+        abort_unless($imp && $imp->tip_conex_imp !== 'WINDOWS', 404);
+        Impresion::pruebaSonido($imp);
+
+        return back()->with('success', 'Prueba de sonido enviada a '.$imp->descripcion.'.');
     }
 
     /** Cuántas copias salen de cada comanda y de cada comprobante */

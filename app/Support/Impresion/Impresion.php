@@ -1128,7 +1128,9 @@ class Impresion
             }
             $p->linea('=')->avanzar(3)->cortar();
 
-            self::encolar($imp, self::conCopias($imp, $p->bytes(), self::copias($sucursal, 'copias_comanda'), false), $anulacion ? 'ANULACION' : 'COMANDA', $referencia.' '.$destino);
+            // Cocina con «Sonar con cada comanda»: pita (o suena su timbre) una vez, al terminar de imprimir
+            $sonido = ($imp->sonar_comanda ?? 0) ? Escpos::para($imp)->sonar(! $imp->abrir_cajon)->bytes() : '';
+            self::encolar($imp, self::conCopias($imp, $p->bytes(), self::copias($sucursal, 'copias_comanda'), false).$sonido, $anulacion ? 'ANULACION' : 'COMANDA', $referencia.' '.$destino);
             $enviados++;
         }
 
@@ -1336,6 +1338,16 @@ class Impresion
     }
 
     // ------------------------------------------------------------------ prueba
+
+    /** Prueba de sonido: un papelito corto y el pitido/timbre, para saber desde lejos si la ticketera suena */
+    public static function pruebaSonido(object $imp): void
+    {
+        $p = Escpos::para($imp);
+        $p->alinear('centro')->tamano(2, 2)->texto('PRUEBA DE SONIDO')->tamano()->texto(now()->format('d/m/Y H:i:s'))
+            ->texto('Si no sonó: no tiene parlante.')->texto('Conecta un timbre al puerto')->texto('del cajón (Cash Drawer).')
+            ->avanzar(3)->cortar()->sonar(! $imp->abrir_cajon);
+        self::encolar($imp, $p->bytes(), 'PRUEBA', 'Prueba de sonido '.$imp->descripcion);
+    }
 
     public static function prueba(object $imp): void
     {

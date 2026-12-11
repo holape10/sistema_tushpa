@@ -10,8 +10,8 @@
                     2 => ['IMPRESO', 'bg-green-100 text-green-700'], 9 => ['ERROR', 'bg-red-100 text-red-700']];
     @endphp
 
-    <div x-data="{ form: null, nueva() { this.form = { id: null, descripcion: '', tip_conex_imp: 'COMPARTIDO', ruta: '', columnas: 42, diseno: 'CLASICO', predeterminado: false, abrir_cajon: false, letra_invertida: false, activo: true }; },
-                   editar(i) { this.form = Object.assign({}, i, { predeterminado: !!+i.predeterminado, abrir_cajon: !!+i.abrir_cajon, letra_invertida: !!+i.letra_invertida, activo: !!+i.activo, diseno: i.diseno || 'CLASICO' }); } }">
+    <div x-data="{ form: null, nueva() { this.form = { id: null, descripcion: '', tip_conex_imp: 'COMPARTIDO', ruta: '', columnas: 42, diseno: 'CLASICO', predeterminado: false, abrir_cajon: false, sonar_comanda: false, letra_invertida: false, activo: true }; },
+                   editar(i) { this.form = Object.assign({}, i, { predeterminado: !!+i.predeterminado, abrir_cajon: !!+i.abrir_cajon, sonar_comanda: !!+(i.sonar_comanda || 0), letra_invertida: !!+i.letra_invertida, activo: !!+i.activo, diseno: i.diseno || 'CLASICO' }); } }">
 
         {{-- Agente --}}
         <div class="bg-white rounded-2xl shadow-sm p-5 mb-5">
@@ -107,7 +107,7 @@
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($impresoras as $i)
                         <tr>
-                            <td class="px-4 py-2 font-semibold text-gray-700">{{ $i->descripcion }} @if ($i->abrir_cajon)<span class="text-xs text-gray-400">(abre cajón)</span>@endif</td>
+                            <td class="px-4 py-2 font-semibold text-gray-700">{{ $i->descripcion }} @if ($i->abrir_cajon)<span class="text-xs text-gray-400">(abre cajón)</span>@endif @if ($i->sonar_comanda ?? 0)<span class="text-xs text-gray-400">🔔</span>@endif</td>
                             <td class="px-4 py-2">{{ ['RED' => 'Red (IP)', 'WINDOWS' => 'A4 / PDF (Windows)'][$i->tip_conex_imp] ?? 'Compartida Windows' }}</td>
                             <td class="px-4 py-2 font-mono text-xs">{{ $i->ruta }}</td>
                             <td class="px-4 py-2 text-center">@if ($i->tip_conex_imp === 'WINDOWS') A4 @else {{ $i->columnas == 32 ? '58 mm' : '80 mm' }} <span class="text-xs text-gray-400">({{ $i->columnas }} car.)</span><span class="block text-[11px] text-gray-400">{{ ['CLASICO' => 'Diseño clásico', 'COMPACTO' => 'Diseño compacto', 'EN_LINEA' => 'Diseño en una línea', 'MODERNO' => 'Diseño moderno', 'PERSONALIZADO' => 'Diseño personalizado'][$i->diseno ?? 'CLASICO'] ?? '' }}</span> @endif</td>
@@ -116,6 +116,7 @@
                             <td class="px-4 py-2 text-right whitespace-nowrap space-x-2">
                                 @if ($i->tip_conex_imp !== 'WINDOWS')<a href="{{ route('impresion.diseno', $i->Id) }}" class="text-emerald-700 font-semibold hover:underline"><i class="fas fa-eye"></i> Diseño y vista previa</a>@endif
                                 <form method="POST" action="{{ route('impresion.prueba', $i->Id) }}" class="inline">@csrf<button class="text-indigo-600 hover:underline"><i class="fas fa-print"></i> Prueba</button></form>
+                                @if ($i->tip_conex_imp !== 'WINDOWS')<form method="POST" action="{{ route('impresion.sonido', $i->Id) }}" class="inline">@csrf<button class="text-amber-600 hover:underline">🔔 Probar sonido</button></form>@endif
                                 <button type="button" @click='editar(@json($i))' class="text-indigo-600 hover:underline">Editar</button>
                                 <form method="POST" action="{{ route('impresion.eliminar', $i->Id) }}" class="inline" onsubmit="return confirm('¿Eliminar la impresora {{ $i->descripcion }}?\n\nLas categorías, cajas y usuarios que la usan quedarán SIN impresora (sus comandas dejarán de salir) hasta que les asignes otra. Para cambiar su nombre o ruta usa Editar.')">
                                     @csrf @method('DELETE')<button class="text-red-600 hover:underline">Eliminar</button></form>
@@ -337,6 +338,8 @@
                     </select></label>
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="predeterminado" value="1" x-model="form.predeterminado" class="rounded"> Impresora de caja por defecto</label>
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="abrir_cajon" value="1" x-model="form.abrir_cajon" class="rounded"> Abrir el cajón de dinero al imprimir comprobantes</label>
+                <label class="flex items-start gap-2 text-sm" x-show="form.tip_conex_imp !== 'WINDOWS'"><input type="checkbox" name="sonar_comanda" value="1" x-model="form.sonar_comanda" class="rounded mt-0.5">
+                    <span>🔔 Sonar con cada comanda <span class="block text-xs text-gray-500">Pita si la ticketera trae parlante, o suena el timbre conectado al puerto del cajón. Pruébalo con «Probar sonido».</span></span></label>
                 <label class="flex items-start gap-2 text-sm" x-show="form.tip_conex_imp !== 'WINDOWS'"><input type="checkbox" name="letra_invertida" value="1" x-model="form.letra_invertida" class="rounded mt-0.5">
                     <span>Letra invertida <span class="block text-xs text-gray-500">Márcalo si el ticket sale con letra muy chica y angosta (sin llegar al borde) y el pie sale grande. Pasa con NES POS E804 y otras ticketeras genéricas. Compruébalo con «Imprimir prueba».</span></span></label>
                 <label class="flex items-center gap-2 text-sm"><input type="hidden" name="activo" value="0"><input type="checkbox" name="activo" value="1" x-model="form.activo" class="rounded"> Activa</label>

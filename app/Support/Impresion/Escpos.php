@@ -299,6 +299,21 @@ class Escpos
         return $this;
     }
 
+    /**
+     * Aviso sonoro: pitido del parlante interno (ESC B, en las ticketeras que lo traen) y un pulso en los dos pines del
+     * puerto del cajón, donde se conecta un timbre externo de cocina (RJ11). La que no tiene parlante lo ignora.
+     * Sin el pulso cuando esa ticketera tiene un cajón de dinero (si no, cada comanda abriría la caja).
+     */
+    public function sonar(bool $porElCajon = true, int $veces = 3): self
+    {
+        $this->buffer .= self::ESC.'B'.chr(max(1, min(9, $veces))).chr(3);
+        if ($porElCajon) {
+            $this->buffer .= self::ESC.'p'."\x00\x19\xFA".self::ESC.'p'."\x01\x19\xFA";
+        }
+
+        return $this;
+    }
+
     /** Pulso al cajón de dinero */
     public function abrirCajon(): self
     {
