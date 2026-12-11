@@ -96,7 +96,11 @@
         #tbody_med_pag td { border-top: 1px solid #f1f5f9; padding: 6px 4px; }
 
         /* Punto de venta (venta directa) */
-        .cat-btn { border: none; color: #fff; font-weight: 700; border-radius: 999px; padding: 6px 14px; margin: 0 4px 6px 0; font-size: 12px; box-shadow: 0 2px 4px rgba(0,0,0,.12); }
+        .cat-btn { border: none; color: #fff; font-weight: 700; border-radius: 999px; padding: 6px 14px; margin: 0; font-size: 12px; box-shadow: 0 2px 4px rgba(0,0,0,.12); }
+        .cats { position: relative; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 6px; padding: 3px; margin-bottom: 4px; max-height: 70px; overflow: hidden; }
+        .cats.abierto { max-height: none !important; }
+        .cats-mas { display: block; margin: 2px 0 8px 3px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-weight: 700; font-size: 12px; border-radius: 999px; padding: 4px 12px; }
+        .cats-mas[hidden] { display: none; }
         .cat-btn.active { outline: 3px solid #f59e0b; outline-offset: 1px; }
         .grid-productos { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 340px; overflow-y: auto; padding: 2px; }
         .product-item-kiosko { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 4px; background: #fff; text-align: center; cursor: pointer; min-height: 80px;

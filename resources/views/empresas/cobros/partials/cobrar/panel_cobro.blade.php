@@ -13,11 +13,43 @@
                 </div>
                 @if ($directa)
                     <div class="tarjeta-b">
-                        <div style="margin-bottom:6px;">
+                        {{-- Con muchas categorías se ven 2 filas; «Ver todas» abre el resto y al elegir una se vuelve a cerrar --}}
+                        <div id="cats" class="cats">
                             @foreach ($categorias as $cat)
                                 <button type="button" class="cat-btn" data-cat-id="{{ $cat->cat_id }}" style="background: {{ $cat->color ?? '#4f46e5' }};">{{ $cat->cat_nom }}</button>
                             @endforeach
                         </div>
+                        <button type="button" id="cats_mas" class="cats-mas" hidden></button>
+                        <script>
+                            (function () {
+                                const c = document.getElementById('cats'), b = document.getElementById('cats_mas'), n = c.children.length;
+                                const etiqueta = () => {
+                                    const act = c.querySelector('.cat-btn.active');
+                                    const oculta = act && act.offsetTop >= c.clientHeight;
+                                    b.textContent = c.classList.contains('abierto') ? 'Menos ▴'
+                                        : (oculta ? act.textContent.trim() + ' · ver todas ▾' : 'Ver todas (' + n + ') ▾');
+                                };
+                                const medir = () => {
+                                    // Cerrado = hasta donde empieza la 3.ª fila (así no se ve media fila cortada)
+                                    const abierto = c.classList.contains('abierto');
+                                    c.classList.add('abierto');
+                                    const filas = [...new Set([...c.children].map((x) => x.offsetTop))].sort((x, y) => x - y);
+                                    c.classList.remove('abierto');
+                                    b.hidden = filas.length <= 2;
+                                    c.style.maxHeight = b.hidden ? '' : (filas[2] - 4) + 'px';
+                                    if (abierto && !b.hidden) c.classList.add('abierto');
+                                    etiqueta();
+                                };
+                                b.addEventListener('click', () => { c.classList.toggle('abierto'); etiqueta(); });
+                                c.addEventListener('click', (e) => {
+                                    if (e.target.closest('.cat-btn')) c.classList.remove('abierto');
+                                    setTimeout(etiqueta);
+                                });
+                                window.addEventListener('resize', medir);
+                                medir();
+                                setTimeout(etiqueta);
+                            })();
+                        </script>
                         <input type="text" id="buscar_producto" class="form-control input-sm" placeholder="🔎 Buscar producto..." style="margin-bottom:8px;" autocomplete="off">
                         <div id="productos_grid" class="grid-productos"><p class="text-muted">Cargando...</p></div>
                     </div>

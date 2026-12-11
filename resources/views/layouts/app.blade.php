@@ -117,7 +117,9 @@
         <form method="POST" action="{{ route('soporte.salir') }}">@csrf<button class="px-3 py-0.5 rounded-lg bg-white/20 hover:bg-white/30">Salir</button></form>
     </div>
 @endisset
-<div class="flex h-screen overflow-hidden">
+{{-- relative: los elementos ocultos con posición absoluta (los radios sr-only de las tarjetas de opciones) quedan dentro del
+     marco; sin eso, al hacerles clic el navegador movía la página entera y dejaba un espacio en blanco abajo --}}
+<div class="relative flex h-screen overflow-hidden">
 
     <!-- Menú lateral -->
     <aside :class="visible ? 'translate-x-0' : '-translate-x-full'"
