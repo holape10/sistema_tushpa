@@ -308,9 +308,12 @@
         <div x-show="form" x-cloak class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" @click.self="form = null">
             <template x-if="form">
             <form method="POST" :action="form.Id ? '{{ url('impresoras') }}/' + form.Id : '{{ route('impresion.guardar') }}'"
-                  class="bg-white rounded-2xl shadow-xl w-full max-w-md p-5 space-y-3">
+                  class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 space-y-3">
                 @csrf
                 <h3 class="font-bold text-gray-800" x-text="form && form.Id ? 'Editar impresora' : 'Nueva impresora'"></h3>
+                {{-- En 2 columnas: datos a la izquierda y opciones a la derecha (en una sola ya no entraba en pantallas bajas) --}}
+                <div class="grid sm:grid-cols-2 gap-x-6 gap-y-3">
+                <div class="space-y-3">
                 <label class="block text-sm">Nombre (ej. CAJA, COCINA, BAR)
                     <input name="descripcion" x-model="form.descripcion" required maxlength="30" class="{{ $in }} uppercase"></label>
                 <label class="block text-sm">Conexión
@@ -336,13 +339,17 @@
                         <option value="MODERNO">Moderno: "1 x 9.00" debajo de cada producto</option>
                         <option value="PERSONALIZADO">Personalizado: lo armas tú (en «Diseño y vista previa»)</option>
                     </select></label>
+                </div>
+                <div class="space-y-3 sm:pt-5">
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="predeterminado" value="1" x-model="form.predeterminado" class="rounded"> Impresora de caja por defecto</label>
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="abrir_cajon" value="1" x-model="form.abrir_cajon" class="rounded"> Abrir el cajón de dinero al imprimir comprobantes</label>
                 <label class="flex items-start gap-2 text-sm" x-show="form.tip_conex_imp !== 'WINDOWS'"><input type="checkbox" name="sonar_comanda" value="1" x-model="form.sonar_comanda" class="rounded mt-0.5">
-                    <span>🔔 Sonar con cada comanda <span class="block text-xs text-gray-500">Pita si la ticketera trae parlante, o suena el timbre conectado al puerto del cajón. Pruébalo con «Probar sonido».</span></span></label>
+                    <span>🔔 Sonar con cada comanda <span class="block text-xs text-gray-500">Pita la ticketera o el timbre del puerto del cajón. Pruébalo con «Probar sonido».</span></span></label>
                 <label class="flex items-start gap-2 text-sm" x-show="form.tip_conex_imp !== 'WINDOWS'"><input type="checkbox" name="letra_invertida" value="1" x-model="form.letra_invertida" class="rounded mt-0.5">
-                    <span>Letra invertida <span class="block text-xs text-gray-500">Márcalo si el ticket sale con letra muy chica y angosta (sin llegar al borde) y el pie sale grande. Pasa con NES POS E804 y otras ticketeras genéricas. Compruébalo con «Imprimir prueba».</span></span></label>
+                    <span>Letra invertida <span class="block text-xs text-gray-500">Si la letra sale muy chica y el pie grande (NES POS E804 y otras genéricas). Compruébalo con «Prueba».</span></span></label>
                 <label class="flex items-center gap-2 text-sm"><input type="hidden" name="activo" value="0"><input type="checkbox" name="activo" value="1" x-model="form.activo" class="rounded"> Activa</label>
+                </div>
+                </div>
                 <div class="flex gap-2 pt-2">
                     <button type="button" @click="form = null" class="flex-1 py-2 rounded-xl bg-gray-100 text-gray-700">Cancelar</button>
                     <button class="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-semibold">Guardar</button>
