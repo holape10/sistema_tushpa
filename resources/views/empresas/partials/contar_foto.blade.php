@@ -3,7 +3,9 @@
 <div id="cf_modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-3">
         <div class="flex items-start justify-between gap-3">
-            <div><p class="text-xs font-bold uppercase text-indigo-600">📷 Contar con foto</p>
+            {{-- Tushi cuenta contigo: el script de abajo le cambia el estado (foto, contando, listo, triste) --}}
+            <x-tushi-vivo id="cf_tushi" estado="reposo" :tam="40" />
+            <div class="flex-1"><p class="text-xs font-bold uppercase text-indigo-600">📷 Contar con foto</p>
                 <p id="cf_producto" class="font-bold text-gray-800"></p></div>
             <button type="button" data-cf="cancelar" class="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
         </div>
@@ -36,6 +38,7 @@
         let actual = null;
 
         const mostrar = (id, si) => $(id).classList.toggle('hidden', !si);
+        const tushi = estado => $('cf_tushi') && ($('cf_tushi').dataset.estado = estado);
         const cerrar = valor => {
             modal.classList.add('hidden'); modal.classList.remove('flex');
             if (actual) { actual.resolver(valor); actual = null; }
@@ -44,6 +47,7 @@
         async function contar(foto) {
             $('cf_vista').src = URL.createObjectURL(foto); mostrar('cf_vista', true);
             mostrar('cf_cargando', true); mostrar('cf_error', false); mostrar('cf_resultado', false); mostrar('cf_usar', false);
+            tushi('buscando');
             const datos = new FormData();
             datos.append('producto', actual.id); datos.append('foto', foto); datos.append('_token', '{{ csrf_token() }}');
             try {
@@ -57,8 +61,10 @@
                 $('cf_aviso').textContent = j.aviso; mostrar('cf_aviso', !!j.aviso);
                 $('cf_cantidad').value = j.cantidad;
                 mostrar('cf_resultado', true); mostrar('cf_usar', true);
+                tushi(j.confianza === 'baja' ? 'pensando' : 'ok');
             } catch (e) {
                 $('cf_error').textContent = e.message; mostrar('cf_error', true);
+                tushi('triste');
             } finally {
                 mostrar('cf_cargando', false);
             }
@@ -82,6 +88,7 @@
             $('cf_producto').textContent = nombre;
             ['cf_vista', 'cf_cargando', 'cf_error', 'cf_resultado', 'cf_usar'].forEach(x => mostrar(x, false));
             modal.classList.remove('hidden'); modal.classList.add('flex');
+            tushi('foto');
             archivo.click();
         });
     })();

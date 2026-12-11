@@ -9,8 +9,12 @@
 @endphp
 <div class="max-w-3xl mx-auto flex flex-col" style="min-height: calc(100vh - 9rem)" x-data="asistente(@js($historial), @js($cupo))">
     <div class="bg-white rounded-2xl shadow-sm p-4 sm:p-5 flex flex-wrap items-center gap-3">
-        {{-- Tushi, la mascota: saluda al entrar; triste si el asistente no está disponible --}}
-        <x-tushi :pose="$bloqueo ? 'triste' : 'saludando'" class="w-20 h-20 shrink-0 tushi-flota" />
+        {{-- Tushi: saluda al entrar, lee mientras escribes, piensa mientras la IA responde y se pone triste si algo falla --}}
+        @if ($bloqueo)
+            <x-tushi-vivo estado="triste" :tam="64" />
+        @else
+            <x-tushi-vivo estado="caminar" :tam="64" ::data-estado="pensando ? 'pensando' : (error ? 'triste' : (texto.trim() ? 'leyendo' : 'reposo'))" />
+        @endif
         <div class="flex-1 min-w-56">
             <h1 class="text-xl font-extrabold text-gray-800">Tushi · Asistente IA</h1>
             <p class="text-sm text-gray-500">Pregúntale por tus ventas, utilidad, stock, cuentas y contabilidad, escribiendo o hablando 🎤. Si le pides un gráfico, te lo muestra. Solo consulta: no cambia nada.</p>
@@ -29,7 +33,7 @@
         <template x-if="!mensajes.length">
             <div>
             <div class="flex items-end gap-2 mb-3">
-                <x-tushi pose="senalando" class="w-24 h-24 shrink-0" />
+                <x-tushi-vivo estado="senalar" :tam="76" />
                 <div class="mb-6 rounded-2xl rounded-bl-md bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-800">
                     ¡Hola! Soy <b>Tushi</b> 🔥 Pregúntame lo que quieras de tu negocio. Por ejemplo:
                 </div>
@@ -48,7 +52,7 @@
                 <div x-show="m.role !== 'user'" class="flex items-start gap-2">
                 {{-- Tushi al lado de cada respuesta: la que acaba de llegar, feliz y con un saltito --}}
                 <div class="w-11 h-11 shrink-0 mt-1">
-                    <template x-if="m.nueva"><x-tushi pose="feliz" class="w-11 h-11 tushi-salta" /></template>
+                    <template x-if="m.nueva"><x-tushi-vivo estado="feliz" :tam="34" /></template>
                     <template x-if="!m.nueva"><x-tushi pose="normal" class="w-11 h-11" /></template>
                 </div>
                 <div class="flex-1 min-w-0 rounded-2xl rounded-bl-md bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-800">
@@ -65,11 +69,11 @@
             </div>
         </template>
         <div x-show="pensando" x-cloak class="flex items-center gap-3 rounded-2xl bg-white shadow-sm ring-1 ring-gray-100 px-4 py-3 text-sm text-gray-500">
-            <x-tushi pose="normal" class="w-14 h-14 shrink-0 tushi-piensa" />
+            <x-tushi-vivo estado="pensando" :tam="44" />
             <span>Tushi está revisando tus datos<span class="tushi-puntos"><span>.</span><span>.</span><span>.</span></span> <span class="text-xs text-gray-400">(puede tomar hasta un minuto)</span></span>
         </div>
         <div x-show="error" x-cloak class="flex items-center gap-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-sm">
-            <x-tushi pose="triste" class="w-14 h-14 shrink-0" />
+            <x-tushi-vivo estado="triste" :tam="44" />
             <p x-text="error"></p>
         </div>
     </div>

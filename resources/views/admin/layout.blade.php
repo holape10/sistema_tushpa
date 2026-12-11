@@ -176,5 +176,6 @@
         </main>
     </div>
 @include('partials.avisos')
+@stack('scripts')
 </body>
 </html>

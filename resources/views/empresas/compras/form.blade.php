@@ -25,8 +25,9 @@
         <form method="POST" action="{{ route('compras.leer') }}" enctype="multipart/form-data" x-data="{ leyendo: false }" @submit="leyendo = true"
               class="rounded-2xl bg-gradient-to-r from-violet-50 to-indigo-50 ring-1 ring-indigo-100 p-4 flex flex-wrap items-center gap-3">
             @csrf
+            <x-tushi-vivo estado="reposo" :tam="44" ::data-estado="leyendo ? 'leyendo' : 'reposo'" />
             <div class="flex-1 min-w-56">
-                <p class="font-bold text-indigo-900">📷 ¿Tienes el comprobante? Deja que el sistema llene la compra</p>
+                <p class="font-bold text-indigo-900">📷 ¿Tienes el comprobante? Deja que Tushi llene la compra</p>
                 <p class="text-xs text-indigo-800">Toma una foto o sube el PDF (lo lee la IA) o el XML de la factura electrónica (exacto y sin costo). Luego solo revisas y guardas.</p>
             </div>
             <label class="h-11 px-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer" :class="leyendo && 'opacity-60 pointer-events-none'">

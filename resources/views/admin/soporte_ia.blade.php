@@ -39,6 +39,7 @@
     @if ($cliente)
         <div class="bg-white rounded-2xl shadow-sm" x-data="soporteIa(@js($historial))">
             <div class="p-4 border-b border-slate-100 flex items-center gap-3">
+                <x-tushi-vivo estado="saludo" :tam="34" ::data-estado="trabajando ? 'buscando' : (error ? 'triste' : 'reposo')" />
                 <p class="flex-1 font-bold">{{ $cliente->razon_social }} <span class="font-normal text-slate-400">· {{ $cliente->ruc }}</span></p>
                 <button type="button" @click="nueva()" x-show="mensajes.length" class="text-sm font-semibold text-slate-500 hover:text-indigo-700">↺ Nueva conversación</button>
             </div>
@@ -62,8 +63,10 @@
                         </div>
                     </div>
                 </template>
-                <p x-show="trabajando" class="text-sm text-indigo-700 font-semibold">⏳ Revisando la base de datos…</p>
-                <p x-show="error" x-text="error" class="rounded-xl bg-rose-50 text-rose-700 text-sm px-3 py-2"></p>
+                <div x-show="trabajando" class="flex items-center gap-2 text-sm text-indigo-700 font-semibold">
+                    <x-tushi-vivo estado="buscando" :tam="40" /> Tushi está revisando la base de datos…</div>
+                <div x-show="error" class="flex items-center gap-2 rounded-xl bg-rose-50 text-rose-700 text-sm px-3 py-2">
+                    <x-tushi-vivo estado="triste" :tam="34" /><p x-text="error"></p></div>
             </div>
             <form @submit.prevent="enviar()" class="p-4 border-t border-slate-100 flex gap-2">
                 <textarea x-model="texto" rows="2" maxlength="2000" placeholder="Ej.: ¿por qué no cuadra la caja del turno 15?" @keydown.enter.prevent="if (!$event.shiftKey) enviar()"

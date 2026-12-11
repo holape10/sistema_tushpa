@@ -161,7 +161,9 @@
     </g>
 </svg>
 
+{{-- Los estilos van al final de la página: así funcionan aunque el primer Tushi esté dentro de un <template> de Alpine --}}
 @once
+@push('scripts')
     <style>
         .tushi { overflow: visible; }
         .tushi .tushi-flama { transform-box: fill-box; transform-origin: 50% 100%; animation: tushi-flama 0.9s ease-in-out infinite alternate; }
@@ -191,4 +193,5 @@
         @keyframes tushi-piensa { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
         @media (prefers-reduced-motion: reduce) { .tushi *, .tushi { animation: none !important; } }
     </style>
+@endpush
 @endonce

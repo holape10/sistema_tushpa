@@ -5,7 +5,10 @@
 {{-- Pasar el cuaderno con foto (IA): una foto por hoja; la IA lee cada línea y la empareja con un producto; se revisa y se registra --}}
 <div x-data="cuadernoFoto()" class="max-w-5xl mx-auto space-y-4">
     <section class="rounded-3xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white p-5 sm:p-6 shadow-lg">
-        <h1 class="text-2xl sm:text-3xl font-black">📒 Pasar el cuaderno con foto (IA)</h1>
+        <div class="flex items-center gap-3">
+            <x-tushi-vivo estado="caminar" :tam="52" ::data-estado="hojas.some(h => h.leyendo) ? 'leyendo' : (hojas.some(h => h.error) ? 'triste' : (hojas.length ? 'ok' : 'reposo'))" />
+            <h1 class="text-2xl sm:text-3xl font-black">📒 Pasar el cuaderno con foto (IA)</h1>
+        </div>
         <p class="mt-1 text-white/90">¿Anotas tus ventas a mano? Tómale foto a cada hoja: la IA lee cada línea, la busca en tus productos y suma.
             Tú revisas, corriges si hace falta y la registras como una venta con la fecha del cuaderno (el stock se descuenta).</p>
         <div class="mt-4 flex flex-wrap items-center gap-3">

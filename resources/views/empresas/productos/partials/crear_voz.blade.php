@@ -5,6 +5,7 @@
      class="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 overflow-y-auto" @click.self="cerrar()" @keydown.escape.window="cerrar()">
     <div class="w-full max-w-3xl my-6 bg-white rounded-2xl shadow-xl overflow-hidden">
         <div class="flex items-center gap-3 px-5 py-4 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white">
+            <x-tushi-vivo estado="saludo" :tam="40" ::data-estado="leyendo > 0 ? 'foto' : (pensando ? 'pensando' : (escuchando ? 'leyendo' : (productos.length ? 'feliz' : 'reposo')))" />
             <p class="flex-1 font-bold" x-text="conFoto ? '📷 Crear productos con foto (IA)' : '🎤 Crear productos con voz (IA)'"></p>
             <button type="button" @click="cerrar()" class="text-2xl leading-none text-white/80 hover:text-white" aria-label="Cerrar">×</button>
         </div>

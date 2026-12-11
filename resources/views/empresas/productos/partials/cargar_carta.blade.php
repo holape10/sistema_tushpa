@@ -3,6 +3,7 @@
      class="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 overflow-y-auto" @click.self="cerrar()" @keydown.escape.window="cerrar()">
     <div class="w-full max-w-4xl my-6 bg-white rounded-2xl shadow-xl overflow-hidden">
         <div class="flex items-center gap-3 px-5 py-4 bg-gradient-to-r from-orange-500 to-rose-600 text-white">
+            <x-tushi-vivo estado="saludo" :tam="40" ::data-estado="leyendo > 0 ? 'foto' : (platos.length ? 'feliz' : 'reposo')" />
             <p class="flex-1 font-bold">📖 Cargar carta con foto (IA)</p>
             <button type="button" @click="cerrar()" class="text-2xl leading-none text-white/80 hover:text-white" aria-label="Cerrar">×</button>
         </div>

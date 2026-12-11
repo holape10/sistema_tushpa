@@ -5,7 +5,10 @@
 {{-- Pedido de WhatsApp (IA): el mensaje o la foto de la lista del cliente → proforma con los productos y precios de la tienda → respuesta con el total --}}
 <div x-data="pedidoWhatsapp()" class="max-w-4xl mx-auto space-y-4">
     <section class="rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 sm:p-6 shadow-lg">
-        <h1 class="text-2xl sm:text-3xl font-black">💬 Pedido de WhatsApp (IA)</h1>
+        <div class="flex items-center gap-3">
+            <x-tushi-vivo estado="caminar" :tam="52" ::data-estado="leyendo ? 'leyendo' : (guardada ? 'aplaudir' : (lineas.length ? 'ok' : 'reposo'))" />
+            <h1 class="text-2xl sm:text-3xl font-black">💬 Pedido de WhatsApp (IA)</h1>
+        </div>
         <p class="mt-1 text-white/90">Copia el mensaje del cliente y pégalo aquí, o sube la foto de su lista. La IA arma el pedido con tus productos y tus precios;
             tú lo revisas, lo guardas como proforma y le respondes con el total en un toque.</p>
     </section>

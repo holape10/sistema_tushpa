@@ -88,7 +88,7 @@ class SireAuditoriaTest extends FlujoTestCase
         };
         DB::connection('central')->beginTransaction();
         try {
-            $this->get(route('sire.detalle', ['periodo' => '202605']))->assertOk()->assertSee('Pregúntale al asistente');
+            $this->get(route('sire.detalle', ['periodo' => '202605']))->assertOk()->assertSee('Pregúntale a Tushi');
             $r = $this->postJson(route('sire.detalle.preguntar'), ['periodo' => '202605', 'pregunta' => '¿Cuánto resta la nota de crédito?'])->assertOk();
             $this->assertStringContainsString('<strong>FC02-168</strong>', $r->json('html'));
             // Lee el mes: cada comprobante y la auditoría

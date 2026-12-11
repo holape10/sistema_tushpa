@@ -4,7 +4,12 @@
 --}}
 <section class="bg-white rounded-2xl shadow-sm overflow-hidden" x-data="asistenteSire()">
     <button type="button" @click="abierto = !abierto" class="w-full flex items-center gap-3 px-4 py-3 text-left">
-        <span class="font-bold text-slate-800">🤖 Pregúntale al asistente</span>
+        @if ($asistente)
+            <x-tushi-vivo estado="triste" :tam="34" />
+        @else
+            <x-tushi-vivo estado="reposo" :tam="34" ::data-estado="pensando ? 'pensando' : (pregunta.trim() ? 'leyendo' : 'reposo')" />
+        @endif
+        <span class="font-bold text-slate-800">Pregúntale a Tushi</span>
         <span class="text-xs text-slate-400 flex-1">«¿Por qué no cuadran las notas de crédito?» · «¿Cuánto suman las facturas de PETROPERÚ?» · «¿Qué me falta revisar?»</span>
         <span x-text="abierto ? '−' : '+'" class="text-slate-400 text-lg w-4 text-center"></span>
     </button>

@@ -8,8 +8,9 @@
                 :title="ia.escuchando ? 'Escuchando… (clic para detener)' : 'Hablar'" aria-label="Hablar">
             <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-14 0m7 7v4m-4 0h8M12 15a3 3 0 003-3V5a3 3 0 00-6 0v7a3 3 0 003 3z"/></svg>
         </button>
+        <x-tushi-vivo estado="saludo" :tam="56" ::data-estado="ia.pensando ? 'pensando' : (ia.escuchando ? 'leyendo' : 'reposo')" />
         <div class="flex-1 min-w-[16rem]">
-            <p class="text-xs font-bold uppercase tracking-widest text-white/70">🤖 Punto Venta IA · habla y yo armo la venta</p>
+            <p class="text-xs font-bold uppercase tracking-widest text-white/70">Punto Venta IA · habla y Tushi arma la venta</p>
             <p class="text-lg font-bold leading-snug mt-0.5"
                x-text="ia.pensando ? 'Pensando…' : (ia.escuchando ? (ia.texto || 'Te escucho…') : (ia.respuesta || 'Toca el micrófono y di, por ejemplo: «2 jabones y una inca kola»'))"></p>
             <p class="text-xs text-white/70 mt-1" x-show="ia.ultimo && !ia.escuchando" x-text="'Dijiste: «' + ia.ultimo + '»'"></p>
