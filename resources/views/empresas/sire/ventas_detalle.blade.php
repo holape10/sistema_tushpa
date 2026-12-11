@@ -117,13 +117,7 @@
         </div>
 
         @include('empresas.sire.partials.dbf_titulos')
-        <div class="space-y-1">
-            @forelse ($dbf as $c)
-                @include('empresas.sire.partials.dbf_fila')
-            @empty
-                <div class="bg-white rounded-2xl shadow-sm p-8 text-center text-slate-500">La propuesta de {{ $nombrePeriodo }} no tiene comprobantes.</div>
-            @endforelse
-        </div>
+        @include('empresas.sire.partials.dbf_lista', ['lista' => $dbf])
     @endunless
 </div>
 

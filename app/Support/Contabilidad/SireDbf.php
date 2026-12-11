@@ -20,6 +20,47 @@ class SireDbf
 {
     public const LIBROS = ['ventas' => Sire::VENTAS, 'compras' => Sire::COMPRAS];
 
+    /** Comprobantes por página en pantalla: un mes de miles de boletas con detalle agotaba la memoria al armarla */
+    public const FILAS_POR_PAGINA = 300;
+
+    /**
+     * La página de comprobantes que se muestra. Con una sola página no se toca nada (los filtros siguen en el navegador);
+     * con varias, el filtro elegido se aplica aquí a todo el mes antes de cortar la página.
+     *
+     * @param  array<int, array<string, mixed>>  $comprobantes
+     * @return array{filas: array<int, array<string, mixed>>, pagina: int, paginas: int, paginado: bool, filtro: string}
+     */
+    public static function pagina(array $comprobantes, string $filtro = 'todos', int $pagina = 1): array
+    {
+        if (count($comprobantes) <= self::FILAS_POR_PAGINA) {
+            return ['filas' => $comprobantes, 'pagina' => 1, 'paginas' => 1, 'paginado' => false, 'filtro' => 'todos'];
+        }
+        if ($filtro !== 'todos') {
+            $comprobantes = array_values(array_filter($comprobantes, fn ($c) => self::cumpleFiltro($c, $filtro)));
+        }
+        $paginas = max(1, (int) ceil(count($comprobantes) / self::FILAS_POR_PAGINA));
+        $pagina = min($paginas, max(1, $pagina));
+
+        return ['filas' => array_slice($comprobantes, ($pagina - 1) * self::FILAS_POR_PAGINA, self::FILAS_POR_PAGINA),
+            'pagina' => $pagina, 'paginas' => $paginas, 'paginado' => true, 'filtro' => $filtro];
+    }
+
+    /** Los mismos filtros de la pantalla (sireDbf.visible en dbf_js), del lado del servidor */
+    private static function cumpleFiltro(array $c, string $filtro): bool
+    {
+        $excluido = (bool) ($c['excluido'] ?? false);
+
+        return match ($filtro) {
+            'descuadre' => ! $excluido && (abs((float) ($c['diferencia'] ?? 0)) >= 0.01 || ! empty($c['alerta'])),
+            'excluidos' => $excluido,
+            'sinxml' => empty($c['lineas']),
+            'sincuenta' => (bool) ($c['sinCtaCargo'] ?? false),
+            'dolares' => ($c['moneda'] ?? 'PEN') === 'USD',
+            'xml' => abs((float) ($c['xml_dif'] ?? 0)) >= 0.01,
+            default => true,
+        };
+    }
+
     /**
      * Columnas de importes del registro impreso (título => montos que suma): en compras por destino del crédito fiscal
      * (como el RCE); en ventas, como el RVIE.

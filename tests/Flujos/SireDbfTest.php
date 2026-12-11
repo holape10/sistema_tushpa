@@ -317,6 +317,21 @@ class SireDbfTest extends FlujoTestCase
         $this->assertStringContainsString('registro_ventas_202605.pdf', $pdf->headers->get('Content-Disposition'));
     }
 
+    public function test_un_mes_con_muchas_ventas_se_ve_por_paginas_y_el_filtro_abarca_todo_el_mes(): void
+    {
+        Storage::fake();
+        $ruc = $this->usuario->IdEmpresa;
+        // 700 boletas; la 650 no cuadra (su total no es base + IGV)
+        $filas = array_map(fn ($n) => "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|03|B001|{$n}||1|45678912|JUAN PEREZ|0.00|100.00|0.00|18.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|"
+            .($n === 650 ? '150.00' : '118.00').'|PEN|1.000|||||||1', range(1, 700));
+        $this->propuesta(Sire::VENTAS, self::RVIE, $filas);
+
+        $this->get(route('sire.ventas.detalle', ['periodo' => '202605']))->assertOk()
+            ->assertSee('Página 1 de 3')->assertSee('B001-1<', false)->assertDontSee('B001-650<', false);
+        $this->get(route('sire.ventas.detalle', ['periodo' => '202605', 'filtro' => 'descuadre']))->assertOk()
+            ->assertSee('B001-650<', false)->assertDontSee('B001-1<', false)->assertDontSee('Página 1 de');
+    }
+
     public function test_ventas_con_sus_cuentas_en_tienfact(): void
     {
         Storage::fake();

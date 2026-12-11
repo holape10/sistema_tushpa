@@ -163,13 +163,7 @@
         @include('empresas.sire.partials.dbf_filtros', ['lista' => $dbf])
 
         @include('empresas.sire.partials.dbf_titulos')
-        <div id="lista-dbf" class="space-y-1 scroll-mt-4">
-            @forelse ($dbf as $c)
-                @include('empresas.sire.partials.dbf_fila')
-            @empty
-                <div class="bg-white rounded-2xl shadow-sm p-8 text-center text-slate-500">La propuesta de {{ $nombrePeriodo }} no tiene comprobantes.</div>
-            @endforelse
-        </div>
+        @include('empresas.sire.partials.dbf_lista', ['lista' => $dbf])
     @endif
 
     @if ($propuesta && $soloXml)

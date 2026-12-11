@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Support\Contabilidad\SireManuales;
 use App\Support\Sunat\Sire;
 use App\Support\Sunat\SireCuadre;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -61,21 +62,34 @@ class ComprasDetalle
 
                 continue;
             }
-            DB::transaction(function () use ($llave, $c, $idEmpresa) {
-                $id = DB::table('compras_xml')->insertGetId($llave + [
-                    'razon_emisor' => $c['razon_emisor'] ? mb_substr($c['razon_emisor'], 0, 200) : null, 'ruc_comprador' => $c['ruc_comprador'],
-                    'fecha' => $c['fecha'], 'moneda' => mb_substr($c['moneda'], 0, 3), 'igv' => $c['igv'], 'total' => $c['total'],
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
-                foreach ($c['lineas'] as $l) {
-                    DB::table('compras_xml_lineas')->insert(['compra_xml_id' => $id, 'cuenta' => self::sugerir($idEmpresa, $llave['ruc_emisor'], $l['descripcion']),
-                        'codigo' => $l['codigo'] ? mb_substr($l['codigo'], 0, 60) : null] + array_intersect_key($l, array_flip(['orden', 'descripcion', 'unidad', 'cantidad', 'precio', 'base', 'igv'])));
-                }
-            });
+            try {
+                self::insertar($idEmpresa, $llave, $c);
+            } catch (UniqueConstraintViolationException) {
+                // Otro pedido (doble clic, dos pestañas) lo guardó un instante antes: ya está, no es un error
+                $r['repetidos']++;
+
+                continue;
+            }
             $r['nuevos']++;
         }
 
         return $r;
+    }
+
+    /** Un comprobante con sus líneas, todo junto */
+    private static function insertar(string $idEmpresa, array $llave, array $c): void
+    {
+        DB::transaction(function () use ($llave, $c, $idEmpresa) {
+            $id = DB::table('compras_xml')->insertGetId($llave + [
+                'razon_emisor' => $c['razon_emisor'] ? mb_substr($c['razon_emisor'], 0, 200) : null, 'ruc_comprador' => $c['ruc_comprador'],
+                'fecha' => $c['fecha'], 'moneda' => mb_substr($c['moneda'], 0, 3), 'igv' => $c['igv'], 'total' => $c['total'],
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            foreach ($c['lineas'] as $l) {
+                DB::table('compras_xml_lineas')->insert(['compra_xml_id' => $id, 'cuenta' => self::sugerir($idEmpresa, $llave['ruc_emisor'], $l['descripcion']),
+                    'codigo' => $l['codigo'] ? mb_substr($l['codigo'], 0, 60) : null] + array_intersect_key($l, array_flip(['orden', 'descripcion', 'unidad', 'cantidad', 'precio', 'base', 'igv'])));
+            }
+        });
     }
 
     /**
