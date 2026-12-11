@@ -27,6 +27,7 @@
                     <th class="px-4 py-3 text-left">RUC</th>
                     <th class="px-4 py-3 text-left">Razón Social</th>
                     <th class="px-4 py-3 text-left">Dirección</th>
+                    <th class="px-4 py-3 text-center">SUNAT</th>
                     <th class="px-4 py-3 text-left">Estado</th>
                     <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
@@ -35,8 +36,24 @@
                 @forelse($empresas as $empresa)
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-3 font-medium text-gray-700">{{ $empresa->IdEmpresa }}</td>
-                        <td class="px-4 py-3 text-gray-700">{{ $empresa->NomEmpresa }}</td>
+                        <td class="px-4 py-3 text-gray-700">
+                            @php $logo = \App\Support\LogoNegocio::de(null, $empresa->LogEmpresa); @endphp
+                            <div class="flex items-center gap-3">
+                                <span class="w-10 h-10 rounded-lg border border-gray-100 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                                    @if ($logo)<img src="{{ asset($logo) }}" alt="" class="w-full h-full object-contain p-0.5">@else<i class="fas fa-building text-gray-300"></i>@endif
+                                </span>
+                                {{ $empresa->NomEmpresa }}
+                            </div>
+                        </td>
                         <td class="px-4 py-3 text-gray-500">{{ Str::limit($empresa->DirEmpresa, 40) }}</td>
+                        <td class="px-4 py-3 text-center">
+                            {{-- Producción = los comprobantes valen ante SUNAT; Beta = solo pruebas --}}
+                            @if ((string) $empresa->produccion === '1')
+                                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">PRODUCCIÓN</span>
+                            @else
+                                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">BETA</span>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 text-center">
                             <span class="px-2 py-0.5 rounded-full text-xs {{ $empresa->EstEmpresa == 'Activo' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
                                 {{ $empresa->EstEmpresa }}

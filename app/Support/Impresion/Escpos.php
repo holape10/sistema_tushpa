@@ -215,16 +215,36 @@ class Escpos
             $img = $esc;
             [$w, $h] = [$nw, $nh];
         }
-        $bytesFila = (int) ceil($w / 8);
         $this->alinear('centro');
         $this->vista[] = ['tipo' => 'logo', 'ruta' => $ruta] + $this->estado;
+        // Varias ticketeras (Advance y otras genéricas) no centran las imágenes con ESC a: el logo salía pegado a la
+        // izquierda. Se le pone el margen blanco de la izquierda dentro de la misma imagen y se manda alineado a la
+        // izquierda: sale centrado en todas. Solo el margen izquierdo, para no pasarse si el papel imprime menos puntos.
+        $margen = max(0, intdiv($this->puntosPapel() - $w, 2));
+        if ($margen > 0) {
+            $con = imagecreatetruecolor($w + $margen, $h);
+            imagefill($con, 0, 0, imagecolorallocate($con, 255, 255, 255));
+            imagecopy($con, $img, $margen, 0, 0, 0, $w, $h);
+            [$img, $w] = [$con, $w + $margen];
+            $this->buffer .= self::ESC.'a'."\x00";
+        }
+        $bytesFila = (int) ceil($w / 8);
         for ($desde = 0; $desde < $h; $desde += self::FILAS_POR_BLOQUE) {
             $filas = min(self::FILAS_POR_BLOQUE, $h - $desde);
             $this->buffer .= self::GS."v0\x00".chr($bytesFila % 256).chr(intdiv($bytesFila, 256)).chr($filas % 256).chr(intdiv($filas, 256))
                 .$this->filasLogo($img, $w, $bytesFila, $desde, $filas);
         }
+        if ($margen > 0) {
+            $this->buffer .= self::ESC.'a'."\x01"; // lo que sigue, centrado como antes
+        }
 
         return $this;
+    }
+
+    /** Puntos de ancho que imprime el papel: 58 mm (32 columnas) = 384; 80 mm = 576 */
+    public function puntosPapel(): int
+    {
+        return $this->columnas <= 32 ? 384 : 576;
     }
 
     /** Fracción de puntos que salen negros (muestreando la imagen cada pocos píxeles) */

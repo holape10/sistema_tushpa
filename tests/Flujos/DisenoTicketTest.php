@@ -3,6 +3,7 @@
 namespace Tests\Flujos;
 
 use App\Http\Controllers\ImpresionController;
+use App\Support\Impresion\Escpos;
 use App\Support\Impresion\Impresion;
 use App\Support\Impresion\PlantillaTicket;
 use App\Support\VentaDirecta;
@@ -92,5 +93,21 @@ class DisenoTicketTest extends FlujoTestCase
                 @unlink($instalador);
             }
         }
+    }
+
+    public function test_el_logo_lleva_su_margen_para_salir_centrado_aunque_la_ticketera_no_centre_imagenes(): void
+    {
+        $ruta = tempnam(sys_get_temp_dir(), 'logo').'.png';
+        $img = imagecreatetruecolor(100, 20);
+        imagepng($img, $ruta);
+
+        // 80 mm (576 puntos): 238 de margen + 100 del logo = 338 puntos = 43 bytes por fila, mandado a la izquierda
+        $bytes = (new Escpos(42))->logo($ruta)->bytes();
+        $this->assertStringContainsString("\x1Ba\x00\x1Dv0\x00".chr(43)."\x00".chr(20)."\x00", $bytes);
+        $this->assertStringEndsWith("\x1Ba\x01", $bytes, 'Después del logo se vuelve a centrar.');
+
+        // 58 mm (384 puntos): 142 de margen + 100 = 242 puntos = 31 bytes por fila
+        $this->assertStringContainsString("\x1Dv0\x00".chr(31)."\x00", (new Escpos(32))->logo($ruta)->bytes());
+        unlink($ruta);
     }
 }

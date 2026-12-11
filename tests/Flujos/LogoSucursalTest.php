@@ -113,6 +113,16 @@ class LogoSucursalTest extends FlujoTestCase
         $this->assertSame(701, (int) DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('BnuEmpresa'));
     }
 
+    public function test_las_listas_de_empresas_y_sucursales_muestran_el_logo_y_si_esta_en_beta_o_produccion(): void
+    {
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['LogEmpresa' => 'imagenes/192.png', 'produccion' => '0']);
+        $this->get(route('empresas.index'))->assertOk()->assertSee('imagenes/192.png')->assertSee('BETA')->assertDontSee('PRODUCCIÓN');
+        $this->get(route('sucursales.index'))->assertOk()->assertSee('imagenes/192.png');
+
+        DB::table('empresa')->where('IdEmpresa', $this->usuario->IdEmpresa)->update(['produccion' => '1']);
+        $this->get(route('empresas.index'))->assertOk()->assertSee('PRODUCCIÓN');
+    }
+
     public function test_las_pantallas_de_empresa_y_sucursal_abren_dentro_del_menu(): void
     {
         $this->get(route('empresas.edit', $this->usuario->IdEmpresa))->assertOk()->assertSee('Logo de la empresa')

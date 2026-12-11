@@ -25,11 +25,20 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
+                @php $logoEmpresa = \Illuminate\Support\Facades\DB::table('empresa')->where('IdEmpresa', auth()->user()->IdEmpresa)->value('LogEmpresa'); @endphp
                 @foreach ($sucursales as $s)
                     <tr class="hover:bg-gray-50 {{ $s->id_empresa_negocio === $actual ? 'bg-indigo-50/50' : '' }}">
-                        <td class="px-4 py-3 font-medium text-gray-700">{{ $s->nombre_comercial }}
-                            @if ($s->id_empresa_negocio === $actual)<span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">ESTÁS AQUÍ</span>@endif
-                            <span class="block text-xs text-gray-400">{{ $s->tipo_negocio }}</span></td>
+                        <td class="px-4 py-3 font-medium text-gray-700">
+                            @php $logo = \App\Support\LogoNegocio::de($s->logo_suc, $logoEmpresa); @endphp
+                            <div class="flex items-center gap-3">
+                                <span class="w-10 h-10 rounded-lg border border-gray-100 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                                    @if ($logo)<img src="{{ asset($logo) }}" alt="" class="w-full h-full object-contain p-0.5">@else<i class="fas fa-store text-gray-300"></i>@endif
+                                </span>
+                                <div>{{ $s->nombre_comercial }}
+                                    @if ($s->id_empresa_negocio === $actual)<span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">ESTÁS AQUÍ</span>@endif
+                                    <span class="block text-xs text-gray-400">{{ $s->tipo_negocio }}</span></div>
+                            </div>
+                        </td>
                         <td class="px-4 py-3 text-gray-600">{{ $s->direccion }}<span class="block text-xs text-gray-400">{{ $s->distrito }}{{ $s->provincia ? ' - '.$s->provincia : '' }}</span></td>
                         {{-- Se muestra el próximo número que se emitirá --}}
                         <td class="px-4 py-3 whitespace-nowrap">{{ $s->FseEmpresa }}-{{ str_pad($s->FnuEmpresa + 1, 8, '0', STR_PAD_LEFT) }}</td>
