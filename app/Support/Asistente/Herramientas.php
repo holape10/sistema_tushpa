@@ -32,7 +32,7 @@ class Herramientas
         $sucursal = ['type' => 'integer', 'description' => 'Id de la sede (ver la lista de sedes del contexto). Si no se pone, la sede actual del usuario.'];
         $desde = ['type' => 'string', 'description' => 'Fecha inicial, AAAA-MM-DD.'];
         $hasta = ['type' => 'string', 'description' => 'Fecha final, AAAA-MM-DD (inclusive).'];
-        $reportes = collect(Reportes::CATALOGO)->map(fn ($r, $clave) => "{$clave}: {$r[2]}")->implode(' | ');
+        $reportes = collect(Reportes::generables())->map(fn ($r, $clave) => "{$clave}: {$r[2]}")->implode(' | ');
 
         return [
             [
@@ -40,7 +40,7 @@ class Herramientas
                 'description' => 'Reportes de ventas y compras de una sede en un rango de fechas (los mismos de la pantalla Reportes). Devuelve columnas, hasta '.self::FILAS
                     ." filas y los totales del periodo completo. Las notas de crédito ya restan. Disponibles: {$reportes}.",
                 'inputSchema' => ['type' => 'object', 'properties' => [
-                    'clave' => ['type' => 'string', 'enum' => array_keys(Reportes::CATALOGO)],
+                    'clave' => ['type' => 'string', 'enum' => array_keys(Reportes::generables())],
                     'desde' => $desde, 'hasta' => $hasta, 'sucursal' => $sucursal,
                     'agrupar' => ['type' => 'string', 'enum' => ['producto', 'categoria', 'dia', 'mes'], 'description' => 'Solo para rentabilidad (por defecto producto).'],
                     'orden' => ['type' => 'string', 'enum' => ['mas', 'menos'], 'description' => 'Solo para productos-ranking.'],
@@ -169,7 +169,7 @@ class Herramientas
     private static function reporte(User $user, array $input): array
     {
         $clave = (string) ($input['clave'] ?? '');
-        if (! isset(Reportes::CATALOGO[$clave])) {
+        if (! isset(Reportes::generables()[$clave])) {
             throw new \InvalidArgumentException("No existe el reporte {$clave}.");
         }
         [$desde, $hasta] = self::fechas($input);

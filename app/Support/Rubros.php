@@ -19,7 +19,7 @@ class Rubros
     private const BASE = [
         '/inicio', '/dashboard', '/actividad', '/turnos', '/turnos/listado', '/ventas', '/notas', '/sunat/envios', '/sunat/resumenes', '/sunat/buzon',
         '/reportes/ventas', '/reportes/sunat', '/reportes/ventas-cliente', '/reportes/ventas-producto', '/reportes/productos-ranking',
-        '/reportes/ventas-detallado', '/reportes/ventas-producto-detalle',
+        '/reportes/ventas-detallado', '/reportes/ventas-producto-detalle', '/reportes/registro-ventas', '/reportes/registro-compras',
         '/clientes', '/proveedores', '/usuarios', '/empresas', '/sucursales', '/mediospagos', '/categorias', '/productos',
         '/impresoras', '/apariencia', '/avisos-telegram', '/sedes', '/compras', '/ordenes-compra', '/gastos', '/centros-costo', '/activos-fijos', '/almacenes', '/kardex', '/kardex/stock', '/kardex/inventario', '/kardex/sunat', '/cuentas/cobrar', '/cuentas/pagar', '/flujo-caja', '/bancos', '/soporte',
         '/respaldo', '/bitacora', '/mis-comprobantes', '/sunat/consulta-cpe', '/contabilidad-dbf', '/pedidos',

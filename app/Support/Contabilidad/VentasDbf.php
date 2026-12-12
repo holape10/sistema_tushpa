@@ -19,11 +19,13 @@ class VentasDbf
     public const TIPOS = ['01', '03', '07', '08'];
 
     /**
-     * Los comprobantes del periodo (AAAAMM) con la forma que usa SireDbf::tienfact.
+     * Los comprobantes del periodo (AAAAMM) con la forma que usa SireDbf::tienfact. Con $sucursales, solo los de esas
+     * sucursales (el cajero ve el registro de su sucursal; el administrador, el de toda la empresa).
      *
+     * @param  list<int>|null  $sucursales
      * @return list<array<string, mixed>>
      */
-    public static function comprobantes(string $ruc, string $periodo): array
+    public static function comprobantes(string $ruc, string $periodo, ?array $sucursales = null): array
     {
         $desde = substr($periodo, 0, 4).'-'.substr($periodo, 4, 2).'-01';
         $hasta = date('Y-m-t', strtotime($desde));
@@ -31,6 +33,7 @@ class VentasDbf
         $cambios = [];
 
         return DB::table('cpe_cabecera')->where('IdEmpresa', $ruc)->whereIn('tdocod', self::TIPOS)->whereBetween('ccafem', [$desde, $hasta])
+            ->when($sucursales !== null, fn ($q) => $q->whereIn('id_empresa_negocio', $sucursales))
             ->where(fn ($q) => $q->whereNull('est_sunat')->orWhereRaw("UPPER(TRIM(est_sunat)) NOT REGEXP '^RECHAZAD'"))
             ->orderBy('ccafem')->orderBy('tdocod')->orderBy('serdoc')->orderBy('numdoc')->get()
             ->map(function ($c) use ($cfg, &$cambios) {

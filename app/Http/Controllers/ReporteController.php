@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Bitacora;
+use App\Support\Contabilidad\RegistrosSunat;
 use App\Support\CostosFaltantes;
 use App\Support\Excel;
 use App\Support\Impresion\Impresion;
@@ -41,6 +42,9 @@ class ReporteController extends Controller
     {
         $this->autorizar($clave);
         abort_unless(isset(Reportes::CATALOGO[$clave]), 404);
+        if (isset(RegistrosSunat::CLAVES[$clave])) {
+            return $this->registroSunat($request, $clave);
+        }
         // El cajero (y todo el que no es administrador) solo ve su sucursal; el administrador, cualquiera o todas juntas
         $user = Auth::user();
         $sucursales = SucursalesVisibles::de($user);
@@ -147,6 +151,90 @@ class ReporteController extends Controller
         $pdf->loadHtml($html, 'UTF-8');
         // Muchas columnas → horizontal
         $pdf->setPaper('A4', count($r['columnas']) > 6 ? 'landscape' : 'portrait');
+        $pdf->render();
+
+        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"$archivo.pdf\""]);
+    }
+
+    /**
+     * Registro de Ventas (14.1) o de Compras (8.1) del mes con el formato de SUNAT. El administrador y el contador ven el de
+     * toda la empresa (el registro es por RUC); el cajero, solo el de su sucursal.
+     */
+    private function registroSunat(Request $request, string $clave)
+    {
+        $user = Auth::user();
+        $tipo = RegistrosSunat::CLAVES[$clave];
+        $mes = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->get('mes')) ? $request->get('mes') : now()->format('Y-m');
+        $sucursales = $user->esAdmin() || $user->contadorCon('/reportes/'.$clave) ? null
+            : SucursalesVisibles::ids($user, SucursalesVisibles::elegida($request, $user, false));
+        $r = RegistrosSunat::generar($tipo, (string) $user->IdEmpresa, $mes, $sucursales);
+        $empresa = DB::table('empresa')->where('IdEmpresa', $user->IdEmpresa)->first();
+        $archivo = 'registro_'.$tipo.'_'.str_replace('-', '', $mes);
+
+        if ($request->get('formato') === 'excel') {
+            return $this->registroExcel($r, $empresa, $archivo);
+        }
+        if ($request->get('formato') === 'pdf') {
+            return $this->registroPdf($r, $empresa, $archivo, $mes);
+        }
+
+        return view('empresas.reportes.registro_sunat', $r + ['clave' => $clave, 'mes' => $mes, 'empresa' => $empresa,
+            'otros' => collect(Reportes::CATALOGO)->where(1, Reportes::CATALOGO[$clave][1])]);
+    }
+
+    /** Excel con las líneas del formato arriba, la cabecera en dos filas, los subtotales y el total */
+    private function registroExcel(array $r, ?object $empresa, string $archivo)
+    {
+        $columnas = $r['columnas'];
+        $claves = array_keys($columnas);
+        $grupos = [];
+        $previo = null;
+        foreach ($columnas as [$grupo]) {
+            $grupos[] = $grupo !== '' && $grupo !== $previo ? $grupo : '';
+            $previo = $grupo;
+        }
+        $titulos = [[$r['formato']], ['PERIODO: '.$r['periodo']], ['RUC: '.($empresa->IdEmpresa ?? '')],
+            ['APELLIDOS Y NOMBRES, DENOMINACIÓN O RAZÓN SOCIAL: '.($empresa->NomEmpresa ?? '')], $grupos, array_map(fn ($c) => $c[1], array_values($columnas))];
+        $total = function (string $texto, array $totales) use ($claves) {
+            return array_map(fn ($k) => $k === 'nombre' ? $texto : (isset($totales[$k]) ? $totales[$k] : ''), $claves);
+        };
+        $filas = [];
+        foreach ($r['bloques'] as $bloque) {
+            foreach ($bloque['filas'] as $f) {
+                $filas[] = array_map(fn ($k) => $columnas[$k][2] ? ($f[$k] ?? '') : (string) ($f[$k] ?? ''), $claves);
+            }
+            if ($bloque['titulo'] !== '') {
+                $filas[] = $total($bloque['titulo'], $bloque['totales']);
+            }
+        }
+        $filas[] = $total($r['tipo'] === 'ventas' ? 'Total Venta S/.' : 'Total Compra S/.', $r['totales']);
+        $ruta = (new Excel)->hoja($r['tipo'] === 'ventas' ? 'Registro de Ventas' : 'Registro de Compras', $titulos, $filas)->guardar();
+
+        return response()->download($ruta, "$archivo.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
+    }
+
+    private function registroPdf(array $r, ?object $empresa, string $archivo, string $mes)
+    {
+        // Muchas filas: se escribe directo sobre el lienzo (Dompdf con HTML se queda sin memoria)
+        if ($r['registros'] > self::FILAS_PDF_HTML) {
+            @set_time_limit(300);
+            $filas = [];
+            foreach ($r['bloques'] as $bloque) {
+                array_push($filas, ...$bloque['filas']);
+            }
+            $plano = ['titulo' => $r['formato'], 'filas' => $filas, 'totales' => $r['totales'],
+                'columnas' => array_map(fn ($c) => [trim($c[1]), $c[2] ? 'money' : 'text'], $r['columnas'])];
+            $inicio = Carbon::parse($mes.'-01');
+            $contenido = TablaPdf::generar($plano, $inicio->toDateString(), $inicio->copy()->endOfMonth()->toDateString(), 'Periodo '.$r['periodo'], $empresa, null);
+
+            return response($contenido, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"$archivo.pdf\""]);
+        }
+        $opciones = new Options;
+        $opciones->set('defaultFont', 'DejaVu Sans');
+        $opciones->set('isRemoteEnabled', false);
+        $pdf = new Dompdf($opciones);
+        $pdf->loadHtml(view('empresas.reportes.registro_sunat_pdf', $r + ['empresa' => $empresa])->render(), 'UTF-8');
+        $pdf->setPaper('A4', 'landscape');
         $pdf->render();
 
         return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "attachment; filename=\"$archivo.pdf\""]);

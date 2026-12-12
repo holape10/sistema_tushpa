@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Producto;
+use App\Support\Contabilidad\RegistrosSunat;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -27,11 +28,20 @@ class Reportes
         'ventas-producto-detalle' => ['Ventas por Producto Detallado', 'Ventas', 'Cada venta de cada producto con su fecha, comprobante y cliente (busca un producto o una categoría).', 'fa-boxes-packing'],
         'productos-ranking' => ['Productos (+/-) Vendidos', 'Ventas', 'Los más y los menos vendidos (incluye los que no se vendieron).', 'fa-ranking-star'],
         'rentabilidad' => ['Rentabilidad', 'Ventas', 'Ventas, costo, utilidad y margen.', 'fa-chart-line'],
+        // Formatos oficiales: tienen su propia pantalla (ReporteController::registroSunat), no pasan por generar()
+        'registro-ventas' => ['Registro de Ventas SUNAT (14.1)', 'Ventas', 'Formato 14.1 del mes, con las columnas oficiales. En PDF y Excel.', 'fa-book'],
         'compras' => ['Reporte de Compras', 'Compras', 'Todas las compras registradas.', 'fa-cart-shopping'],
         'compras-proveedor' => ['Compras por Proveedor', 'Compras', 'Cuánto le compraste a cada proveedor.', 'fa-truck'],
         'compras-producto' => ['Compras por Producto', 'Compras', 'Cantidades y costos por producto comprado.', 'fa-boxes-stacked'],
+        'registro-compras' => ['Registro de Compras SUNAT (8.1)', 'Compras', 'Formato 8.1 del mes, con las columnas oficiales. En PDF y Excel.', 'fa-book-open'],
         'consumo-insumos' => ['Consumo de Insumos', 'Restaurante', 'Cuánto se gastó de cada insumo según lo vendido (recetas) y las mermas, y para cuántos días te alcanza.', 'fa-bowl-food'],
     ];
+
+    /** Los reportes que arma generar() (sin los formatos oficiales de SUNAT, que tienen su propia pantalla) */
+    public static function generables(): array
+    {
+        return array_diff_key(self::CATALOGO, RegistrosSunat::CLAVES);
+    }
 
     private const TIPOS = ['01' => 'FACTURA', '03' => 'BOLETA', '07' => 'N. CRÉDITO', '08' => 'N. DÉBITO', '13' => 'N. VENTA', '12' => 'TICKET', '00' => 'OTRO'];
 
