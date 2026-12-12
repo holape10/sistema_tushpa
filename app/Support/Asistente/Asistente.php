@@ -8,9 +8,11 @@ use Anthropic\Core\Exceptions\APIStatusException;
 use Anthropic\Core\Exceptions\AuthenticationException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use App\Models\User;
+use App\Support\ImagenProducto;
 use App\Support\SucursalesVisibles;
 use App\Support\Tenancy\Tenancy;
 use Closure;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -34,6 +36,11 @@ class Asistente
 
     /** Mensajes de la conversación que se recuerdan (los más recientes) */
     public const HISTORIAL = 12;
+
+    /** Capturas por pregunta (cada una se achica a este lado mayor antes de mandarla) */
+    public const MAX_IMAGENES = 3;
+
+    private const LADO_IMAGEN = 1568;
 
     /** Para las pruebas: reemplaza la llamada a la API (recibe los parámetros, devuelve la respuesta) */
     public static ?Closure $falso = null;
@@ -111,17 +118,20 @@ class Asistente
      * Responde una pregunta (con lo conversado antes). Devuelve la respuesta en texto (markdown simple).
      *
      * @param  list<array{role: string, content: string}>  $historial
+     * @param  list<UploadedFile>  $imagenes  capturas que van con esta pregunta (solo en esta: el historial guarda el texto)
      * @return array{respuesta: string, costo: float, consultas: int, graficos: list<array<string, mixed>>}
      */
-    public static function preguntar(User $user, array $historial, string $pregunta): array
+    public static function preguntar(User $user, array $historial, string $pregunta, array $imagenes = []): array
     {
         if ($motivo = self::bloqueo($user)) {
             throw new \RuntimeException($motivo);
         }
+        $contenido = $imagenes ? [...array_map(fn ($img) => ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/webp',
+            'data' => self::imagenWebp($img)]], array_slice($imagenes, 0, self::MAX_IMAGENES)), ['type' => 'text', 'text' => $pregunta]] : $pregunta;
         $modelo = self::modelo();
         // De lo conversado solo va el texto (los gráficos ya mostrados no se vuelven a mandar)
         $mensajes = [...array_map(fn ($m) => ['role' => $m['role'], 'content' => (string) $m['content']], array_slice($historial, -self::HISTORIAL)),
-            ['role' => 'user', 'content' => $pregunta]];
+            ['role' => 'user', 'content' => $contenido]];
         $graficos = [];
         $uso = ['entrada' => 0, 'salida' => 0, 'lectura' => 0, 'escritura' => 0];
         $consultas = 0;
@@ -198,6 +208,23 @@ class Asistente
      *
      * @param  array{entrada: int, salida: int, lectura: int, escritura: int}  $uso
      */
+    /** La captura achicada y en webp (base64): pesa poco y la IA la lee igual */
+    private static function imagenWebp(UploadedFile $imagen): string
+    {
+        $base = tempnam(sys_get_temp_dir(), 'tushi');
+        $temporal = $base.'.webp';
+        try {
+            if (! ImagenProducto::redimensionar($imagen->getRealPath(), $temporal, self::LADO_IMAGEN, ImagenProducto::orientacion($imagen->getRealPath()))) {
+                throw new \RuntimeException('No se pudo abrir una de las imágenes. Usa capturas o fotos JPG o PNG.');
+            }
+
+            return base64_encode((string) file_get_contents($temporal));
+        } finally {
+            @unlink($temporal);
+            @unlink($base);
+        }
+    }
+
     public static function anotar(User $user, string $que, string $modelo, array $uso, int $consultas = 0, ?string $error = null): float
     {
         $costo = self::costo($modelo, $uso['entrada'], $uso['salida'], $uso['lectura'], $uso['escritura']);

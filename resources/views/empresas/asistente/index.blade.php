@@ -78,14 +78,29 @@
         </div>
     </div>
 
-    <form @submit.prevent="enviar()" class="sticky bottom-3 mt-4 flex items-end gap-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-gray-200">
+    {{-- Capturas para Tushi: 📎, pegar (Ctrl+V) o arrastrar; hasta 3 por pregunta --}}
+    <form @submit.prevent="enviar()" @dragover.prevent @drop.prevent="agregar($event.dataTransfer.files)"
+          class="sticky bottom-3 mt-4 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-gray-200">
+        <div x-show="imagenes.length" x-cloak class="flex flex-wrap gap-2 px-1 pb-2">
+            <template x-for="(img, i) in imagenes" :key="img.url">
+                <div class="relative h-16 w-16 overflow-hidden rounded-lg ring-1 ring-gray-200">
+                    <img :src="img.url" alt="" class="h-full w-full object-cover">
+                    <button type="button" @click="quitar(i)" title="Quitar" class="absolute right-0.5 top-0.5 h-5 w-5 rounded-full bg-black/60 text-xs leading-5 text-white">×</button>
+                </div>
+            </template>
+        </div>
+        <div class="flex items-end gap-2">
+        <input type="file" x-ref="archivo" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="agregar($event.target.files); $event.target.value = ''">
+        <button type="button" @click="$refs.archivo.click()" @disabled($bloqueo) title="Adjuntar captura o foto (también puedes pegarla con Ctrl+V)"
+                class="h-11 w-11 shrink-0 rounded-xl bg-indigo-50 text-lg text-indigo-700 hover:bg-indigo-100 disabled:opacity-40">📎</button>
         {{-- Hablarle: el navegador escribe lo que dices (gratis); luego revisas y envías --}}
         <button type="button" x-show="vozDisponible" x-cloak @click="escuchar()" @disabled($bloqueo)
                 :title="escuchando ? 'Detener' : 'Hablar'" :class="escuchando ? 'bg-rose-600 text-white animate-pulse' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'"
                 class="h-11 w-11 shrink-0 rounded-xl text-lg disabled:opacity-40">🎤</button>
-        <textarea x-ref="caja" x-model="texto" @keydown.enter.prevent="if (!$event.shiftKey) enviar(); else texto += '\n'" rows="1" maxlength="1500" @disabled($bloqueo)
-                  :placeholder="escuchando ? 'Te escucho… habla y luego toca Preguntar' : 'Escribe o toca 🎤 para hablar…'" class="flex-1 resize-none border-0 focus:ring-0 text-sm"></textarea>
-        <button :disabled="pensando || !texto.trim()" @disabled($bloqueo) class="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:opacity-40">Preguntar</button>
+        <textarea x-ref="caja" x-model="texto" @paste="pegar($event)" @keydown.enter.prevent="if (!$event.shiftKey) enviar(); else texto += '\n'" rows="1" maxlength="1500" @disabled($bloqueo)
+                  :placeholder="escuchando ? 'Te escucho… habla y luego toca Preguntar' : 'Escribe, toca 🎤 para hablar o pega una captura…'" class="flex-1 resize-none border-0 focus:ring-0 text-sm"></textarea>
+        <button :disabled="pensando || (!texto.trim() && !imagenes.length)" @disabled($bloqueo) class="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:opacity-40">Preguntar</button>
+        </div>
     </form>
     <p class="mt-2 text-center text-xs text-gray-400">El asistente puede equivocarse al interpretar: revisa los números importantes en los reportes antes de decidir.</p>
 </div>
@@ -111,7 +126,7 @@
         const Reconocedor = window.SpeechRecognition || window.webkitSpeechRecognition;
 
         Alpine.data('asistente', (historial, cupo) => ({
-            mensajes: historial, cupo, texto: '', pensando: false, error: '',
+            mensajes: historial, cupo, texto: '', pensando: false, error: '', imagenes: [],
             vozDisponible: !!Reconocedor, escuchando: false, _voz: null,
             escapar(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; },
             bajar() { this.$nextTick(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })); },
@@ -131,6 +146,20 @@
                 voz.onend = () => { this.escuchando = false; this.$refs.caja.focus(); };
                 this.error = ''; this.escuchando = true; this._voz = voz;
                 voz.start();
+            },
+
+            // ---------- Capturas ----------
+            agregar(lista) {
+                for (const f of Array.from(lista || [])) {
+                    if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) { this.error = 'Solo imágenes JPG, PNG o WEBP.'; continue; }
+                    if (this.imagenes.length >= 3) { this.error = 'Hasta 3 imágenes por pregunta.'; break; }
+                    this.imagenes.push({ archivo: f, url: URL.createObjectURL(f) });
+                }
+            },
+            quitar(i) { URL.revokeObjectURL(this.imagenes[i].url); this.imagenes.splice(i, 1); },
+            pegar(e) {
+                const fotos = Array.from(e.clipboardData?.items || []).filter(it => it.kind === 'file').map(it => it.getAsFile()).filter(Boolean);
+                if (fotos.length) { e.preventDefault(); this.agregar(fotos); }
             },
 
             // ---------- Gráficos (Chart.js, como el dashboard) ----------
@@ -163,15 +192,20 @@
 
             async enviar() {
                 const pregunta = this.texto.trim();
-                if (!pregunta || this.pensando) return;
+                const imagenes = this.imagenes;
+                if ((!pregunta && !imagenes.length) || this.pensando) return;
                 this._voz?.stop();
-                this.error = ''; this.texto = ''; this.pensando = true;
-                this.mensajes.push({ role: 'user', html: this.escapar(pregunta), graficos: [] });
+                this.error = ''; this.texto = ''; this.imagenes = []; this.pensando = true;
+                const fotos = imagenes.map(i => '<img src="' + i.url + '" alt="" class="mb-1 mr-1 inline-block h-20 rounded-lg">').join('');
+                this.mensajes.push({ role: 'user', html: (fotos ? '<div>' + fotos + '</div>' : '') + this.escapar(pregunta), graficos: [] });
                 this.bajar();
+                const datos = new FormData();
+                datos.append('pregunta', pregunta);
+                imagenes.forEach(i => datos.append('imagenes[]', i.archivo));
+                const devolver = () => { this.mensajes.pop(); this.texto = pregunta; this.imagenes = imagenes; };
                 try {
                     const r = await fetch(@json(route('asistente.preguntar')), { method: 'POST',
-                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
-                        body: JSON.stringify({ pregunta }) });
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) }, body: datos });
                     const d = await r.json().catch(() => ({ ok: false, mensaje: 'Error del servidor (' + r.status + ').' }));
                     if (d.ok) {
                         // La respuesta nueva llega con Tushi feliz; a los segundos vuelve a su cara normal
@@ -181,8 +215,8 @@
                         setTimeout(() => { this.mensajes[this.mensajes.length - 1] === m && (this.mensajes[this.mensajes.length - 1].nueva = false); }, 3000);
                         this.cupo = d.cupo;
                     }
-                    else { this.error = d.mensaje || d.message || 'No se pudo responder.'; this.mensajes.pop(); this.texto = pregunta; }
-                } catch (e) { this.error = 'Sin conexión. Intenta de nuevo.'; this.mensajes.pop(); this.texto = pregunta; }
+                    else { this.error = d.mensaje || (d.errors ? Object.values(d.errors).flat()[0] : d.message) || 'No se pudo responder.'; devolver(); }
+                } catch (e) { this.error = 'Sin conexión. Intenta de nuevo.'; devolver(); }
                 this.pensando = false; this.bajar();
             },
             async nueva() {

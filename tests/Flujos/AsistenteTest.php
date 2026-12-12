@@ -8,6 +8,7 @@ use App\Support\Asistente\Asistente;
 use App\Support\Asistente\Herramientas;
 use App\Support\VentaDirecta;
 use GuzzleHttp\Psr7\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /** Asistente IA: consulta solo lo de su empresa, anota cada pregunta con su costo y respeta los límites (sin llamar a la API real) */
@@ -79,6 +80,30 @@ class AsistenteTest extends FlujoTestCase
         $this->assertSame(1, $r->json('cupo.usadas'));
         // Se recuerda la conversación para la siguiente pregunta
         $this->assertCount(2, session('asistente_historial'));
+    }
+
+    public function test_una_captura_va_con_la_pregunta_y_cuenta_como_una_sola_pregunta(): void
+    {
+        $this->fingir([$this->respuesta('end_turn', [['type' => 'text', 'text' => 'Es el aviso de certificado vencido.']])]);
+        $captura = UploadedFile::fake()->image('error.png', 2400, 1200);
+
+        $r = $this->post(route('asistente.preguntar'), ['pregunta' => '¿Qué es este error?', 'imagenes' => [$captura]], ['Accept' => 'application/json'])
+            ->assertOk()->assertJson(['ok' => true]);
+
+        // La imagen va achicada (webp) antes del texto, solo en esta pregunta
+        $contenido = $this->llamadas[0]['messages'][0]['content'];
+        $this->assertSame(['image', 'text'], array_column($contenido, 'type'));
+        $this->assertSame('image/webp', $contenido[0]['source']['mediaType']);
+        $this->assertLessThanOrEqual(1568, getimagesizefromstring(base64_decode($contenido[0]['source']['data']))[0]);
+        $this->assertSame(1, $r->json('cupo.usadas'));
+        $this->assertSame('¿Qué es este error? [adjuntó 1 imagen(es)]', session('asistente_historial')[0]['content']);
+
+        // Más de 3 o un archivo que no es imagen: no se manda
+        $fotos = array_map(fn ($n) => UploadedFile::fake()->image("c{$n}.png"), range(1, 4));
+        $this->postJson(route('asistente.preguntar'), ['pregunta' => 'Mira', 'imagenes' => $fotos])->assertStatus(422);
+        $this->post(route('asistente.preguntar'), ['pregunta' => 'Mira', 'imagenes' => [UploadedFile::fake()->create('virus.exe', 10)]],
+            ['Accept' => 'application/json'])->assertStatus(422);
+        $this->assertCount(1, $this->llamadas);
     }
 
     public function test_solo_consulta_las_sedes_de_su_empresa(): void

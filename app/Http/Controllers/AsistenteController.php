@@ -29,15 +29,24 @@ class AsistenteController extends Controller
     public function preguntar(Request $request): JsonResponse
     {
         abort_unless(Auth::user()->esAdmin(), 403);
-        $d = $request->validate(['pregunta' => 'required|string|min:2|max:1500']);
+        $request->validate([
+            'pregunta' => [$request->hasFile('imagenes') ? 'nullable' : 'required', 'string', 'min:2', 'max:1500'],
+            'imagenes' => 'nullable|array|max:'.Asistente::MAX_IMAGENES,
+            'imagenes.*' => 'image|mimes:jpg,jpeg,png,webp|max:10240',
+        ], ['imagenes.max' => 'Hasta '.Asistente::MAX_IMAGENES.' imágenes por pregunta.', 'imagenes.*.image' => 'Solo imágenes (capturas o fotos).',
+            'imagenes.*.mimes' => 'Solo imágenes JPG, PNG o WEBP.', 'imagenes.*.max' => 'Cada imagen puede pesar hasta 10 MB.']);
         set_time_limit(240);
+        $imagenes = array_values((array) $request->file('imagenes', []));
+        $pregunta = trim((string) $request->input('pregunta')) ?: 'Revisa esta imagen y dime qué ves o qué hay que hacer.';
         $historial = session(self::SESION, []);
         try {
-            $r = Asistente::preguntar(Auth::user(), $historial, trim($d['pregunta']));
+            // Una pregunta con capturas cuenta como una sola pregunta del cupo
+            $r = Asistente::preguntar(Auth::user(), $historial, $pregunta, $imagenes);
         } catch (\RuntimeException $e) {
             return response()->json(['ok' => false, 'mensaje' => $e->getMessage()]);
         }
-        $historial[] = ['role' => 'user', 'content' => trim($d['pregunta'])];
+        // Al historial va solo el texto (las imágenes no se vuelven a mandar en las siguientes preguntas)
+        $historial[] = ['role' => 'user', 'content' => $pregunta.($imagenes ? ' [adjuntó '.count($imagenes).' imagen(es)]' : '')];
         $historial[] = ['role' => 'assistant', 'content' => $r['respuesta'], 'graficos' => $r['graficos']];
         session([self::SESION => array_slice($historial, -Asistente::HISTORIAL)]);
 
