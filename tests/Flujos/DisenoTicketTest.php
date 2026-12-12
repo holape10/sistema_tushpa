@@ -136,4 +136,19 @@ class DisenoTicketTest extends FlujoTestCase
         $this->post(route('impresion.sonido', $imp))->assertSessionHas('success');
         $this->assertStringContainsString($pitido, $comanda(), 'La prueba de sonido manda el pitido.');
     }
+
+    public function test_la_impresora_a4_tiene_su_vista_previa_y_guarda_el_diseno_de_la_hoja(): void
+    {
+        $imp = DB::table('configuracion_impresoras')->insertGetId(['descripcion' => 'A4', 'tip_conex_imp' => 'WINDOWS', 'ruta' => 'PC/EPSON A4',
+            'columnas' => 42, 'activo' => 1, 'id_empresa_negocio' => $this->sucursal, 'IdEmpresa' => $this->usuario->IdEmpresa]);
+        $id = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('CEMENTO', 30, 10), 1]]), 'PV');
+
+        $this->get(route('impresion.diseno', $imp))->assertOk()->assertSee('Diseño A4')->assertSee('Vista previa A4');
+        // La vista previa cambia el diseño solo para mirarlo
+        $this->get(route('cobros.voucher', ['id' => $id, 'formato' => 'A4', 'embed' => 1, 'diseno_a4' => 'SIMPLE']))->assertOk();
+        $this->assertNotSame('SIMPLE', DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('diseno_a4'));
+
+        $this->post(route('impresion.diseno_a4.guardar', $imp), ['diseno_a4' => 'SIMPLE'])->assertRedirect(route('impresion.diseno', $imp));
+        $this->assertSame('SIMPLE', DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('diseno_a4'));
+    }
 }

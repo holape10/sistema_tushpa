@@ -634,6 +634,10 @@ class CobroController extends Controller
 
         // Formato: el de la sucursal (ticket o A4), salvo que se pida el otro con ?formato=
         $formato = strtoupper((string) request('formato', $negocio->formato_impresion ?: 'TICKET')) === 'A4' ? 'A4' : 'TICKET';
+        // Vista previa del diseño A4 (Impresoras › Diseño y vista previa): solo para esta vista, no se guarda
+        if ($formato === 'A4' && in_array(request('diseno_a4'), ['MODERNO', 'SIMPLE'], true)) {
+            $negocio->diseno_a4 = request('diseno_a4');
+        }
         $datos = compact('cab', 'detalle', 'medios', 'empresa', 'negocio', 'tdodes', 'pedidoPendiente');
 
         return view($formato === 'A4' ? 'empresas.cobros.comprobante_a4' : 'empresas.cobros.voucher', $datos);

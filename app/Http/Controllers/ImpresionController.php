@@ -147,6 +147,11 @@ class ImpresionController extends Controller
         $this->soloAdmin();
         $imp = DB::table('configuracion_impresoras')->where('Id', $id)->where('id_empresa_negocio', $this->sucursal())->first();
         abort_unless($imp, 404);
+        // Impresora A4: el diseño es el de la hoja A4 de la sucursal (Moderno o Simple), con la hoja de ejemplo al lado
+        if ($imp->tip_conex_imp === 'WINDOWS') {
+            return view('empresas.impresion.diseno_a4', ['imp' => $imp, 'ejemplos' => $this->ejemplos(),
+                'disenoA4' => DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal())->value('diseno_a4') ?: 'MODERNO']);
+        }
 
         return view('empresas.impresion.diseno', ['imp' => $imp, 'plantilla' => PlantillaTicket::leer($imp->plantilla ?? null), 'ejemplos' => $this->ejemplos()]);
     }
@@ -163,6 +168,16 @@ class ImpresionController extends Controller
         abort_unless($hecho !== false, 404);
 
         return redirect()->route('impresion.diseno', $id)->with('success', 'Diseño del ticket guardado.');
+    }
+
+    /** Diseño de la hoja A4 de la sucursal (el mismo que se elige en Editar sucursal) */
+    public function guardarDisenoA4(Request $request, $id)
+    {
+        $this->soloAdmin();
+        $d = $request->validate(['diseno_a4' => 'required|in:MODERNO,SIMPLE']);
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal())->update(['diseno_a4' => $d['diseno_a4']]);
+
+        return redirect()->route('impresion.diseno', $id)->with('success', 'Diseño A4 guardado.');
     }
 
     /** La vista previa del ticket con el diseño que se está armando (no se guarda ni se imprime nada) */

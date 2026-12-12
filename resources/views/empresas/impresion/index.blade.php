@@ -114,7 +114,7 @@
                             <td class="px-4 py-2 text-center">{{ $i->predeterminado ? '✅' : '' }}</td>
                             <td class="px-4 py-2 text-center">{{ $i->activo ? 'Activa' : 'Inactiva' }}</td>
                             <td class="px-4 py-2 text-right whitespace-nowrap space-x-2">
-                                @if ($i->tip_conex_imp !== 'WINDOWS')<a href="{{ route('impresion.diseno', $i->Id) }}" class="text-emerald-700 font-semibold hover:underline"><i class="fas fa-eye"></i> Diseño y vista previa</a>@endif
+                                <a href="{{ route('impresion.diseno', $i->Id) }}" class="text-emerald-700 font-semibold hover:underline"><i class="fas fa-eye"></i> Diseño y vista previa</a>
                                 <form method="POST" action="{{ route('impresion.prueba', $i->Id) }}" class="inline">@csrf<button class="text-indigo-600 hover:underline"><i class="fas fa-print"></i> Prueba</button></form>
                                 @if ($i->tip_conex_imp !== 'WINDOWS')<form method="POST" action="{{ route('impresion.sonido', $i->Id) }}" class="inline">@csrf<button class="text-amber-600 hover:underline">🔔 Probar sonido</button></form>@endif
                                 <button type="button" @click='editar(@json($i))' class="text-indigo-600 hover:underline">Editar</button>

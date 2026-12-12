@@ -652,6 +652,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/impresoras/{id}/sonido', [ImpresionController::class, 'pruebaSonido'])->whereNumber('id')->name('impresion.sonido');
     Route::get('/impresoras/{id}/diseno', [ImpresionController::class, 'diseno'])->whereNumber('id')->name('impresion.diseno');
     Route::post('/impresoras/{id}/diseno', [ImpresionController::class, 'guardarDiseno'])->whereNumber('id')->name('impresion.diseno.guardar');
+    Route::post('/impresoras/{id}/diseno-a4', [ImpresionController::class, 'guardarDisenoA4'])->whereNumber('id')->name('impresion.diseno_a4.guardar');
     Route::post('/impresoras/{id}/vista', [ImpresionController::class, 'vista'])->whereNumber('id')->middleware('throttle:120,1')->name('impresion.vista');
     Route::delete('/impresoras/{id}', [ImpresionController::class, 'eliminarImpresora'])->whereNumber('id')->name('impresion.eliminar');
 
