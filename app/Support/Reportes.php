@@ -34,6 +34,7 @@ class Reportes
         'compras-proveedor' => ['Compras por Proveedor', 'Compras', 'Cuánto le compraste a cada proveedor.', 'fa-truck'],
         'compras-producto' => ['Compras por Producto', 'Compras', 'Cantidades y costos por producto comprado.', 'fa-boxes-stacked'],
         'registro-compras' => ['Registro de Compras SUNAT (8.1)', 'Compras', 'Formato 8.1 del mes, con las columnas oficiales. En PDF y Excel.', 'fa-book-open'],
+        'registro-no-domiciliados' => ['Compras No Domiciliados SUNAT (8.2)', 'Compras', 'Formato 8.2 del mes: compras a proveedores del extranjero. Sin compras sale "Sin operaciones".', 'fa-globe'],
         'consumo-insumos' => ['Consumo de Insumos', 'Restaurante', 'Cuánto se gastó de cada insumo según lo vendido (recetas) y las mermas, y para cuántos días te alcanza.', 'fa-bowl-food'],
     ];
 

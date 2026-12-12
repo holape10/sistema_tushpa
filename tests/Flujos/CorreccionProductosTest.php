@@ -3,6 +3,8 @@
 namespace Tests\Flujos;
 
 use App\Support\Tenancy\CorreccionProductos;
+use App\Support\Tenancy\VaciarProductos;
+use App\Support\VentaDirecta;
 use Illuminate\Support\Facades\DB;
 
 /** Corregir productos de una empresa con un Excel desde el panel: solo los que ya existen, por su código */
@@ -66,5 +68,50 @@ class CorreccionProductosTest extends FlujoTestCase
         $this->assertStringContainsString('mismo precio S/ 352.36 a 60 productos', (string) $rev['aviso']);
         $this->expectExceptionMessage('columna «Código»');
         CorreccionProductos::leer($this->csv("Nombre,Precio venta\nX,10\n"), 'csv');
+    }
+
+    public function test_borrar_todos_los_productos_deja_las_ventas_y_compras_y_saca_copia_antes(): void
+    {
+        $base = DB::getDatabaseName();
+        $juane = $this->producto('JUANE', 15, 10);
+        VentaDirecta::registrar($this->usuario, $this->venta([[$juane, 2]], '03'), 'PV');
+        DB::table('compras_cabecera')->insert(['IdEmpresa' => $this->usuario->IdEmpresa, 'id_empresa_negocio' => $this->sucursal, 'tdocod' => '01',
+            'com_doc_ser' => 'F001', 'com_doc_num' => '9', 'prov_num' => '20100070970', 'com_fec' => now()->toDateString(), 'com_fec_ing' => now()->toDateString(),
+            'mon_id' => 'PEN', 'total_com' => 50, 'id_almacen' => $this->almacen, 'est_compra' => 'Registrado', 'IdUsuario' => $this->usuario->IdUsuario]);
+        [$ventas, $detalle, $compras] = [DB::table('cpe_cabecera')->count(), DB::table('cpe_detalle')->count(), DB::table('compras_cabecera')->count()];
+        $copias = [];
+        VaciarProductos::$copiar = function ($b) use (&$copias) {
+            $copias[] = $b;
+
+            return 'copia.sql.gz';
+        };
+
+        try {
+            $rev = VaciarProductos::revisar($base);
+            $this->assertGreaterThan(0, $rev['borra']['productos']);
+            $this->assertGreaterThan(0, $rev['borra']['movimientos_productos']);
+
+            // Con una mesa abierta no se borra (sus líneas se quedarían sin producto)
+            DB::table('pedidos')->insert(['id_empresa_negocio' => $this->sucursal, 'IdEmpresa' => $this->usuario->IdEmpresa, 'ped_est' => 'Aperturado', 'ped_tip' => 'SALON']);
+            try {
+                VaciarProductos::vaciar($base, 'dueno@prueba.test');
+                $this->fail('Con pedidos abiertos no debe borrar.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('pedido(s) o mesa(s) abiertos', $e->getMessage());
+            }
+            $this->assertSame([], $copias);
+            DB::table('pedidos')->update(['ped_est' => 'Cerrado']);
+
+            $r = VaciarProductos::vaciar($base, 'dueno@prueba.test');
+        } finally {
+            VaciarProductos::$copiar = null;
+        }
+
+        $this->assertSame([$base], $copias, 'Saca la copia antes de borrar.');
+        $this->assertSame('copia.sql.gz', $r['copia']);
+        $this->assertSame([0, 0, 0], [DB::table('productos')->count(), DB::table('movimientos_productos')->count(), DB::table('producto_stock')->count()]);
+        $this->assertSame([$ventas, $detalle, $compras], [DB::table('cpe_cabecera')->count(), DB::table('cpe_detalle')->count(), DB::table('compras_cabecera')->count()]);
+        $this->assertSame('JUANE', DB::table('cpe_detalle')->latest('IdCpe_detalle')->value('cdedes'), 'La venta conserva el nombre del producto.');
+        $this->assertTrue(DB::table('bitacora')->where('accion', 'producto.vaciar_panel')->exists());
     }
 }

@@ -575,7 +575,9 @@ class CompraController extends Controller
             'tipIgvPred' => DB::table('empresa_negocios')->where('id_empresa_negocio', $user->id_empresa_negocio)->value('tip_igv_pred') ?: '10',
             'estadopagos' => DB::table('credito_dias')->where('id_empresa_negocio', $user->id_empresa_negocio)->get(['cre_dia_id', 'cre_dia_nom', 'cre_dia_tip', 'cre_dia_fac']),
             'almacenes' => Almacen::where('id_empresa_negocio', $user->id_empresa_negocio)->orderByDesc('predeterminado')->get(['id_almacen', 'descripcion']),
-            'documentosIdentidad' => DB::table('tipo_documento_identidad')->orderBy('orden')->get(['tdicod', 'tdides']),
+            // + el proveedor del extranjero (no domiciliado), que no tiene RUC ni DNI
+            'documentosIdentidad' => DB::table('tipo_documento_identidad')->orderBy('orden')->get(['tdicod', 'tdides'])
+                ->push((object) ['tdicod' => '0', 'tdides' => 'EXTRANJERO']),
             // Para crear un producto sin salir de la compra
             'categorias' => DB::table('categorias')->where('id_empresa_negocio', $user->id_empresa_negocio)->orderBy('cat_nom')->get(['cat_id', 'cat_nom']),
             'unidades' => Unidades::delRubro(UnidadMedida::orderBy('umenom')->get(['umecod', 'umenom'])),

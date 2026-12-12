@@ -37,6 +37,9 @@
             <tr>@foreach ($abajo as $t)<th>{{ $t }}</th>@endforeach</tr>
         </thead>
         <tbody>
+            @if (! $registros)
+                <tr><td colspan="{{ count($columnas) }}" style="text-align:center; letter-spacing:3px; padding:6px">SIN OPERACIONES</td></tr>
+            @endif
             @foreach ($bloques as $bloque)
                 @foreach ($bloque['filas'] as $f)
                     <tr>@foreach ($columnas as $k => [, , $esMonto])<td class="{{ $esMonto ? 'r' : '' }} {{ $k === 'nombre' && $f['anulado'] ? 'anulado' : '' }}">{{ $esMonto ? $monto($f[$k] ?? null) : ($k === 'nombre' ? mb_substr((string) $f[$k], 0, 30) : ($f[$k] ?? '')) }}</td>@endforeach</tr>
@@ -45,7 +48,7 @@
                     <tr class="sub">@foreach ($columnas as $k => [, , $esMonto])<td class="r">{{ $k === 'nombre' ? $bloque['titulo'] : ($esMonto ? $monto($bloque['totales'][$k] ?: '') : '') }}</td>@endforeach</tr>
                 @endif
             @endforeach
-            <tr class="sub">@foreach ($columnas as $k => [, , $esMonto])<td class="r">{{ $k === 'nombre' ? ($tipo === 'ventas' ? 'Total Venta S/.' : 'Total Compra S/.') : ($esMonto ? $monto($totales[$k] ?: '') : '') }}</td>@endforeach</tr>
+            <tr class="sub">@foreach ($columnas as $k => [, , $esMonto])<td class="r">{{ $k === 'nombre' ? $etiqueta_total : ($esMonto ? $monto($totales[$k] ?: ($k === 'total' ? 0 : '')) : '') }}</td>@endforeach</tr>
         </tbody>
     </table>
 </body>

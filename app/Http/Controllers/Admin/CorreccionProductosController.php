@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Central\Cliente;
 use App\Support\ExcelLector;
 use App\Support\Tenancy\CorreccionProductos;
+use App\Support\Tenancy\VaciarProductos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,7 +52,15 @@ class CorreccionProductosController extends Controller
             $pendiente['revision'] = CorreccionProductos::revisar($pendiente['base'], $pendiente['filas']);
         }
 
-        return view('admin.correccion_productos', ['bases' => $bases, 'pendiente' => $pendiente, 'base' => $pendiente['base'] ?? (string) $request->get('base')]);
+        // Borrar todos los productos: primero se ve qué se borra y qué queda
+        $vaciar = null;
+        if (! $pendiente && isset($bases[(string) $request->get('vaciar')])) {
+            $vaciar = ['base' => (string) $request->get('vaciar'), 'ruc' => (string) Cliente::where('base_datos', $request->get('vaciar'))->value('ruc')]
+                + VaciarProductos::revisar((string) $request->get('vaciar'));
+        }
+
+        return view('admin.correccion_productos', ['bases' => $bases, 'pendiente' => $pendiente, 'vaciar' => $vaciar,
+            'base' => $pendiente['base'] ?? (string) ($request->get('base') ?: $request->get('vaciar'))]);
     }
 
     /** Lee el Excel y muestra qué cambiaría (todavía no cambia nada) */
@@ -74,6 +83,27 @@ class CorreccionProductosController extends Controller
             'filas' => $leido['filas'], 'errores' => $leido['errores'], 'columnas' => $leido['columnas']]));
 
         return redirect()->route('admin.correccion_productos.index', ['revision' => $token]);
+    }
+
+    /** Borra todos los productos y sus movimientos (no ventas ni compras). Se confirma escribiendo el RUC de la empresa */
+    public function vaciar(Request $request): RedirectResponse
+    {
+        $this->autorizar();
+        $d = $request->validate(['base' => 'required|string|max:64', 'confirmar' => 'required|string|max:20']);
+        abort_unless(isset($this->bases()[$d['base']]), 404, 'Esa empresa no existe.');
+        $ruc = (string) Cliente::where('base_datos', $d['base'])->value('ruc');
+        if (trim($d['confirmar']) !== $ruc) {
+            return redirect()->route('admin.correccion_productos.index', ['vaciar' => $d['base']])->withErrors(['confirmar' => 'Escribe el RUC '.$ruc.' para confirmar.']);
+        }
+        set_time_limit(1800);
+        try {
+            $r = VaciarProductos::vaciar($d['base'], (string) Auth::guard('superadmin')->user()->email);
+        } catch (\RuntimeException $e) {
+            return redirect()->route('admin.correccion_productos.index', ['vaciar' => $d['base']])->withErrors(['confirmar' => $e->getMessage()]);
+        }
+
+        return redirect()->route('admin.correccion_productos.index', ['base' => $d['base']])
+            ->with('ok', 'Listo: se borraron '.number_format($r['borrado']['productos'] ?? 0).' productos y sus movimientos. Ventas y compras intactas. Copia guardada: '.$r['copia'].'.');
     }
 
     /** Aplica lo revisado (se vuelve a revisar contra la base de este momento) */

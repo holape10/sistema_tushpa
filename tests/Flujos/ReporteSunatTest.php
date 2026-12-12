@@ -79,4 +79,28 @@ class ReporteSunatTest extends FlujoTestCase
 
         $this->get(route('reportes.ver', 'registro-compras'))->assertOk()->assertSee('FORMATO 8.1: REGISTRO DE COMPRAS')->assertSee('Total Compra S/.');
     }
+
+    public function test_registro_8_2_lleva_solo_las_compras_no_domiciliadas_y_sin_ellas_dice_sin_operaciones(): void
+    {
+        $ruc = (string) $this->usuario->IdEmpresa;
+        $this->get(route('reportes.ver', 'registro-no-domiciliados'))->assertOk()->assertSee('FORMATO 8.2')->assertSee('SIN OPERACIONES')->assertSee('Total No Domiciliado S/.');
+        $this->get(route('reportes.ver', ['registro-no-domiciliados', 'formato' => 'pdf']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        $proveedor = DB::table('proveedor')->insertGetId(['tdicod' => '0', 'prov_ruc' => 'US-998877', 'prov_raz' => 'ACME SUPPLY INC', 'prov_dir' => 'MIAMI, FLORIDA',
+            'IdEmpresa' => $ruc, 'id_empresa_negocio' => $this->sucursal]);
+        $compra = fn (string $tipo, string $num) => DB::table('compras_cabecera')->insert(['IdEmpresa' => $ruc, 'id_empresa_negocio' => $this->sucursal,
+            'tdocod' => $tipo, 'com_doc_ser' => 'E001', 'com_doc_num' => $num, 'prov_id' => $proveedor, 'prov_num' => 'US-998877',
+            'com_fec' => now()->toDateString(), 'com_fec_ing' => now()->toDateString(), 'mon_id' => 'USD', 'tip_cam' => 3.7, 'com_inaf' => 100, 'total_com' => 100,
+            'id_almacen' => $this->almacen, 'est_compra' => 'Registrado', 'IdUsuario' => $this->usuario->IdUsuario]);
+        $compra('91', '42');
+        $compra('01', '43');
+
+        $r = RegistrosSunat::generar('no_domiciliados', $ruc, now()->format('Y-m'));
+        $fila = $r['bloques'][0]['filas'][0];
+        $this->assertSame(1, $r['registros']);
+        $this->assertEquals(['0', 'US-998877', 'ACME SUPPLY INC', 370.0, 370.0, 'USD', 'MIAMI, FLORIDA'],
+            [$fila['doc_tipo'], $fila['doc'], $fila['nombre'], $fila['valor'], $fila['total'], $fila['moneda'], $fila['domicilio']]);
+        // La no domiciliada no se repite en el 8.1
+        $this->assertSame(['000000000043'], array_column(RegistrosSunat::generar('compras', $ruc, now()->format('Y-m'))['bloques'][0]['filas'], 'numero'));
+    }
 }

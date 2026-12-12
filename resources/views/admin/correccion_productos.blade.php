@@ -76,4 +76,51 @@
             </div>
         </section>
     @endif
+
+    {{-- Borrar todos los productos y sus movimientos (para que la empresa cargue su Excel nuevo); ventas y compras quedan --}}
+    @unless ($pendiente)
+        <section class="mt-6 rounded-2xl bg-white shadow-sm p-5 space-y-4 max-w-3xl border border-rose-200">
+            <div>
+                <h2 class="font-bold text-rose-700">🗑️ Borrar todos los productos</h2>
+                <p class="text-sm text-slate-500">Borra los productos, su stock y sus movimientos. <b>No toca las ventas ni las compras.</b> Antes saca una copia de la base.</p>
+            </div>
+            @if (! $vaciar)
+                <form method="GET" action="{{ route('admin.correccion_productos.index') }}" class="flex flex-wrap gap-2">
+                    <select name="vaciar" required class="flex-1 min-w-0 rounded-xl border-slate-300 text-sm">
+                        <option value="">— Elige la empresa —</option>
+                        @foreach ($bases as $clave => $nombre)<option value="{{ $clave }}" @selected($clave === $base)>{{ $nombre }}</option>@endforeach
+                    </select>
+                    <button class="h-10 px-4 rounded-xl bg-slate-100 font-bold text-slate-700 text-sm">Ver qué se borra</button>
+                </form>
+            @else
+                <p class="font-bold text-sm">{{ $bases[$vaciar['base']] ?? $vaciar['base'] }}</p>
+                <div class="grid sm:grid-cols-2 gap-3 text-sm">
+                    <div class="rounded-xl bg-rose-50 p-3">
+                        <p class="font-bold text-rose-800 mb-1">Se borra</p>
+                        @foreach ($vaciar['borra'] as $tabla => $n)
+                            @if ($n > 0)<p class="flex justify-between"><span>{{ \App\Support\Tenancy\VaciarProductos::TABLAS[$tabla] }}</span><b>{{ number_format($n) }}</b></p>@endif
+                        @endforeach
+                    </div>
+                    <div class="rounded-xl bg-emerald-50 p-3">
+                        <p class="font-bold text-emerald-800 mb-1">Se queda igual</p>
+                        @foreach ($vaciar['quedan'] as $tabla => $n)<p class="flex justify-between"><span>{{ \App\Support\Tenancy\VaciarProductos::QUEDAN[$tabla] }}</span><b>{{ number_format($n) }}</b></p>@endforeach
+                        <p class="text-xs text-slate-500 mt-1">En las compras antiguas el producto saldrá como «Producto N».</p>
+                    </div>
+                </div>
+                @if ($vaciar['pedidos_abiertos'] > 0)
+                    <p class="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2 text-sm font-semibold text-amber-900">⚠ Hay {{ $vaciar['pedidos_abiertos'] }} pedido(s) o mesa(s) abiertos: que los cobren o anulen primero.</p>
+                @else
+                    <form method="POST" action="{{ route('admin.correccion_productos.vaciar') }}" class="flex flex-wrap items-end gap-2" x-data="{ enviando: false }"
+                          @submit="if (!confirm('¿Borrar TODOS los productos de {{ $vaciar['base'] }}? Se saca una copia antes.')) { $event.preventDefault(); return; } enviando = true">
+                        @csrf
+                        <input type="hidden" name="base" value="{{ $vaciar['base'] }}">
+                        <label class="text-sm flex-1">Escribe el RUC <b>{{ $vaciar['ruc'] }}</b> para confirmar
+                            <input name="confirmar" required autocomplete="off" class="mt-1 block w-full rounded-xl border-slate-300 text-sm"></label>
+                        <a href="{{ route('admin.correccion_productos.index') }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-slate-100 font-bold text-slate-700 text-sm">Cancelar</a>
+                        <button :disabled="enviando" class="h-10 px-4 rounded-xl bg-rose-600 text-white font-bold text-sm disabled:opacity-60" x-text="enviando ? 'Copiando y borrando…' : 'Borrar productos'"></button>
+                    </form>
+                @endif
+            @endif
+        </section>
+    @endunless
 @endsection

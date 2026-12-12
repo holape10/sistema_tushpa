@@ -13,15 +13,22 @@ use Illuminate\Support\Facades\DB;
 class RegistrosSunat
 {
     /** clave del reporte => tipo de registro */
-    public const CLAVES = ['registro-ventas' => 'ventas', 'registro-compras' => 'compras'];
+    public const CLAVES = ['registro-ventas' => 'ventas', 'registro-compras' => 'compras', 'registro-no-domiciliados' => 'no_domiciliados'];
 
-    public const FORMATOS = ['ventas' => 'FORMATO 14.1: REGISTRO DE VENTAS E INGRESOS', 'compras' => 'FORMATO 8.1: REGISTRO DE COMPRAS'];
+    public const FORMATOS = ['ventas' => 'FORMATO 14.1: REGISTRO DE VENTAS E INGRESOS', 'compras' => 'FORMATO 8.1: REGISTRO DE COMPRAS',
+        'no_domiciliados' => 'FORMATO 8.2: REGISTRO DE COMPRAS - INFORMACIÓN DE OPERACIONES CON SUJETOS NO DOMICILIADOS'];
+
+    /** La línea del total general de cada registro */
+    public const TOTALES = ['ventas' => 'Total Venta S/.', 'compras' => 'Total Compra S/.', 'no_domiciliados' => 'Total No Domiciliado S/.'];
+
+    /** Comprobante de un proveedor no domiciliado (del extranjero): va en el 8.2 y no en el 8.1 */
+    public const NO_DOMICILIADO = '91';
 
     /** Subtotal de cada tipo de comprobante en el registro de ventas (como lo imprime el formato) */
     private const SUBTOTALES = ['01' => 'TOTAL F', '03' => 'TOTAL BV', '07' => 'TOTAL N/C', '08' => 'TOTAL N/D'];
 
     /** En compras no van los documentos internos (nota de venta, otros) */
-    private const COMPRAS_FUERA = ['13', '00'];
+    private const COMPRAS_FUERA = ['13', '00', self::NO_DOMICILIADO];
 
     /**
      * Columnas: clave => [grupo de la cabecera, título, es monto]. Las que comparten grupo van juntas bajo él.
@@ -32,6 +39,18 @@ class RegistrosSunat
     {
         $ref = ['ref_fecha' => ['Doc. que se modifica', 'Fecha', false], 'ref_tipo' => ['Doc. que se modifica', 'Tipo (10)', false],
             'ref_serie' => ['Doc. que se modifica', 'Serie', false], 'ref_numero' => ['Doc. que se modifica', 'Número', false]];
+        if ($tipo === 'no_domiciliados') {
+            return ['correl' => ['', 'Nº correl.', false], 'fecha' => ['', 'Fecha emisión', false],
+                'tipo' => ['Comprobante de pago', 'Tipo (10)', false], 'serie' => ['Comprobante de pago', 'Serie', false], 'dua' => ['Comprobante de pago', 'Año DUA/DSI', false],
+                'numero' => ['Comprobante de pago', 'Número', false],
+                'doc_tipo' => ['Información del proveedor', 'Tipo (2)', false], 'doc' => ['Información del proveedor', 'Número', false],
+                'nombre' => ['Información del proveedor', 'Razón social', false],
+                'valor' => ['', 'Valor de adquisiciones', true], 'otros' => ['', 'Otros trib. y cargos', true], 'total' => ['', 'Importe total', true],
+                'moneda' => ['', 'Moneda (tabla 4)', false], 'tc' => ['', 'Tipo de cambio', false], 'pais' => ['', 'País de residencia (tabla 35)', false],
+                'domicilio' => ['', 'Domicilio en el extranjero', false], 'convenio' => ['', 'Convenio doble imposición (tabla 25)', false],
+                'exoneracion' => ['', 'Exoneraciones (tabla 33)', false], 'renta' => ['', 'Tipo de renta (tabla 31)', false],
+                'modalidad' => ['', 'Modalidad servicio (tabla 32)', false]];
+        }
         if ($tipo === 'ventas') {
             return ['correl' => ['', 'Nº correl.', false], 'fecha' => ['', 'Fecha emisión', false], 'vence' => ['', 'Fecha venc. y/o pago', false],
                 'tipo' => ['Comprobante de pago', 'Tipo (10)', false], 'serie' => ['Comprobante de pago', 'Serie', false], 'numero' => ['Comprobante de pago', 'Número', false],
@@ -63,7 +82,11 @@ class RegistrosSunat
     public static function generar(string $tipo, string $ruc, string $mes, ?array $sucursales = null): array
     {
         $inicio = Carbon::parse($mes.'-01');
-        $filas = $tipo === 'ventas' ? self::ventas($ruc, $inicio, $sucursales) : self::compras($ruc, $inicio, $sucursales);
+        $filas = match ($tipo) {
+            'ventas' => self::ventas($ruc, $inicio, $sucursales),
+            'no_domiciliados' => self::noDomiciliados($ruc, $inicio, $sucursales),
+            default => self::compras($ruc, $inicio, $sucursales),
+        };
         $columnas = self::columnas($tipo);
         $montos = array_keys(array_filter($columnas, fn ($c) => $c[2]));
 
@@ -81,7 +104,7 @@ class RegistrosSunat
         }
 
         return ['tipo' => $tipo, 'formato' => self::FORMATOS[$tipo], 'periodo' => mb_strtoupper($inicio->locale('es')->translatedFormat('F')).' /'.$inicio->year,
-            'columnas' => $columnas, 'bloques' => $bloques, 'totales' => self::sumar($filas, $montos), 'registros' => count($filas)];
+            'columnas' => $columnas, 'bloques' => $bloques, 'totales' => self::sumar($filas, $montos), 'registros' => count($filas), 'etiqueta_total' => self::TOTALES[$tipo]];
     }
 
     /** @return array<string, float> */
@@ -155,6 +178,33 @@ class RegistrosSunat
                 }
 
                 return $fila;
+            })->all();
+    }
+
+    /**
+     * Compras con comprobante de no domiciliado (91) del mes, en soles. Si no hubo ninguna el formato sale "SIN OPERACIONES".
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function noDomiciliados(string $ruc, Carbon $inicio, ?array $sucursales): array
+    {
+        return DB::table('compras_cabecera as c')->leftJoin('proveedor as p', 'p.prov_id', '=', 'c.prov_id')
+            ->where('c.IdEmpresa', $ruc)->when($sucursales !== null, fn ($q) => $q->whereIn('c.id_empresa_negocio', $sucursales))
+            ->whereBetween('c.com_fec', [$inicio->toDateString(), $inicio->copy()->endOfMonth()->toDateString()])
+            ->where('c.est_compra', 'Registrado')->where('c.tdocod', self::NO_DOMICILIADO)
+            ->orderBy('c.com_fec')->orderBy('c.com_cab_id')->get(['c.*', 'p.tdicod as prov_tdi', 'p.prov_ruc', 'p.prov_raz', 'p.prov_dir'])
+            ->map(function ($c) {
+                $tc = $c->mon_id === 'USD' ? (float) $c->tip_cam : 1.0;
+                $valor = round(((float) $c->com_grav + (float) $c->com_exo + (float) $c->com_inaf) * $tc, 2);
+                $total = round((float) $c->total_com * $tc, 2);
+
+                return ['tipo' => $c->tdocod, 'fecha' => self::fecha($c->com_fec), 'serie' => $c->com_doc_ser, 'dua' => '',
+                    'numero' => str_pad((string) $c->com_doc_num, 12, '0', STR_PAD_LEFT), 'anulado' => false,
+                    'doc_tipo' => $c->prov_tdi ?: '0', 'doc' => $c->prov_ruc ?: $c->prov_num, 'nombre' => $c->prov_raz,
+                    'valor' => $valor, 'otros' => round($total - $valor, 2) ?: null, 'total' => $total,
+                    'moneda' => $c->mon_id ?: 'PEN', 'tc' => $c->mon_id === 'USD' ? number_format($tc, 3) : '',
+                    'pais' => '', 'domicilio' => $c->prov_dir && $c->prov_dir !== '--' ? $c->prov_dir : '',
+                    'convenio' => '', 'exoneracion' => '', 'renta' => '', 'modalidad' => ''];
             })->all();
     }
 

@@ -207,8 +207,11 @@ class ReporteController extends Controller
                 $filas[] = $total($bloque['titulo'], $bloque['totales']);
             }
         }
-        $filas[] = $total($r['tipo'] === 'ventas' ? 'Total Venta S/.' : 'Total Compra S/.', $r['totales']);
-        $ruta = (new Excel)->hoja($r['tipo'] === 'ventas' ? 'Registro de Ventas' : 'Registro de Compras', $titulos, $filas)->guardar();
+        if (! $r['registros']) {
+            $filas[] = $total('S I N   O P E R A C I O N E S', []);
+        }
+        $filas[] = $total($r['etiqueta_total'], $r['totales']);
+        $ruta = (new Excel)->hoja(['ventas' => 'Registro de Ventas', 'compras' => 'Registro de Compras', 'no_domiciliados' => 'No Domiciliados'][$r['tipo']], $titulos, $filas)->guardar();
 
         return response()->download($ruta, "$archivo.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
     }

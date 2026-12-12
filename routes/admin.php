@@ -155,6 +155,7 @@ Route::middleware(['auth:superadmin', PanelActivo::class])->group(function () {
     // Corregir productos de una empresa con un Excel (precios, nombres, costos, estado, stock), sin su usuario (solo el dueño)
     Route::get('/corregir-productos', [CorreccionProductosController::class, 'index'])->name('correccion_productos.index');
     Route::post('/corregir-productos', [CorreccionProductosController::class, 'revisar'])->name('correccion_productos.revisar');
+    Route::post('/corregir-productos/vaciar', [CorreccionProductosController::class, 'vaciar'])->middleware('throttle:5,1')->name('correccion_productos.vaciar');
     Route::post('/corregir-productos/{token}', [CorreccionProductosController::class, 'aplicar'])->name('correccion_productos.aplicar');
     // Explorador de bases de solo lectura: tablas, filas y consultas SELECT (solo el dueño)
     Route::get('/base-datos', [BaseDatosController::class, 'index'])->name('basedatos.index');

@@ -39,7 +39,10 @@
                     <tr>@foreach ($abajo as $t)<th class="px-2 py-1 border text-center font-semibold">{{ $t }}</th>@endforeach</tr>
                 </thead>
                 <tbody>
-                    @forelse ($bloques as $bloque)
+                    @if (! $registros)
+                        <tr><td colspan="{{ count($columnas) }}" class="px-4 py-8 text-center text-gray-400 tracking-[0.4em]">SIN OPERACIONES</td></tr>
+                    @endif
+                    @foreach ($bloques as $bloque)
                         @foreach ($bloque['filas'] as $f)
                             <tr class="border-b hover:bg-gray-50">
                                 @foreach ($columnas as $k => [, , $esMonto])
@@ -52,15 +55,11 @@
                                 @foreach ($columnas as $k => [, , $esMonto])<td class="px-2 py-1.5 text-right whitespace-nowrap">{{ $k === 'nombre' ? $bloque['titulo'] : ($esMonto ? $monto($bloque['totales'][$k] ?: '') : '') }}</td>@endforeach
                             </tr>
                         @endif
-                    @empty
-                        <tr><td colspan="{{ count($columnas) }}" class="px-4 py-10 text-center text-gray-400">Sin comprobantes en el periodo.</td></tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
-                @if ($registros)
                     <tfoot class="bg-indigo-50 font-black">
-                        <tr>@foreach ($columnas as $k => [, , $esMonto])<td class="px-2 py-2 text-right whitespace-nowrap">{{ $k === 'nombre' ? ($tipo === 'ventas' ? 'Total Venta S/.' : 'Total Compra S/.') : ($esMonto ? $monto($totales[$k] ?: '') : '') }}</td>@endforeach</tr>
+                        <tr>@foreach ($columnas as $k => [, , $esMonto])<td class="px-2 py-2 text-right whitespace-nowrap">{{ $k === 'nombre' ? $etiqueta_total : ($esMonto ? $monto($totales[$k] ?: ($k === 'total' ? 0 : '')) : '') }}</td>@endforeach</tr>
                     </tfoot>
-                @endif
             </table>
         </div>
     </div>

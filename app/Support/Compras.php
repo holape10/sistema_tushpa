@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class Compras
 {
-    public const DOCUMENTOS = ['01' => 'FACTURA', '03' => 'BOLETA', '12' => 'TICKET', '13' => 'NOTA DE VENTA', '00' => 'OTROS'];
+    /** 91: comprobante de un proveedor del extranjero (no domiciliado); va al registro 8.2 y no al 8.1 */
+    public const DOCUMENTOS = ['01' => 'FACTURA', '03' => 'BOLETA', '12' => 'TICKET', '13' => 'NOTA DE VENTA', '91' => 'COMPROBANTE NO DOMICILIADO', '00' => 'OTROS'];
 
     public const TIPOS_IGV = ['10' => 'Gravado', '20' => 'Exonerado', '30' => 'Inafecto'];
 
