@@ -42,6 +42,21 @@ class CuentasBancariasA4Test extends FlujoTestCase
         $this->get(route('cobros.voucher', ['id' => $id, 'formato' => 'A4']))->assertOk()->assertSee('00219100123456701255');
     }
 
+    public function test_el_a4_muestra_con_que_medio_se_pago_en_los_dos_disenos(): void
+    {
+        $yape = DB::table('medios_pagos')->insertGetId(['nom_med_pag' => 'YAPE', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal, 'predeterminado' => '0']);
+        $soloYape = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('CEMENTO', 30, 10), 1]], '01', ['id_med_pag' => [$yape], 'mon_med_pag' => [30]]), 'PV');
+        $mixto = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('FIERRO', 50, 10), 1]], '01',
+            ['id_med_pag' => [$yape, $this->efectivo], 'mon_med_pag' => [20, 30]]), 'PV');
+
+        foreach (['MODERNO', 'SIMPLE'] as $diseno) {
+            DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['diseno_a4' => $diseno]);
+            $this->get(route('cobros.voucher', ['id' => $soloYape, 'formato' => 'A4']))->assertOk()->assertSee('YAPE')->assertDontSee('YAPE S/');
+            $this->get(route('cobros.voucher', ['id' => $mixto, 'formato' => 'A4']))->assertOk()->assertSee('YAPE S/ 20.00');
+        }
+    }
+
     public function test_el_a4_simple_lleva_el_giro_y_no_repite_la_direccion_ya_escrita(): void
     {
         DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['diseno_a4' => 'SIMPLE', 'direccion' => 'AV. ALMIRANTE GRAU 1656',

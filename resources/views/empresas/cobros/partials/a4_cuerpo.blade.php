@@ -26,6 +26,12 @@
     $cant = fn($n) => rtrim(rtrim(number_format($n, 3), '0'), '.');
     $mon = ($cab->moncod ?? 'PEN') === 'USD' ? '$' : 'S/';
     $fecha = fn($f) => $f ? \Carbon\Carbon::parse($f)->format('d-m-Y') : '-';
+    // Con qué pagó (YAPE, PLIN, EFECTIVO…), debajo de la condición de pago; con varios medios, el monto de cada uno
+    $mediosA4 = \Illuminate\Support\Facades\DB::table('venta_medio_pago as v')->leftJoin('medios_pagos as m', 'm.id_med_pag', '=', 'v.id_med_pag')
+        ->where('v.IdCpe_cabecera', $cab->IdCpe_cabecera)->whereNotNull('m.nom_med_pag')->get(['m.nom_med_pag', 'v.monto']);
+    $mediosA4 = $mediosA4->count() > 1
+        ? $mediosA4->map(fn ($m) => mb_strtoupper($m->nom_med_pag).' '.$mon.' '.number_format((float) $m->monto, 2))->implode(' · ')
+        : mb_strtoupper((string) ($mediosA4->first()->nom_med_pag ?? ''));
 @endphp
 @if (($negocio->diseno_a4 ?? 'MODERNO') === 'SIMPLE')
     {{-- Diseño simple en blanco y negro (elegido en la sucursal) --}}
@@ -130,7 +136,7 @@
                 <tr>
                     <td>{{ $fecha($cab->ccafem) }}</td>
                     <td>{{ $fecha($cab->ccafve ?: $cab->ccafem) }}</td>
-                    <td>{{ $cab->estadopago ?: '-' }}</td>
+                    <td>{{ $cab->estadopago ?: '-' }}@if ($mediosA4)<br><span style="font-size:90%">{{ $mediosA4 }}</span>@endif</td>
                     <td>{{ !empty($cab->guia_remision) ? $cab->guia_remision : '-' }}</td>
                 </tr>
             </table>

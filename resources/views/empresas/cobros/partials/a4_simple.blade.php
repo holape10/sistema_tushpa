@@ -95,7 +95,7 @@
                 <tr>
                     <td>{{ $fecha($cab->ccafem) }}</td>
                     <td>{{ $fecha($cab->ccafve ?: $cab->ccafem) }}</td>
-                    <td>{{ $cab->estadopago ?: '-' }}</td>
+                    <td>{{ $cab->estadopago ?: '-' }}@if ($mediosA4)<br><span style="font-size:90%">{{ $mediosA4 }}</span>@endif</td>
                     <td>{{ !empty($cab->guia_remision) ? $cab->guia_remision : '' }}</td>
                 </tr>
             @endif
