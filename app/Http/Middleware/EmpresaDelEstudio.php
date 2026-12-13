@@ -11,7 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Estudio contable: antes de cada pantalla revisa que el usuario esté en una empresa que puede ver y en una sucursal de
- * esa misma empresa. Si le quitaron el acceso o la empresa se desactivó, vuelve al estudio: nunca ve datos ajenos.
+ * esa misma empresa (la elegida en esta sesión: otra PC con el mismo usuario puede estar en otra). Si le quitaron el
+ * acceso o la empresa se desactivó, vuelve al estudio: nunca ve datos ajenos.
  */
 class EmpresaDelEstudio
 {
@@ -20,6 +21,8 @@ class EmpresaDelEstudio
         $usuario = Auth::user();
         // Solo los usuarios del sistema (en el panel TUSHPA el que entra es un superadmin)
         if ($usuario instanceof User && Estudio::activo()) {
+            // Cada sesión (cada PC) trabaja en la empresa que eligió, aunque otra PC con el mismo usuario esté en otra
+            Estudio::aplicarSesion($usuario);
             if (! Estudio::enOrden($usuario)) {
                 $destino = Estudio::inicioDe($usuario);
                 // Un usuario del estudio sin empresas asignadas no tiene dónde trabajar (la del estudio es del administrador)

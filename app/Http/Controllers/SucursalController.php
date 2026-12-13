@@ -9,6 +9,7 @@ use App\Support\Bitacora;
 use App\Support\ComprobantesTelegram;
 use App\Support\ControlStock;
 use App\Support\DemoDatos;
+use App\Support\Estudio;
 use App\Support\LogoNegocio;
 use App\Support\Seguridad\Dispositivos;
 use App\Support\SucursalNueva;
@@ -384,6 +385,8 @@ class SucursalController extends Controller
             DB::table('role_user')->where('user_IdUsuario', $user->IdUsuario)->update(['id_empresa_negocio' => $sucursal]);
         });
         $user->id_empresa_negocio = $sucursal;
+        $user->syncOriginal();
+        Estudio::recordar($user);
     }
 
     public function cambiar(Request $request)

@@ -296,6 +296,7 @@ class EstudioContableTest extends FlujoTestCase
         $this->cambiar(self::EMPRESA_A);
         // RUC de A con la sucursal de B (por ejemplo, un cambio a medias): se corrige antes de mostrar nada
         DB::table('users')->where('IdUsuario', $this->usuario->IdUsuario)->update(['id_empresa_negocio' => Estudio::sucursalDe(self::EMPRESA_B)]);
+        $this->flushSession();
         $this->actingAs($this->usuario->fresh())->get(route('inicio'))->assertOk();
         $this->assertSame([$this->estudio, $this->sucursal], [(string) $this->usuario->fresh()->IdEmpresa, (int) $this->usuario->fresh()->id_empresa_negocio]);
     }
@@ -521,6 +522,28 @@ class EstudioContableTest extends FlujoTestCase
         $this->postJson(route('estudio.configurar', self::EMPRESA_A), ['cta_compras' => '63141'], ['X-Empresa' => self::EMPRESA_B])->assertRedirect();
         $this->post(route('estudio.cambiar'), ['ruc' => self::EMPRESA_A, '_empresa' => self::EMPRESA_B])->assertRedirect(route('inicio'));
         $this->assertSame(self::EMPRESA_A, (string) $this->usuario->fresh()->IdEmpresa);
+    }
+
+    public function test_dos_pc_con_el_mismo_usuario_trabajan_cada_una_en_su_empresa(): void
+    {
+        $meta = fn (string $ruc) => '<meta name="empresa-activa" content="'.$ruc.'">';
+        $this->cambiar(self::EMPRESA_A);
+        $pc1 = session()->all();
+
+        // En otra PC, con el mismo usuario, se cambia a B
+        $this->flushSession();
+        $this->cambiar(self::EMPRESA_B);
+        $pc2 = session()->all();
+
+        // La primera PC sigue en A (antes saltaba a B) y la segunda en B
+        $this->flushSession();
+        $this->withSession($pc1)->get(route('inicio'))->assertOk()->assertSee($meta(self::EMPRESA_A), false);
+        $this->flushSession();
+        $this->withSession($pc2)->get(route('inicio'))->assertOk()->assertSee($meta(self::EMPRESA_B), false);
+
+        // Al volver a ingresar sigue en la última que se eligió
+        $this->flushSession();
+        $this->get(route('inicio'))->assertOk()->assertSee($meta(self::EMPRESA_B), false);
     }
 
     public function test_al_registrar_la_empresa_se_ponen_de_una_vez_sus_claves_y_cuentas(): void

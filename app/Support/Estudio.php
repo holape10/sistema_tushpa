@@ -179,7 +179,42 @@ class Estudio
             && DB::table('empresa_negocios')->where('id_empresa_negocio', $usuario->id_empresa_negocio)->value('IdEmpresa') === (string) $usuario->IdEmpresa;
     }
 
-    /** El usuario pasa a trabajar en otra empresa del estudio (queda guardado: en todas sus pestañas es la misma) */
+    /**
+     * En qué empresa y sucursal trabaja el usuario en esta sesión. Va en la sesión y no solo en el usuario: varios
+     * contadores entran con el mismo usuario desde distintas PC, y si uno cambiaba de empresa, al otro también le cambiaba.
+     */
+    public const SESION = 'estudio_empresa';
+
+    /** Pone en el usuario (solo en memoria) la empresa que se eligió en esta sesión; si aún no hay, anota la actual */
+    public static function aplicarSesion(User $usuario): void
+    {
+        if (! app()->bound('session')) {
+            return;
+        }
+        $elegida = session(self::SESION);
+        if (! is_array($elegida) || (int) ($elegida['usuario'] ?? 0) !== (int) $usuario->IdUsuario) {
+            self::recordar($usuario);
+
+            return;
+        }
+        $usuario->IdEmpresa = (string) $elegida['ruc'];
+        $usuario->id_empresa_negocio = (int) $elegida['sucursal'];
+        $usuario->syncOriginal();
+    }
+
+    /** Anota en la sesión la empresa y sucursal en las que está el usuario */
+    public static function recordar(User $usuario): void
+    {
+        if (app()->bound('session') && self::activo()) {
+            session([self::SESION => ['usuario' => (int) $usuario->IdUsuario, 'ruc' => (string) $usuario->IdEmpresa,
+                'sucursal' => (int) $usuario->id_empresa_negocio]]);
+        }
+    }
+
+    /**
+     * El usuario pasa a trabajar en otra empresa del estudio. Vale para esta sesión (todas sus pestañas); en el usuario
+     * también se guarda, para que al volver a ingresar y en las tareas de fondo siga en la última que eligió.
+     */
     public static function cambiar(User $usuario, string $ruc): void
     {
         abort_unless(self::puede($usuario, $ruc), 403, 'No tienes acceso a esa empresa.');
@@ -192,6 +227,7 @@ class Estudio
         $usuario->IdEmpresa = $ruc;
         $usuario->id_empresa_negocio = $sucursal;
         $usuario->syncOriginal();
+        self::recordar($usuario);
     }
 
     /**
