@@ -6,12 +6,14 @@
 
     @php
         $input = 'block w-full mt-1 rounded-xl border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
-        $secciones = ['datos' => ['Datos', 'fa-building'], 'logo' => ['Logo', 'fa-image'], 'sunat' => ['SUNAT', 'fa-file-code'],
+        $secciones = ['datos' => ['Datos', 'fa-building'], 'logo' => ['Logo', 'fa-image'], 'qr' => ['QR de pago', 'fa-qrcode'], 'sunat' => ['SUNAT', 'fa-file-code'],
                       'bancos' => ['Cuentas bancarias', 'fa-building-columns'], 'sire' => ['SIRE / API', 'fa-book'], 'certificado' => ['Certificado', 'fa-key']]
             + (\App\Support\MenuNegocio::disponible() ? ['menu' => ['Menú', 'fa-bars']] : [])
             + ($contrato ? ['contrato' => ['Contrato', 'fa-file-signature']] : []);
         $sireListo = \App\Support\Sunat\Sire::configurado($empresa);
         $logo = $empresa->LogEmpresa && is_file(public_path($empresa->LogEmpresa)) ? $empresa->LogEmpresa : null;
+        $qrPago = \App\Support\QrPago::de((string) $empresa->IdEmpresa);
+        $qrPrecuenta = \App\Support\QrPago::de((string) $empresa->IdEmpresa, \App\Support\QrPago::PRECUENTA);
         $venceCert = ($fechaVenceCert = \App\Support\Sunat\Certificado::venceParaCliente($empresa->fec_fin_cer, (string) $empresa->IdEmpresa)) ? \Carbon\Carbon::parse($fechaVenceCert) : null;
         $ojo = fn ($id) => '<button type="button" onclick="verClave(\''.$id.'\', this)" class="absolute right-2 top-1/2 -translate-y-1/2 mt-0.5 text-gray-400 hover:text-gray-600"><i class="fas fa-eye"></i></button>';
     @endphp
@@ -95,6 +97,37 @@
                                     <input type="checkbox" name="quitar_logo" value="1" class="rounded text-red-600"> Quitar el logo</label>
                             @endif
                         </div>
+                    </div>
+                </section>
+
+                {{-- QR de pago: uno para el A4 (puede ser el afiche del banco) y otro, solo el QR, para la precuenta --}}
+                <section id="qr" class="bg-white rounded-2xl shadow-sm scroll-mt-4">
+                    <header class="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+                        <span class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center"><i class="fas fa-qrcode"></i></span>
+                        <div><h3 class="font-bold text-gray-800">QR de pago</h3>
+                            <p class="text-xs text-gray-400">Yape, Plin o el de tu banco.</p></div>
+                    </header>
+                    <div class="p-5 grid sm:grid-cols-2 gap-6">
+                        @foreach (['qr_pago' => ['Para el A4', $qrPago, 'Puede ser el afiche de tu banco.'], 'qr_precuenta' => ['Para la precuenta', $qrPrecuenta, 'Solo el QR: sale pequeño en la ticketera.']] as $campo => [$titulo, $actual, $ayuda])
+                            <div class="flex gap-4 items-center" x-data="{ vista: @js($actual ? asset($actual).'?v='.filemtime(public_path($actual)) : null) }">
+                                <div class="w-28 h-28 shrink-0 rounded-2xl bg-gray-50 ring-1 ring-gray-200 flex items-center justify-center overflow-hidden">
+                                    <template x-if="vista"><img :src="vista" alt="" class="w-full h-full object-contain p-2"></template>
+                                    <template x-if="!vista"><span class="text-xs text-gray-400 text-center px-2">Sin QR</span></template>
+                                </div>
+                                <div class="flex-1 min-w-0 space-y-2">
+                                    <p class="text-sm font-semibold text-gray-700">{{ $titulo }}</p>
+                                    <input type="file" name="{{ $campo }}" accept="image/png,image/jpeg,image/webp"
+                                           @change="vista = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : vista"
+                                           class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100">
+                                    <p class="text-xs text-gray-400">{{ $ayuda }}</p>
+                                    @error($campo)<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                                    @if ($actual)
+                                        <label class="inline-flex items-center gap-2 text-sm text-red-600 cursor-pointer">
+                                            <input type="checkbox" name="quitar_{{ $campo }}" value="1" class="rounded text-red-600"> Quitar</label>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
                 </section>
 

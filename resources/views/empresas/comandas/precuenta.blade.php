@@ -58,6 +58,9 @@
         <div class="fila" style="font-size:14px;"><strong>A PAGAR</strong><strong>S/ {{ number_format($total - $pagado - $ahorro, 2) }}</strong></div>
     @endif
     <hr>
+    @if ($qrPago = \App\Support\QrPago::de((string) ($negocio->IdEmpresa ?? ''), \App\Support\QrPago::PRECUENTA))
+        <div class="c" style="font-size:10px; margin-bottom:6px"><img src="{{ asset($qrPago) }}?v={{ filemtime(public_path($qrPago)) }}" alt="QR de pago" style="max-width:45mm; max-height:55mm"><br>Escanea y paga</div>
+    @endif
     <div class="c" style="font-size:10px;">
         *** NO VÁLIDO COMO COMPROBANTE DE PAGO ***<br>
         Solicite su boleta o factura al pagar.

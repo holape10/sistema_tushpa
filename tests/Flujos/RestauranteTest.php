@@ -3,6 +3,9 @@
 namespace Tests\Flujos;
 
 use App\Models\Producto;
+use App\Support\Impresion\Impresion;
+use App\Support\QrPago;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -180,5 +183,30 @@ class RestauranteTest extends FlujoTestCase
 
         $this->assertSame('duplicado', $r['estado']);
         $this->assertSame(1, DB::table('cpe_cabecera')->where('ped_id', $pedId)->count());
+    }
+
+    public function test_la_precuenta_lleva_el_qr_de_pago_de_la_empresa(): void
+    {
+        $pedId = $this->pedirEnMesa([[$this->producto('CAIPIRIÑA', 15, 20), 1]]);
+        $this->get(route('comandas.precuenta', $pedId))->assertOk()->assertDontSee('Escanea y paga');
+
+        // El QR del A4 (el afiche del banco) no sale en la precuenta: ella usa el suyo
+        QrPago::guardar(UploadedFile::fake()->image('afiche.png', 700, 940), (string) $this->usuario->IdEmpresa);
+        $this->get(route('comandas.precuenta', $pedId))->assertOk()->assertDontSee('Escanea y paga');
+        QrPago::guardar(UploadedFile::fake()->image('qr.png', 300, 300), (string) $this->usuario->IdEmpresa, QrPago::PRECUENTA);
+        try {
+            $this->get(route('comandas.precuenta', $pedId))->assertOk()->assertSee(QrPago::ruta((string) $this->usuario->IdEmpresa, QrPago::PRECUENTA))->assertSee('Escanea y paga');
+
+            // En la ticketera sale como imagen (GS v 0) antes del pie
+            $imp = DB::table('configuracion_impresoras')->insertGetId(['descripcion' => 'CAJA', 'ruta' => 'CAJA', 'IdEmpresa' => $this->usuario->IdEmpresa,
+                'id_empresa_negocio' => $this->sucursal, 'tip_conex_imp' => 'COMPARTIDO', 'columnas' => 42, 'diseno' => 'CLASICO', 'activo' => 1]);
+            $this->assertTrue(Impresion::precuenta($pedId));
+            $bytes = base64_decode((string) DB::table('cola_impresion')->where('id_impresora', $imp)->orderByDesc('id')->value('contenido'));
+            $this->assertStringContainsString("\x1Dv0", $bytes);
+            $this->assertLessThan(strpos($bytes, 'COMO COMPROBANTE'), strpos($bytes, 'Escanea y paga'));
+        } finally {
+            QrPago::borrar((string) $this->usuario->IdEmpresa);
+            QrPago::borrar((string) $this->usuario->IdEmpresa, QrPago::PRECUENTA);
+        }
     }
 }

@@ -16,8 +16,8 @@
     };
     // A4: el logo a color de la empresa; el de la sucursal (a veces en blanco y negro para la ticketera) solo si la empresa no tiene
     $logo = $ruta($empresa->LogEmpresa ?? null) ?? $ruta($negocio->logo_suc ?? null);
-    // QR de pago (Yape/Plin) opcional por empresa: public/imagenes/qr-pago-{RUC}.png
-    $qrPago = $ruta('imagenes/qr-pago-' . $cab->IdEmpresa . '.png');
+    // QR de pago (Yape/Plin/banco) que la empresa sube en Editar empresa › QR de pago
+    $qrPago = $ruta(\App\Support\QrPago::ruta((string) $cab->IdEmpresa));
     $tipoDoc = \Illuminate\Support\Facades\DB::table('tipo_documento_identidad')->where('tdicod', $cab->tdicod)->value('tdides') ?: 'DOC.';
     $motivoNota = $esNota ? ($cab->tdocod === '07'
         ? \Illuminate\Support\Facades\DB::table('tipo_nota_credito')->where('nccod', $cab->tipnot)->value('ncdes')

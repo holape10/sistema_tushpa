@@ -16,6 +16,7 @@ use App\Support\NombreCorto;
 use App\Support\Proformas;
 use App\Support\PromocionesVenta;
 use App\Support\Propinas;
+use App\Support\QrPago;
 use App\Support\Sunat\CodigoQr;
 use App\Support\Sunat\NumeroLetras;
 use App\Support\Transportes;
@@ -1180,7 +1181,13 @@ class Impresion
         if ($pagado > 0 || $ahorro > 0) {
             $p->negrita()->tamano(1, 2)->dosColumnas('A PAGAR S/', number_format($total - $pagado - $ahorro, 2))->tamano()->negrita(false);
         }
-        $p->linea()->alinear('centro')->texto('*** NO VÁLIDO COMO COMPROBANTE ***')->texto('Solicite su boleta o factura')->avanzar(3)->cortar();
+        $p->linea()->alinear('centro');
+        // QR de pago de la empresa, pequeño: el cliente puede pagar desde la mesa
+        $ruc = (string) DB::table('empresa_negocios')->where('id_empresa_negocio', $pedido->id_empresa_negocio)->value('IdEmpresa');
+        if ($qr = QrPago::de($ruc, QrPago::PRECUENTA)) {
+            $p->logo(public_path($qr), 260, 340)->alinear('centro')->texto('Escanea y paga');
+        }
+        $p->texto('*** NO VÁLIDO COMO COMPROBANTE ***')->texto('Solicite su boleta o factura')->avanzar(3)->cortar();
 
         self::encolar($imp, $p->bytes(), 'PRECUENTA', 'Pedido '.$pedido->ped_id);
 

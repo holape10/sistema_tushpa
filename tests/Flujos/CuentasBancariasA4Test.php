@@ -4,7 +4,9 @@ namespace Tests\Flujos;
 
 use App\Models\Empresa;
 use App\Support\Impresion\ComprobantePdf;
+use App\Support\QrPago;
 use App\Support\VentaDirecta;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /** Cuentas bancarias de la empresa: se configuran en Empresa y salen solo en el comprobante A4 */
@@ -83,5 +85,36 @@ class CuentasBancariasA4Test extends FlujoTestCase
         }
         DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['tip_igv_pred' => '10']);
         $this->get(route('cobros.voucher', ['id' => $id, 'formato' => 'TICKET']))->assertOk()->assertDontSee($leyenda);
+    }
+
+    public function test_el_qr_de_pago_se_sube_en_empresa_sale_en_el_a4_y_se_puede_quitar(): void
+    {
+        $empresa = Empresa::find($this->usuario->IdEmpresa);
+        $form = ['nomEmpresa' => $empresa->NomEmpresa, 'dirEmpresa' => $empresa->DirEmpresa, 'produccion' => $empresa->produccion,
+            'txtWsUsuario' => $empresa->wsusuario, 'envio' => 0, 'icbper' => 0.5, 'tip_env_fac' => '01'];
+        $ruta = public_path(QrPago::ruta($empresa->IdEmpresa));
+        $rutaPrecuenta = public_path(QrPago::ruta($empresa->IdEmpresa, QrPago::PRECUENTA));
+        try {
+            $this->patch(route('empresas.update', $empresa->IdEmpresa), $form + ['qr_pago' => UploadedFile::fake()->image('qr.jpg', 700, 940),
+                'qr_precuenta' => UploadedFile::fake()->image('solo-qr.png', 300, 300)])->assertSessionHasNoErrors();
+            $this->assertFileExists($ruta);
+            $this->assertFileExists($rutaPrecuenta);
+            $this->assertSame(IMAGETYPE_PNG, getimagesize($ruta)[2]);
+
+            $id = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('CEMENTO', 30, 10), 1]], '13'), 'PV');
+            foreach (['MODERNO', 'SIMPLE'] as $diseno) {
+                DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['diseno_a4' => $diseno]);
+                $this->get(route('cobros.voucher', ['id' => $id, 'formato' => 'A4']))->assertOk()->assertSee(QrPago::ruta($empresa->IdEmpresa))
+                    ->assertDontSee('qr-precuenta-');
+            }
+
+            $this->patch(route('empresas.update', $empresa->IdEmpresa), $form + ['quitar_qr_pago' => 1])->assertSessionHasNoErrors();
+            $this->assertFileDoesNotExist($ruta);
+            $this->assertFileExists($rutaPrecuenta, 'Quitar el del A4 no toca el de la precuenta.');
+            $this->get(route('cobros.voucher', ['id' => $id, 'formato' => 'A4']))->assertOk()->assertDontSee('qr-pago-');
+        } finally {
+            @unlink($ruta);
+            @unlink($rutaPrecuenta);
+        }
     }
 }

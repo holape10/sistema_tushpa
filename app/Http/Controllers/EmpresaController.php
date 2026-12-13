@@ -9,6 +9,7 @@ use App\Support\Detracciones;
 use App\Support\EmpresaInicial;
 use App\Support\LogoNegocio;
 use App\Support\MenuNegocio;
+use App\Support\QrPago;
 use App\Support\Seguridad\Dispositivos;
 use App\Support\Sunat\Certificado;
 use App\Support\Sunat\EnvioProgramado;
@@ -128,6 +129,8 @@ class EmpresaController extends Controller
             'nomEmpresa' => 'required|string|max:255',
             'dirEmpresa' => 'required|string|max:255',
             'logologin' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
+            'qr_pago' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:4096',
+            'qr_precuenta' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:4096',
             'sire_client_id' => 'nullable|string|max:100',
             'sire_client_secret' => 'nullable|string|max:255',
             'sire_usuario' => 'nullable|string|max:30',
@@ -141,7 +144,7 @@ class EmpresaController extends Controller
             'cuentas.*.banco' => 'banco', 'cuentas.*.numero' => 'número de cuenta', 'cuentas.*.cci' => 'CCI',
             'nomEmpresa' => 'Razón Social',
             'dirEmpresa' => 'Dirección',
-            'logologin' => 'Logo',
+            'logologin' => 'Logo', 'qr_pago' => 'QR del A4', 'qr_precuenta' => 'QR de la precuenta',
         ]);
 
         $empresa = Empresa::findOrFail($id);
@@ -211,6 +214,19 @@ class EmpresaController extends Controller
             // Sin logo: tickets y comprobantes salen solo con el nombre del negocio
             LogoNegocio::borrar($empresa->LogEmpresa);
             $empresa->LogEmpresa = null;
+        }
+
+        // QR de pago: uno para el A4 y otro (solo el QR) para la precuenta
+        foreach (['qr_pago' => QrPago::A4, 'qr_precuenta' => QrPago::PRECUENTA] as $campo => $tipo) {
+            if ($request->hasFile($campo)) {
+                try {
+                    QrPago::guardar($request->file($campo), (string) $empresa->IdEmpresa, $tipo);
+                } catch (\RuntimeException $e) {
+                    return back()->withInput()->withErrors([$campo => $e->getMessage()]);
+                }
+            } elseif ($request->boolean('quitar_'.$campo)) {
+                QrPago::borrar((string) $empresa->IdEmpresa, $tipo);
+            }
         }
 
         // 4. Certificado Digital (.pfx o .p12): se guarda el .pfx y se genera el .pem que firma los XML.
