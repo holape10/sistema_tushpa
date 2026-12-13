@@ -131,4 +131,30 @@ class CierreCiegoTest extends FlujoTestCase
         $this->ciego(true);
         $this->actingAs($this->cajero)->get(route('arqueos.diario'))->assertForbidden();
     }
+
+    public function test_el_reporte_del_turno_sale_directo_en_la_ticketera_si_el_agente_esta_conectado(): void
+    {
+        VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('GASEOSA', 5, 10), 2]]), 'PV');
+        $imprimir = fn () => $this->postJson(route('turnos.imprimir', $this->turno->id_turno))->assertOk();
+
+        // Sin ticketera: la pantalla imprime con el navegador
+        $imprimir()->assertJsonPath('directa', false);
+
+        $imp = DB::table('configuracion_impresoras')->insertGetId(['descripcion' => 'CAJA', 'ruta' => 'CAJA', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal, 'tip_conex_imp' => 'COMPARTIDO', 'columnas' => 42, 'diseno' => 'CLASICO', 'activo' => 1]);
+        // Con ticketera pero el agente apagado: tampoco (no se queda esperando en la cola)
+        $imprimir()->assertJsonPath('directa', false);
+        $this->assertSame(0, DB::table('cola_impresion')->count());
+
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['impresion_contacto' => now()]);
+        $imprimir()->assertJsonPath('directa', true)->assertJsonPath('mensaje', 'Enviado a CAJA.');
+        $bytes = base64_decode((string) DB::table('cola_impresion')->where('id_impresora', $imp)->where('tipo', 'TURNO')->value('contenido'));
+        $this->assertStringContainsString('TOTAL VENTAS', $bytes);
+        $this->assertStringContainsString('10.00', $bytes);
+        $this->assertStringContainsString('EFECTIVO ESPERADO', $bytes);
+
+        // Con cierre ciego el cajero tampoco lo imprime antes de cerrar
+        $this->ciego(true);
+        $this->actingAs($this->cajero)->postJson(route('turnos.imprimir', $this->turnoCajero->id_turno))->assertForbidden();
+    }
 }

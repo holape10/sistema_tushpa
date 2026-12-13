@@ -6,6 +6,7 @@ use App\Http\Controllers\CuentaController;
 use App\Models\Empresa;
 use App\Models\EmpresaNegocio;
 use App\Models\Mesa;
+use App\Models\Turno;
 use App\Support\ConsultaCpe;
 use App\Support\CuotasCredito;
 use App\Support\Delivery;
@@ -1192,6 +1193,93 @@ class Impresion
         self::encolar($imp, $p->bytes(), 'PRECUENTA', 'Pedido '.$pedido->ped_id);
 
         return true;
+    }
+
+    /**
+     * Reporte del turno de caja directo en la ticketera (sin la vista del navegador). Solo si la sucursal tiene ticketera
+     * y el agente está conectado: si no, la pantalla imprime con el navegador como siempre. Devuelve la impresora o null.
+     *
+     * @param  array<string, mixed>  $r  el resumen de TurnoController::resumen
+     * @param  array<string, float>  $denominaciones
+     */
+    public static function turno(Turno $turno, array $r, array $denominaciones): ?string
+    {
+        $sucursal = (int) $turno->id_empresa_negocio;
+        $imp = self::impresoraCaja($sucursal);
+        if (! $imp || $imp->tip_conex_imp === 'WINDOWS' || ! self::agenteConectado($sucursal)) {
+            return null;
+        }
+        $soles = fn ($n) => number_format((float) $n, 2);
+
+        $p = Escpos::para($imp);
+        self::encabezado($p, $sucursal);
+        $p->linea('=')->negrita()->tamano(1, 2)->texto('REPORTE DE TURNO N° '.$turno->turno)->tamano()->negrita(false)
+            ->texto(trim(($turno->usuario->apeusu ?? '').' - '.$turno->estado, ' -'))->alinear('izq')->linea('=')
+            ->dosColumnas('Apertura', (string) $turno->apertura?->format('d/m/Y H:i'))
+            ->dosColumnas('Cierre', $turno->cierre?->format('d/m/Y H:i') ?? '-')
+            ->linea()->negrita()->texto('VENTAS POR MEDIO DE PAGO')->negrita(false);
+        foreach ($r['ventasPorMedio'] as $v) {
+            $p->dosColumnas((string) ($v->nom_med_pag ?? 'SIN MEDIO'), $soles($v->monto));
+        }
+        if ($r['ventasCredito'] > 0) {
+            $p->dosColumnas('CREDITO', $soles($r['ventasCredito']));
+        }
+        $p->negrita()->dosColumnas('TOTAL VENTAS', $soles($r['ventasTotal']))->negrita(false);
+        if ($r['comprobantes']->isNotEmpty()) {
+            $p->linea()->negrita()->texto('COMPROBANTES')->negrita(false);
+            foreach ($r['comprobantes'] as $c) {
+                $p->dosColumnas($c->tdodes.' ('.$c->cantidad.')', $soles($c->total));
+            }
+        }
+        if ($r['movimientos']->isNotEmpty()) {
+            $p->linea()->negrita()->texto('MOVIMIENTOS DE CAJA')->negrita(false);
+            foreach ($r['movimientos'] as $m) {
+                $p->dosColumnas(($m->estado == 'ANULADO' ? '(ANULADO) ' : '').$m->tip_caj_nom.': '.$m->mov_com,
+                    ($m->tipo == 'ENTRADA' ? '+' : '-').$soles($m->importe));
+            }
+        }
+        $p->linea()->negrita()->texto('CUADRE DE EFECTIVO')->negrita(false)
+            ->dosColumnas('Fondo inicial', $soles($turno->monto))
+            ->dosColumnas('(+) Ventas en efectivo', $soles($r['ventasEfectivo']));
+        if ($r['dolaresSoles'] > 0) {
+            $p->dosColumnas('(-) Cobrado en dolares', $soles($r['dolaresSoles']));
+        }
+        $p->dosColumnas('(+) Otros ingresos', $soles($r['ingresos']))->dosColumnas('(-) Egresos', $soles($r['egresos']))
+            ->negrita()->dosColumnas('EFECTIVO ESPERADO', $soles($r['efectivoEsperado']));
+        if ($turno->estado == 'CERRADO') {
+            if ($turno->montocierre === null) {
+                $p->dosColumnas('EFECTIVO CONTADO', 'NO SE CONTO');
+            } else {
+                $dif = round($turno->montocierre - $r['efectivoEsperado'], 2);
+                $p->dosColumnas('EFECTIVO CONTADO', $soles($turno->montocierre))
+                    ->dosColumnas($dif < 0 ? 'FALTANTE' : ($dif > 0 ? 'SOBRANTE' : 'CUADRE EXACTO'), $soles($dif));
+            }
+        }
+        $p->negrita(false);
+        if ($r['dolaresUsd'] > 0) {
+            $p->texto('Ademas, en dolares: US$ '.$soles($r['dolaresUsd']));
+        }
+        if ($r['propinas']->isNotEmpty()) {
+            $p->linea()->negrita()->texto('PROPINAS (PARA LOS MOZOS)')->negrita(false);
+            foreach ($r['propinas'] as $pr) {
+                $p->dosColumnas(($pr->nom_med_pag ?? 'PAGO').' ('.$pr->cobros.')', $soles($pr->monto));
+            }
+            $p->negrita()->dosColumnas('TOTAL PROPINAS', $soles($r['propinas']->sum('monto')))->negrita(false);
+        }
+        if ($turno->estado == 'CERRADO') {
+            $conteo = collect($denominaciones)->filter(fn ($v, $campo) => $turno->$campo > 0);
+            if ($conteo->isNotEmpty()) {
+                $p->linea()->negrita()->texto('ARQUEO')->negrita(false);
+                foreach ($conteo as $campo => $valor) {
+                    $p->dosColumnas($turno->$campo.' x '.($valor < 1 ? (int) round($valor * 100).' cent.' : 'S/ '.$valor), $soles($turno->$campo * $valor));
+                }
+            }
+            $p->texto('Mesas ocupadas: '.(int) $turno->totalocupados.' - libres: '.(int) $turno->totallibres);
+        }
+        $p->linea()->alinear('centro')->texto('Impreso: '.now()->format('d/m/Y H:i'))->avanzar(3)->cortar();
+        self::encolar($imp, $p->bytes(), 'TURNO', 'Turno '.$turno->turno);
+
+        return (string) $imp->descripcion;
     }
 
     /**

@@ -23,7 +23,7 @@
 </head>
 <body>
 <div class="btns">
-    <button onclick="window.print()">Imprimir</button>
+    <button id="btn-imprimir" onclick="imprimirTurno()">Imprimir</button>
     <a href="{{ route('turnos.productos', $turno->id_turno) }}">Productos</a>
     <a href="{{ route('turnos.categorias', $turno->id_turno) }}">Categorías</a>
     <a href="{{ route('turnos.listado') }}">Listado de turnos</a>
@@ -118,5 +118,24 @@
         <p>Mesas ocupadas al cierre: {{ (int) $turno->totalocupados }} · libres: {{ (int) $turno->totallibres }}</p>
     @endif
 </div>
+<script>
+    // Con el agente de impresión conectado sale directo en la ticketera; si no, la impresión del navegador
+    function imprimirTurno() {
+        const btn = document.getElementById('btn-imprimir');
+        btn.disabled = true;
+        fetch(@json(route('turnos.imprimir', $turno->id_turno)), { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) } })
+            .then((r) => r.ok ? r.json() : { directa: false })
+            .then((d) => {
+                if (!d.directa) { window.print(); return; }
+                const aviso = document.createElement('div');
+                aviso.className = 'aviso';
+                aviso.textContent = '🖨 ' + d.mensaje;
+                document.querySelector('.hoja').prepend(aviso);
+                setTimeout(() => aviso.remove(), 4000);
+            })
+            .catch(() => window.print())
+            .finally(() => { btn.disabled = false; });
+    }
+</script>
 </body>
 </html>

@@ -283,6 +283,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/turnos/{id}/excel', [TurnoExportarController::class, 'turnoExcel'])->whereNumber('id')->name('turnos.excel');
     Route::get('/turnos/{id}/pdf', [TurnoExportarController::class, 'turnoPdf'])->whereNumber('id')->name('turnos.pdf');
     Route::get('/turnos/{id}', [TurnoController::class, 'show'])->whereNumber('id')->name('turnos.show');
+    Route::post('/turnos/{id}/imprimir', [TurnoController::class, 'imprimir'])->whereNumber('id')->name('turnos.imprimir');
     Route::get('/turnos/{id}/productos', [TurnoController::class, 'productos'])->whereNumber('id')->name('turnos.productos');
     Route::get('/turnos/{id}/categorias', [TurnoController::class, 'categorias'])->whereNumber('id')->name('turnos.categorias');
 

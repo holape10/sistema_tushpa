@@ -8,7 +8,9 @@ use App\Models\Turno;
 use App\Support\Acciones;
 use App\Support\AvisosCelular;
 use App\Support\Bitacora;
+use App\Support\Impresion\Impresion;
 use App\Support\Propinas;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -398,5 +400,16 @@ class TurnoController extends Controller
         return view('empresas.turnos.show', [
             'turno' => $turno, 'r' => $r, 'denominaciones' => Turno::DENOMINACIONES,
         ]);
+    }
+
+    /** Botón Imprimir del reporte: con ticketera y agente conectado sale directo; si no, la pantalla usa el navegador */
+    public function imprimir($id): JsonResponse
+    {
+        $this->autorizar();
+        $turno = $this->turnoVisible($id);
+        abort_if($turno->esCiegoPara(Auth::user()), 403, 'El reporte del turno se ve al cerrarlo.');
+        $impresora = Impresion::turno($turno, self::resumen($turno), Turno::DENOMINACIONES);
+
+        return response()->json(['directa' => $impresora !== null, 'mensaje' => $impresora ? 'Enviado a '.$impresora.'.' : null]);
     }
 }

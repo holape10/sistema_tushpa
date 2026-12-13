@@ -176,7 +176,7 @@
                             @elseif ($contado)
                                 <div style="font-size:10px; margin-top:6px">CANCELADO</div>
                             @endif
-                            @if ($qrPago && !$esNota)<div style="margin-top:4px"><img src="{{ $qrPago }}" style="max-width:140px; max-height:80px"></div>@endif
+                            @if ($qrPago && $qrMedidasSimple && !$esNota)<div style="margin-top:4px"><img src="{{ $qrPago }}" style="width:{{ $qrMedidasSimple[0] }}px; height:{{ $qrMedidasSimple[1] }}px"></div>@endif
                             @unless ($canceladoGrande)
                                 <div style="margin-top:12px">{{ $lugar ?: '' }}____de_________________del 20___</div>
                                 <div style="margin-top:18px">______________________________</div>

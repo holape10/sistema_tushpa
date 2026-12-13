@@ -54,6 +54,24 @@ class QrPago
         imagepng($lienzo, public_path(self::ruta($ruc, $tipo)), 6);
     }
 
+    /**
+     * Ancho y alto (px) para que la imagen llene una caja sin deformarse: un afiche alto crece a lo alto, un QR cuadrado
+     * o una imagen ancha a lo ancho. Se calcula aquí porque Dompdf (el PDF) no respeta bien max-width y max-height juntos.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public static function medidas(string $ruc, int $anchoCaja, int $altoCaja, string $tipo = self::A4): ?array
+    {
+        $ruta = self::de($ruc, $tipo);
+        $info = $ruta ? @getimagesize(public_path($ruta)) : false;
+        if (! $info || ! $info[0] || ! $info[1]) {
+            return null;
+        }
+        $escala = min($anchoCaja / $info[0], $altoCaja / $info[1]);
+
+        return [(int) round($info[0] * $escala), (int) round($info[1] * $escala)];
+    }
+
     public static function borrar(string $ruc, string $tipo = self::A4): void
     {
         if ($ruta = self::de($ruc, $tipo)) {

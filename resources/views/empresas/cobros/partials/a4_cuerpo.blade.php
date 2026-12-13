@@ -18,6 +18,9 @@
     $logo = $ruta($empresa->LogEmpresa ?? null) ?? $ruta($negocio->logo_suc ?? null);
     // QR de pago (Yape/Plin/banco) que la empresa sube en Editar empresa › QR de pago
     $qrPago = $ruta(\App\Support\QrPago::ruta((string) $cab->IdEmpresa));
+    // Grande y legible en el espacio libre, con su forma (afiche alto o QR cuadrado): Moderno 260x230, Simple 220x170
+    $qrMedidas = $qrPago ? \App\Support\QrPago::medidas((string) $cab->IdEmpresa, 260, 230) : null;
+    $qrMedidasSimple = $qrPago ? \App\Support\QrPago::medidas((string) $cab->IdEmpresa, 220, 170) : null;
     $tipoDoc = \Illuminate\Support\Facades\DB::table('tipo_documento_identidad')->where('tdicod', $cab->tdicod)->value('tdides') ?: 'DOC.';
     $motivoNota = $esNota ? ($cab->tdocod === '07'
         ? \Illuminate\Support\Facades\DB::table('tipo_nota_credito')->where('nccod', $cab->tipnot)->value('ncdes')
@@ -206,7 +209,7 @@
                         @if ($qr)<div class="c"><img src="data:image/svg+xml;base64,{{ base64_encode($qr) }}" style="width:85px; height:85px"></div>@endif
                     </td>
                     <td rowspan="{{ $n }}" style="width:40%; border-right:2px solid #8f969e; vertical-align:top; padding:10px" class="c">
-                        @if ($qrPago && !$esNota)<img src="{{ $qrPago }}" style="max-width:200px; max-height:130px">@endif
+                        @if ($qrPago && $qrMedidas && !$esNota)<img src="{{ $qrPago }}" style="width:{{ $qrMedidas[0] }}px; height:{{ $qrMedidas[1] }}px">@endif
                         <div class="representacion">REPRESENTACIÓN IMPRESA DE LA {{ $tdodes }}</div>
                     </td>
                 @endif
