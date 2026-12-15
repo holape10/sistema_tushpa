@@ -6,6 +6,7 @@ use App\Support\AgenciaViajes;
 use App\Support\Rubros;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -23,6 +24,11 @@ class AgenciaController extends Controller
         return (int) $usuario->id_empresa_negocio;
     }
 
+    private function medios(int $sucursal): Collection
+    {
+        return DB::table('medios_pagos')->where('id_empresa_negocio', $sucursal)->orderByDesc('predeterminado')->get(['id_med_pag', 'nom_med_pag']);
+    }
+
     public function index(Request $request): View
     {
         $sucursal = $this->sucursal();
@@ -33,7 +39,7 @@ class AgenciaController extends Controller
         return view('empresas.agencia.index', [
             'config' => AgenciaViajes::config($sucursal),
             'proveedores' => AgenciaViajes::proveedores($sucursal, true),
-            'medios' => DB::table('medios_pagos')->where('id_empresa_negocio', $sucursal)->orderByDesc('predeterminado')->get(['id_med_pag', 'nom_med_pag']),
+            'medios' => $this->medios($sucursal),
             'ventas' => AgenciaViajes::ventas($sucursal, $buscar ? now()->subYear()->toDateString() : $desde, $hasta, $buscar),
             'desde' => $desde, 'hasta' => $hasta, 'q' => $buscar,
         ]);
@@ -81,7 +87,7 @@ class AgenciaController extends Controller
         $venta = AgenciaViajes::venta($sucursal, $id) ?? abort(404);
         $negocio = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->first();
 
-        return view('empresas.agencia.ver', ['v' => $venta, 'negocio' => $negocio,
+        return view('empresas.agencia.ver', ['v' => $venta, 'negocio' => $negocio, 'medios' => $this->medios($sucursal),
             'empresa' => DB::table('empresa')->where('IdEmpresa', $negocio->IdEmpresa ?? null)->first()]);
     }
 
@@ -132,24 +138,58 @@ class AgenciaController extends Controller
         $sucursal = $this->sucursal(true);
         $desde = $request->date('desde')?->toDateString() ?? now()->startOfMonth()->toDateString();
         $hasta = $request->date('hasta')?->toDateString() ?? now()->toDateString();
-        $ventas = AgenciaViajes::ventas($sucursal, $desde, $hasta)->reject(fn ($v) => $v->anulada);
 
         return view('empresas.agencia.reporte', [
-            'desde' => $desde, 'hasta' => $hasta, 'ventas' => $ventas,
-            'porEmpresa' => $ventas->groupBy('proveedor')->map(fn ($g) => ['ventas' => $g->count(), 'pasajeros' => $g->sum('pasajeros'),
-                'total' => round($g->sum('total'), 2), 'cargos' => round($g->sum('total_cargos'), 2), 'comision' => round($g->sum('total_comision'), 2),
-                'ganancia' => round($g->sum('ganancia'), 2)])->sortKeys(),
+            'desde' => $desde, 'hasta' => $hasta,
+            'porEmpresa' => AgenciaViajes::resumen($sucursal, $desde, $hasta),
             'deudas' => AgenciaViajes::deudas($sucursal),
+            'pagos' => AgenciaViajes::pagos($sucursal, $desde, $hasta),
+            'saldos' => AgenciaViajes::saldosClientes($sucursal),
+            'medios' => $this->medios($sucursal),
         ]);
     }
 
     public function pagarProveedor(Request $request): RedirectResponse
     {
         $sucursal = $this->sucursal(true);
-        $d = $request->validate(['proveedor_id' => 'required|integer', 'hasta' => 'required|date']);
-        $n = AgenciaViajes::pagarProveedor($sucursal, (int) $d['proveedor_id'], $request->date('hasta')->toDateString());
+        $d = $request->validate([
+            'proveedor_id' => 'required|integer', 'hasta' => 'required|date', 'ultima' => 'required|integer',
+            'id_med_pag' => ['present', 'nullable', 'integer', Rule::exists('medios_pagos', 'id_med_pag')->where('id_empresa_negocio', $sucursal)],
+            'operacion' => 'nullable|string|max:30',
+        ], [], ['id_med_pag' => 'medio de pago']);
+        try {
+            $monto = AgenciaViajes::pagarProveedor(Auth::user(), (int) $d['proveedor_id'], $request->date('hasta')->toDateString(), (int) $d['ultima'],
+                ((int) $d['id_med_pag']) ?: null, $d['operacion'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
-        return back()->with('success', "{$n} venta(s) marcadas como pagadas a la empresa.");
+        return back()->with('success', 'Pago registrado: S/ '.number_format($monto, 2).'.');
+    }
+
+    public function anularPago(int $id): RedirectResponse
+    {
+        try {
+            AgenciaViajes::anularPago($this->sucursal(true), $id);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Pago anulado.');
+    }
+
+    /** El cliente paga lo que debía del pasaje */
+    public function cobrar(Request $request, int $id): RedirectResponse
+    {
+        $this->sucursal();
+        $d = $request->validate(['monto' => 'required|numeric|min:0.01|max:999999', 'id_med_pag' => 'required|integer', 'operacion' => 'nullable|string|max:30']);
+        try {
+            AgenciaViajes::cobrarSaldo(Auth::user(), $id, (float) $d['monto'], (int) $d['id_med_pag'], $d['operacion'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Cobro registrado.');
     }
 
     public function configuracion(): View

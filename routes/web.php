@@ -1148,6 +1148,8 @@ Route::middleware('auth')->prefix('agencia')->name('agencia.')->controller(Agenc
     Route::post('/proveedores/{id}', 'guardarProveedor')->whereNumber('id')->name('proveedores.actualizar');
     Route::get('/reporte', 'reporte')->name('reporte');
     Route::post('/reporte/pagar', 'pagarProveedor')->name('pagar');
+    Route::post('/pagos/{id}/anular', 'anularPago')->whereNumber('id')->name('pagos.anular');
+    Route::post('/ventas/{id}/cobrar', 'cobrar')->whereNumber('id')->name('cobrar');
     Route::get('/configuracion', 'configuracion')->name('configuracion');
     Route::post('/configuracion', 'guardarConfiguracion')->name('configuracion.guardar');
 });

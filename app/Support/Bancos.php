@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Contabilidad\Contabilidad;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Bancos: cuentas bancarias, su libro bancos y los movimientos propios del banco, todo amarrado a la contabilidad.
@@ -136,6 +137,16 @@ class Bancos
                 $total = $g->moneda === 'USD' ? (float) $g->total * (float) $g->tipo_cambio : (float) $g->total;
                 $lista->push(['origen' => 'gasto', 'id' => (int) $g->id, 'fecha' => (string) $g->fecha,
                     'descripcion' => 'Gasto '.trim($g->serie.'-'.$g->numero, '-').' · '.$g->prov_nombre, 'operacion' => null, 'monto' => -round($total, 2)]);
+            }
+            // Agencia de viajes: pasajes cobrados fuera del comprobante y pagos a las aerolíneas o empresas
+            if (Schema::hasTable('agv_movimientos')) {
+                foreach (DB::table('agv_movimientos as m')->leftJoin('agv_ventas as v', 'v.id', '=', 'm.venta_id')->leftJoin('agv_proveedores as p', 'p.id', '=', 'm.proveedor_id')
+                    ->whereIn('m.id_med_pag', $medios)->where('m.estado', 'REGISTRADO')->whereBetween('m.fecha', [$desde, $hasta])
+                    ->get(['m.id', 'm.tipo', 'm.fecha', 'm.monto', 'm.operacion', 'v.codigo', 'v.clinom', 'p.nombre']) as $r) {
+                    $lista->push(['origen' => 'agencia', 'id' => (int) $r->id, 'fecha' => (string) $r->fecha,
+                        'descripcion' => $r->tipo === 'COBRO' ? 'Pasaje '.$r->codigo.' · '.$r->clinom : 'Pago de pasajes · '.$r->nombre,
+                        'operacion' => $r->operacion, 'monto' => ($r->tipo === 'COBRO' ? 1 : -1) * round((float) $r->monto, 2)]);
+                }
             }
         }
         // Movimientos propios del banco

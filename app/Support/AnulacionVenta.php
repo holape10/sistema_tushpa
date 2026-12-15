@@ -53,6 +53,7 @@ class AnulacionVenta
             Estacionamiento::revertirComprobante($cabId); // pensión o cobro de estacionamiento
             Colegio::revertirComprobante($cabId); // pensiones del colegio pagadas con él vuelven a deberse
             Courier::revertirComprobante($cabId); // el envío que pagó vuelve a quedar por cobrar
+            AgenciaViajes::revertirComprobante($cabId); // la venta de pasajes y lo cobrado por ella
             Fidelizacion::revertir($cabId);       // los puntos que ganó con esta compra
             Porciones::revertir($cabId);           // las porciones del día que se vendieron
             Series::revertirVenta($cabId);         // los equipos vendidos (número de serie) vuelven a estar disponibles

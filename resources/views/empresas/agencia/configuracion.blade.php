@@ -2,6 +2,7 @@
 @section('title', 'Configurar agencia')
 
 @section('content')
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 @php use App\Support\AgenciaViajes; @endphp
 <div class="max-w-2xl mx-auto space-y-5">
     @include('empresas.partials.alert')

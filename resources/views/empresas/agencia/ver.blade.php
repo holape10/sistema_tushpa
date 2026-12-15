@@ -11,7 +11,8 @@
         .'Empresa: '.$v->proveedor."\n"
         .($v->reserva ? 'Reserva: '.$v->reserva."\n" : '')
         ."\nPasajeros:\n".$v->pasajeros->map(fn ($p, $i) => ($i + 1).'. '.$p->nombre.($p->doc ? ' ('.$p->doc.')' : '').($p->boleto ? ' · Boleto '.$p->boleto : ''))->implode("\n")
-        ."\n\nTotal: ".$soles($v->total);
+        ."\n\nTotal: ".$soles($v->total)
+        .($v->saldo_pasaje > 0 && ! $v->anulada ? "\nSaldo del pasaje: ".$soles($v->saldo_pasaje) : '');
     $telefono = preg_replace('/\D/', '', (string) $v->telefono);
 @endphp
 <!DOCTYPE html>
@@ -53,6 +54,19 @@
         <form method="POST" action="{{ route('agencia.anular', $v->id) }}" style="display:inline" onsubmit="return confirm('¿Anular esta venta?')">@csrf<button class="rojo">Anular</button></form>
     @endif
 </div>
+@if (! $v->anulada && $v->saldo_pasaje > 0)
+    <form method="POST" action="{{ route('agencia.cobrar', $v->id) }}" class="btns">
+        @csrf
+        <b>Debe del pasaje {{ $soles($v->saldo_pasaje) }}</b>
+        <input type="number" name="monto" step="0.01" min="0.01" max="{{ $v->saldo_pasaje }}" value="{{ $v->saldo_pasaje }}" required style="width:90px; padding:7px">
+        <select name="id_med_pag" style="padding:7px">@foreach ($medios as $m)<option value="{{ $m->id_med_pag }}">{{ $m->nom_med_pag }}</option>@endforeach</select>
+        <input name="operacion" maxlength="30" placeholder="N° operación" style="width:110px; padding:7px">
+        <button>Cobrar</button>
+    </form>
+@endif
+@if ($v->anulada && $v->cobrado_pasaje > 0)
+    <div class="err">Pasaje cobrado: {{ $soles($v->cobrado_pasaje) }}. Si lo devuelves, regístralo como salida en Caja.</div>
+@endif
 <div class="hoja">
     @if ($v->anulada)<div class="anulado">ANULADO</div>@endif
     <div class="cab">
@@ -82,7 +96,11 @@
                 </tr>
             @endforeach
         </tbody>
-        <tfoot><tr><td colspan="5" class="r"><b>Total</b></td><td class="r"><b>{{ $soles($v->total) }}</b></td></tr></tfoot>
+        <tfoot><tr><td colspan="5" class="r"><b>Total</b></td><td class="r"><b>{{ $soles($v->total) }}</b></td></tr>
+            @if (! $v->anulada && $v->saldo_pasaje > 0)
+                <tr><td colspan="5" class="r">Saldo del pasaje</td><td class="r">{{ $soles($v->saldo_pasaje) }}</td></tr>
+            @endif
+        </tfoot>
     </table>
     @if ($v->observacion)<p><span class="etq">Observación:</span> {{ $v->observacion }}</p>@endif
     <p style="font-size:11px; color:#666; margin-top:16px">Presentarse con su documento de identidad. Los menores viajan con su partida de nacimiento o DNI.</p>

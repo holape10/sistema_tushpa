@@ -2,6 +2,7 @@
 @section('title', 'Empresas y comisiones')
 
 @section('content')
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 @php use App\Support\AgenciaViajes; @endphp
 <div class="max-w-5xl mx-auto space-y-5" x-data="{ editar: null }">
     @include('empresas.partials.alert')

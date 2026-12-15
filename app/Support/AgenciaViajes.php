@@ -5,9 +5,11 @@ namespace App\Support;
 use App\Models\Producto;
 use App\Models\Turno;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -18,7 +20,8 @@ use Illuminate\Support\Str;
  * Cómo factura (Configurar agencia):
  *  - TOTAL: un comprobante por todo, una línea por pasajero.
  *  - DETALLADO: el pasaje de cada pasajero y el cargo por servicio en líneas aparte.
- *  - SERVICIO: solo el cargo por servicio (el pasaje lo factura la aerolínea o la empresa de transporte).
+ *  - SERVICIO: solo el cargo por servicio (el pasaje lo factura la aerolínea o la empresa de transporte). Lo que el cliente
+ *    entrega por el pasaje se anota aparte (agv_movimientos) para que la caja cuadre.
  */
 class AgenciaViajes
 {
@@ -213,14 +216,27 @@ class AgenciaViajes
             }
             $clinom = mb_strtoupper(trim((string) (($d['clinom'] ?? null) ?: ($pagador['nombre'] ?? $pasajeros[0]['nombre']))));
 
+            // En SERVICIO el pasaje no va en el comprobante: lo que paga hoy cubre primero el cargo y el resto es del pasaje
+            $cobroPasaje = $saldoPasaje = 0.0;
+            if ($modo === 'SERVICIO') {
+                $aCuenta = round((float) ($d['a_cuenta'] ?? 0), 2);
+                $total = round($totalPasajes + $totalCargos, 2);
+                $pagaHoy = $aCuenta > 0 && $aCuenta < $total ? $aCuenta : $total;
+                $alCargo = min($pagaHoy, $totalCargos);
+                $cobroPasaje = round($pagaHoy - $alCargo, 2);
+                $saldoPasaje = round($totalPasajes - $cobroPasaje, 2);
+                $d['a_cuenta'] = $alCargo < $totalCargos ? $alCargo : 0;
+            }
+
             $cabId = null;
             $lineas = self::lineas($user, $modo, self::textoViaje($viaje), $pasajeros);
             if ($lineas) {
                 $cabId = self::emitir($user, $lineas, $d, $clinum, $clitdi, $clinom, $viaje);
             }
 
+            $codigo = strtoupper(Str::random(8));
             $ventaId = DB::table('agv_ventas')->insertGetId($viaje + [
-                'id_empresa_negocio' => $suc, 'codigo' => strtoupper(Str::random(8)), 'proveedor_id' => $proveedor->id,
+                'id_empresa_negocio' => $suc, 'codigo' => $codigo, 'saldo_pasaje' => $saldoPasaje, 'proveedor_id' => $proveedor->id,
                 'reserva' => mb_strtoupper(trim((string) ($d['reserva'] ?? ''))) ?: null, 'modo_factura' => $modo, 'IdCpe_cabecera' => $cabId,
                 'clinum' => $clinum ?: null, 'clinom' => mb_substr($clinom, 0, 200), 'telefono' => ($d['telefono'] ?? null) ?: null,
                 'total_pasajes' => $totalPasajes, 'total_cargos' => $totalCargos,
@@ -230,6 +246,9 @@ class AgenciaViajes
             ]);
             foreach ($pasajeros as $p) {
                 DB::table('agv_pasajeros')->insert($p + ['venta_id' => $ventaId, 'created_at' => now(), 'updated_at' => now()]);
+            }
+            if ($cobroPasaje > 0) {
+                self::cobrarPasaje($user, $ventaId, $codigo, $clinom, $cobroPasaje, (int) ($d['id_med_pag'] ?? 0) ?: null, $d['operacion'] ?? null);
             }
 
             return $ventaId;
@@ -256,6 +275,8 @@ class AgenciaViajes
 
         return Comprobante::emitir($user, $turno, [
             'tdocod' => $tdocod, 'estadopago' => $porPartes ? Comprobante::creditoDe($user) : $contado, 'fecEmi' => now()->toDateString(),
+            // Lo que falta pagar vence el día del viaje (o mañana, si viaja hoy)
+            'fecVen' => max(now()->addDay()->toDateString(), Carbon::parse($viaje['salida'])->toDateString()),
             'tdicod' => $clinum !== '' ? $clitdi : '1', 'clinum' => $clinum ?: '00000000',
             'clinom' => $clinom ?: 'CLIENTES VARIOS', 'clidir' => ($d['clidir'] ?? null) ?: '--', 'telefono' => ($d['telefono'] ?? null) ?: null,
             'observaciones' => mb_substr('VIAJE '.Carbon::parse($viaje['salida'])->format('d/m/Y H:i').' '.mb_strtoupper($viaje['origen'].' - '.$viaje['destino']), 0, 100),
@@ -265,49 +286,173 @@ class AgenciaViajes
         ], $lineas, ['ped_tip' => 'AGENCIA', 'IdUsuario_ven' => $user->IdUsuario]);
     }
 
+    // ------------------------------------------------------------------ dinero fuera del comprobante
+
+    /**
+     * Registra dinero que no va en el comprobante: el pasaje que entrega el cliente (COBRO) o lo que se le paga a la
+     * empresa (PAGO). En efectivo entra o sale de la caja del turno abierto; con otro medio va al libro de su banco.
+     *
+     * @param  array{venta_id?: ?int, proveedor_id?: ?int, id_med_pag: ?int, operacion?: ?string, detalle: string, documento?: ?string}  $d
+     */
+    private static function mover(User $user, string $tipo, float $monto, array $d): int
+    {
+        $suc = (int) $user->id_empresa_negocio;
+        $movCaja = null;
+        if ($d['id_med_pag']) {
+            $medio = DB::table('medios_pagos')->where('id_med_pag', $d['id_med_pag'])->where('id_empresa_negocio', $suc)->value('nom_med_pag');
+            if ($medio === null) {
+                throw new \RuntimeException('Elige el medio de pago.');
+            }
+            if (mb_strtoupper(trim($medio)) === 'EFECTIVO') {
+                $turno = Turno::abiertoDe($user);
+                if (! $turno) {
+                    throw new \RuntimeException('Para mover efectivo abre tu turno de caja.');
+                }
+                $movCaja = DB::table('movimientoscaja')->insertGetId([
+                    'tip_caj_id' => $tipo === 'COBRO' ? '008' : '009', 'importe' => $monto, 'estado' => 'ACTIVO',
+                    'mov_com' => mb_substr($d['detalle'], 0, 255), 'mov_num_doc' => $d['documento'] ?? null,
+                    'mov_fecha' => now()->toDateString(), 'registro' => now()->format('Y-m-d H:i:s'), 'IdEmpresa' => $user->IdEmpresa,
+                    'id_empresa_negocio' => $suc, 'id_turno' => $turno->id_turno, 'IdUsuario' => $user->IdUsuario,
+                ]);
+            }
+        }
+
+        return DB::table('agv_movimientos')->insertGetId([
+            'id_empresa_negocio' => $suc, 'tipo' => $tipo, 'venta_id' => $d['venta_id'] ?? null, 'proveedor_id' => $d['proveedor_id'] ?? null,
+            'fecha' => now()->toDateString(), 'monto' => $monto, 'id_med_pag' => $d['id_med_pag'] ?: null,
+            'operacion' => mb_substr(trim((string) ($d['operacion'] ?? '')), 0, 30) ?: null, 'mov_caj_id' => $movCaja,
+            'IdUsuario' => $user->IdUsuario, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private static function cobrarPasaje(User $user, int $ventaId, string $codigo, string $cliente, float $monto, ?int $medio, ?string $operacion): void
+    {
+        $medio = $medio ?: (int) DB::table('medios_pagos')->where('id_empresa_negocio', $user->id_empresa_negocio)->orderByDesc('predeterminado')->value('id_med_pag');
+        if (! $medio) {
+            throw new \RuntimeException('Elige el medio de pago.');
+        }
+        self::mover($user, 'COBRO', $monto, ['venta_id' => $ventaId, 'id_med_pag' => $medio, 'operacion' => $operacion,
+            'detalle' => 'Pasaje '.$codigo.' - '.$cliente, 'documento' => $codigo]);
+    }
+
+    /** El cliente paga lo que quedó debiendo del pasaje (lo del comprobante se cobra en Cuentas por cobrar) */
+    public static function cobrarSaldo(User $user, int $ventaId, float $monto, ?int $medio, ?string $operacion = null): void
+    {
+        DB::transaction(function () use ($user, $ventaId, $monto, $medio, $operacion) {
+            $suc = (int) $user->id_empresa_negocio;
+            DB::table('agv_ventas')->where('id', $ventaId)->where('id_empresa_negocio', $suc)->lockForUpdate()->first();
+            $v = self::venta($suc, $ventaId);
+            if (! $v || $v->anulada) {
+                throw new \RuntimeException('Esa venta está anulada.');
+            }
+            $monto = round($monto, 2);
+            if ($monto <= 0 || $monto > (float) $v->saldo_pasaje) {
+                throw new \RuntimeException('El cliente debe S/ '.number_format((float) $v->saldo_pasaje, 2).' del pasaje.');
+            }
+            self::cobrarPasaje($user, $ventaId, $v->codigo, (string) $v->clinom, $monto, $medio, $operacion);
+            DB::table('agv_ventas')->where('id', $ventaId)->update(['saldo_pasaje' => round((float) $v->saldo_pasaje - $monto, 2), 'updated_at' => now()]);
+        });
+    }
+
+    /** ¿El movimiento de caja es de un turno que sigue abierto? El de uno cerrado ya se contó y no se toca */
+    private static function cajaAbierta(int $movCajaId): bool
+    {
+        return DB::table('movimientoscaja as m')->join('turnos as t', 't.id_turno', '=', 'm.id_turno')
+            ->where('m.mov_caj_id', $movCajaId)->where('t.estado', 'ABIERTO')->exists();
+    }
+
+    /** Anula la venta y lo cobrado por el pasaje. Lo de una caja ya cerrada queda como dinero por devolver */
+    private static function anularVenta(int $ventaId): void
+    {
+        DB::table('agv_ventas')->where('id', $ventaId)->update(['estado' => 'ANULADO', 'saldo_pasaje' => 0, 'updated_at' => now()]);
+        foreach (DB::table('agv_movimientos')->where('venta_id', $ventaId)->where('tipo', 'COBRO')->where('estado', 'REGISTRADO')->get() as $m) {
+            if ($m->mov_caj_id) {
+                if (! self::cajaAbierta((int) $m->mov_caj_id)) {
+                    continue;
+                }
+                DB::table('movimientoscaja')->where('mov_caj_id', $m->mov_caj_id)->update(['estado' => 'ANULADO']);
+            }
+            DB::table('agv_movimientos')->where('id', $m->id)->update(['estado' => 'ANULADO', 'updated_at' => now()]);
+        }
+    }
+
+    /** Se anuló el comprobante: la venta de pasajes se anula con él */
+    public static function revertirComprobante(int $cabId): void
+    {
+        if (! Schema::hasTable('agv_movimientos')) {
+            return;
+        }
+        foreach (DB::table('agv_ventas')->where('IdCpe_cabecera', $cabId)->where('estado', 'VENDIDO')->pluck('id') as $id) {
+            self::anularVenta((int) $id);
+        }
+    }
+
     /** Anula una venta que no tiene comprobante (en SERVICIO sin cargo); con comprobante se anula desde Ventas */
     public static function anular(int $sucursal, int $ventaId): void
     {
-        $v = DB::table('agv_ventas')->where('id', $ventaId)->where('id_empresa_negocio', $sucursal)->first();
-        if (! $v) {
-            throw new \RuntimeException('Esa venta no existe.');
-        }
-        if ($v->IdCpe_cabecera) {
-            throw new \RuntimeException('Tiene comprobante: anúlalo desde Ventas y la venta queda anulada sola.');
-        }
-        DB::table('agv_ventas')->where('id', $ventaId)->update(['estado' => 'ANULADO', 'updated_at' => now()]);
+        DB::transaction(function () use ($sucursal, $ventaId) {
+            $v = DB::table('agv_ventas')->where('id', $ventaId)->where('id_empresa_negocio', $sucursal)->lockForUpdate()->first();
+            if (! $v || $v->estado === 'ANULADO') {
+                throw new \RuntimeException('Esa venta no existe o ya está anulada.');
+            }
+            if ($v->IdCpe_cabecera) {
+                throw new \RuntimeException('Tiene comprobante: anúlalo desde Ventas y la venta queda anulada sola.');
+            }
+            self::anularVenta($ventaId);
+        });
     }
 
-    /** La venta con su empresa, pasajeros y comprobante (anulada si su comprobante se anuló) */
+    // ------------------------------------------------------------------ consultas
+
+    /** Ventas con su empresa y comprobante */
+    private static function consulta(int $sucursal): Builder
+    {
+        return DB::table('agv_ventas as v')->join('agv_proveedores as p', 'p.id', '=', 'v.proveedor_id')
+            ->leftJoin('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'v.IdCpe_cabecera')
+            ->where('v.id_empresa_negocio', $sucursal);
+    }
+
+    /** Solo las que valen: ni anuladas, ni con su comprobante de baja o anulado con nota de crédito */
+    private static function vigentes(int $sucursal): Builder
+    {
+        return self::consulta($sucursal)->where('v.estado', 'VENDIDO')->whereNull('c.ccabaj')->whereNull('c.anulado_nc');
+    }
+
+    private static function estaAnulada(object $v): bool
+    {
+        return $v->estado === 'ANULADO' || ! empty($v->ccabaj) || ! empty($v->anulado_nc);
+    }
+
+    /** La venta con su empresa, pasajeros, comprobante y lo cobrado del pasaje fuera de él */
     public static function venta(int $sucursal, int $ventaId): ?object
     {
-        $v = DB::table('agv_ventas as v')->join('agv_proveedores as p', 'p.id', '=', 'v.proveedor_id')
-            ->leftJoin('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'v.IdCpe_cabecera')
-            ->where('v.id', $ventaId)->where('v.id_empresa_negocio', $sucursal)
-            ->first(['v.*', 'p.nombre as proveedor', 'p.tipo as proveedor_tipo', 'c.serdoc', 'c.numdoc', 'c.tdocod', 'c.ccabaj']);
+        $v = self::consulta($sucursal)->where('v.id', $ventaId)
+            ->first(['v.*', 'p.nombre as proveedor', 'p.tipo as proveedor_tipo', 'c.serdoc', 'c.numdoc', 'c.tdocod', 'c.ccabaj', 'c.anulado_nc']);
         if (! $v) {
             return null;
         }
-        $v->anulada = $v->estado === 'ANULADO' || ! empty($v->ccabaj);
+        $v->anulada = self::estaAnulada($v);
         $v->pasajeros = DB::table('agv_pasajeros')->where('venta_id', $v->id)->orderBy('id')->get();
+        $v->cobrado_pasaje = round((float) DB::table('agv_movimientos')->where('venta_id', $v->id)->where('tipo', 'COBRO')->where('estado', 'REGISTRADO')->sum('monto'), 2);
 
         return $v;
     }
 
-    /** Ventas de un rango, con su ganancia (las anuladas aparte) */
+    /** Cuántas ventas muestra la lista como máximo */
+    public const LISTA = 500;
+
+    /** Ventas de un rango, con su ganancia (las últimas; los totales salen de resumen) */
     public static function ventas(int $sucursal, string $desde, string $hasta, ?string $buscar = null): Collection
     {
-        return DB::table('agv_ventas as v')->join('agv_proveedores as p', 'p.id', '=', 'v.proveedor_id')
-            ->leftJoin('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'v.IdCpe_cabecera')
-            ->where('v.id_empresa_negocio', $sucursal)->whereBetween('v.created_at', [$desde.' 00:00:00', $hasta.' 23:59:59'])
+        return self::consulta($sucursal)->whereBetween('v.created_at', [$desde.' 00:00:00', $hasta.' 23:59:59'])
             ->when($buscar, fn ($q) => $q->where(fn ($w) => $w->where('v.clinom', 'like', "%{$buscar}%")->orWhere('v.reserva', 'like', "%{$buscar}%")
                 ->orWhere('v.codigo', $buscar)->orWhereIn('v.id', DB::table('agv_pasajeros')->where('nombre', 'like', "%{$buscar}%")
                 ->orWhere('doc', $buscar)->orWhere('boleto', $buscar)->select('venta_id'))))
-            ->orderByDesc('v.id')->limit(500)
-            ->get(['v.*', 'p.nombre as proveedor', 'p.tipo as proveedor_tipo', 'c.serdoc', 'c.numdoc', 'c.ccabaj',
+            ->orderByDesc('v.id')->limit(self::LISTA)
+            ->get(['v.*', 'p.nombre as proveedor', 'p.tipo as proveedor_tipo', 'c.serdoc', 'c.numdoc', 'c.ccabaj', 'c.anulado_nc',
                 DB::raw('(SELECT COUNT(*) FROM agv_pasajeros a WHERE a.venta_id = v.id) as pasajeros')])
             ->map(function ($v) {
-                $v->anulada = $v->estado === 'ANULADO' || ! empty($v->ccabaj);
+                $v->anulada = self::estaAnulada($v);
                 $v->ganancia = round((float) $v->total_cargos + (float) $v->total_comision, 2);
 
                 return $v;
@@ -315,24 +460,100 @@ class AgenciaViajes
     }
 
     /**
+     * Totales por empresa de todas las ventas vigentes del rango (los suma la base: no importa cuántas sean).
+     *
+     * @return Collection<int, object{proveedor: string, ventas: int, pasajeros: int, pasajes: float, cargos: float, comision: float, total: float, ganancia: float}>
+     */
+    public static function resumen(int $sucursal, string $desde, string $hasta): Collection
+    {
+        $rango = [$desde.' 00:00:00', $hasta.' 23:59:59'];
+        $pasajeros = self::vigentes($sucursal)->whereBetween('v.created_at', $rango)->join('agv_pasajeros as a', 'a.venta_id', '=', 'v.id')
+            ->groupBy('v.proveedor_id')->selectRaw('v.proveedor_id, COUNT(*) as n')->pluck('n', 'proveedor_id');
+
+        return self::vigentes($sucursal)->whereBetween('v.created_at', $rango)->groupBy('v.proveedor_id', 'p.nombre')->orderBy('p.nombre')
+            ->selectRaw('v.proveedor_id, p.nombre as proveedor, COUNT(*) as ventas, SUM(v.total_pasajes) as pasajes, SUM(v.total_cargos) as cargos,
+                SUM(v.total_comision) as comision, SUM(v.total) as total, SUM(v.total_cargos + v.total_comision) as ganancia')->get()
+            ->each(function ($e) use ($pasajeros) {
+                $e->pasajeros = (int) ($pasajeros[$e->proveedor_id] ?? 0);
+            });
+    }
+
+    /** Ventas vigentes cuyo pasaje aún no terminan de pagar los clientes */
+    public static function saldosClientes(int $sucursal): Collection
+    {
+        return self::vigentes($sucursal)->where('v.saldo_pasaje', '>', 0)->orderBy('v.id')
+            ->get(['v.id', 'v.codigo', 'v.clinom', 'v.telefono', 'v.created_at', 'v.saldo_pasaje']);
+    }
+
+    // ------------------------------------------------------------------ pagos a las empresas
+
+    /**
      * Lo que se le debe a cada empresa: el pasaje (tarifa + tasas) menos la comisión, de las ventas vigentes aún no pagadas.
      *
-     * @return Collection<int, object{proveedor_id: int, proveedor: string, ventas: int, deuda: float}>
+     * @return Collection<int, object{proveedor_id: int, proveedor: string, ventas: int, deuda: float, ultima: int}>
      */
     public static function deudas(int $sucursal): Collection
     {
-        return DB::table('agv_ventas as v')->join('agv_proveedores as p', 'p.id', '=', 'v.proveedor_id')
-            ->leftJoin('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'v.IdCpe_cabecera')
-            ->where('v.id_empresa_negocio', $sucursal)->where('v.estado', 'VENDIDO')->whereNull('c.ccabaj')->whereNull('v.pagado_proveedor')
-            ->groupBy('v.proveedor_id', 'p.nombre')->orderBy('p.nombre')
-            ->get(['v.proveedor_id', 'p.nombre as proveedor', DB::raw('COUNT(*) as ventas'), DB::raw('ROUND(SUM(v.total_pasajes - v.total_comision), 2) as deuda')]);
+        return self::vigentes($sucursal)->whereNull('v.pagado_proveedor')
+            ->groupBy('v.proveedor_id', 'p.nombre')->orderBy('p.nombre')->havingRaw('SUM(v.total_pasajes - v.total_comision) > 0')
+            ->get(['v.proveedor_id', 'p.nombre as proveedor', DB::raw('COUNT(*) as ventas'), DB::raw('ROUND(SUM(v.total_pasajes - v.total_comision), 2) as deuda'),
+                DB::raw('MAX(v.id) as ultima')]);
     }
 
-    /** Marca como pagadas a la empresa sus ventas pendientes (hasta una fecha) */
-    public static function pagarProveedor(int $sucursal, int $proveedorId, string $hasta): int
+    /**
+     * Paga a la empresa sus ventas pendientes hasta una fecha y saca el dinero de la caja o del banco.
+     *
+     * @param  int  $ultima  la última venta que se vio en pantalla: una hecha mientras tanto no se paga sin saberlo
+     * @param  int|null  $medio  vacío = ya se pagó por fuera (solo queda anotado)
+     * @return float lo pagado
+     */
+    public static function pagarProveedor(User $user, int $proveedorId, string $hasta, int $ultima, ?int $medio, ?string $operacion = null): float
     {
-        return DB::table('agv_ventas')->where('id_empresa_negocio', $sucursal)->where('proveedor_id', $proveedorId)->where('estado', 'VENDIDO')
-            ->whereNull('pagado_proveedor')->where('created_at', '<=', $hasta.' 23:59:59')
-            ->update(['pagado_proveedor' => now()->toDateString(), 'updated_at' => now()]);
+        return DB::transaction(function () use ($user, $proveedorId, $hasta, $ultima, $medio, $operacion) {
+            $suc = (int) $user->id_empresa_negocio;
+            // Se bloquea la empresa: dos personas no pagan lo mismo a la vez
+            $proveedor = DB::table('agv_proveedores')->where('id', $proveedorId)->where('id_empresa_negocio', $suc)->lockForUpdate()->first();
+            $ventas = $proveedor ? self::vigentes($suc)->where('v.proveedor_id', $proveedorId)->whereNull('v.pagado_proveedor')
+                ->where('v.created_at', '<=', $hasta.' 23:59:59')->where('v.id', '<=', $ultima)->lockForUpdate()
+                ->get(['v.id', 'v.total_pasajes', 'v.total_comision']) : collect();
+            $monto = round($ventas->sum(fn ($v) => (float) $v->total_pasajes - (float) $v->total_comision), 2);
+            if ($monto <= 0) {
+                throw new \RuntimeException('No hay nada que pagar hasta esa fecha.');
+            }
+            $pago = self::mover($user, 'PAGO', $monto, ['proveedor_id' => $proveedorId, 'id_med_pag' => $medio, 'operacion' => $operacion,
+                'detalle' => 'Pago de pasajes - '.$proveedor->nombre.' ('.$ventas->count().')']);
+            DB::table('agv_ventas')->whereIn('id', $ventas->pluck('id'))
+                ->update(['pagado_proveedor' => now()->toDateString(), 'pago_id' => $pago, 'updated_at' => now()]);
+
+            return $monto;
+        });
+    }
+
+    /** Anula un pago a la empresa: sus ventas vuelven a deberse y el efectivo vuelve a la caja (si sigue abierta) */
+    public static function anularPago(int $sucursal, int $pagoId): void
+    {
+        DB::transaction(function () use ($sucursal, $pagoId) {
+            $m = DB::table('agv_movimientos')->where('id', $pagoId)->where('id_empresa_negocio', $sucursal)->where('tipo', 'PAGO')->lockForUpdate()->first();
+            if (! $m || $m->estado !== 'REGISTRADO') {
+                throw new \RuntimeException('Ese pago ya está anulado.');
+            }
+            if ($m->mov_caj_id) {
+                if (! self::cajaAbierta((int) $m->mov_caj_id)) {
+                    throw new \RuntimeException('Ese pago salió de una caja ya cerrada.');
+                }
+                DB::table('movimientoscaja')->where('mov_caj_id', $m->mov_caj_id)->update(['estado' => 'ANULADO']);
+            }
+            DB::table('agv_movimientos')->where('id', $pagoId)->update(['estado' => 'ANULADO', 'updated_at' => now()]);
+            DB::table('agv_ventas')->where('pago_id', $pagoId)->update(['pagado_proveedor' => null, 'pago_id' => null, 'updated_at' => now()]);
+        });
+    }
+
+    /** Pagos a las empresas en un rango */
+    public static function pagos(int $sucursal, string $desde, string $hasta): Collection
+    {
+        return DB::table('agv_movimientos as m')->join('agv_proveedores as p', 'p.id', '=', 'm.proveedor_id')
+            ->leftJoin('medios_pagos as mp', 'mp.id_med_pag', '=', 'm.id_med_pag')
+            ->where('m.id_empresa_negocio', $sucursal)->where('m.tipo', 'PAGO')->whereBetween('m.fecha', [$desde, $hasta])->orderByDesc('m.id')
+            ->get(['m.*', 'p.nombre as proveedor', 'mp.nom_med_pag']);
     }
 }

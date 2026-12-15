@@ -2,6 +2,7 @@
 @section('title', 'Vender pasajes')
 
 @section('content')
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 @php
     use App\Support\AgenciaViajes;
     $soles = fn ($n) => 'S/ '.number_format((float) $n, 2);
@@ -59,7 +60,7 @@
                     <thead class="text-xs text-gray-500 text-left">
                         <tr>
                             <th class="p-1 w-8">#</th><th class="p-1 w-32">Documento</th><th class="p-1 w-28">Número</th><th class="p-1">Nombre</th>
-                            <th class="p-1 w-36">Nacimiento</th><th class="p-1 w-24">Tipo</th><th class="p-1 w-28">N° boleto</th>
+                            <th class="p-1 w-36">Nacimiento</th><th class="p-1 w-28">Tipo</th><th class="p-1 w-28">N° boleto</th>
                             <th class="p-1 w-24">Tarifa</th><th class="p-1 w-20">Tasas</th><th class="p-1 w-20">Cargo</th><th class="p-1 w-24 text-right">Total</th><th class="w-8"></th>
                         </tr>
                     </thead>
@@ -102,7 +103,7 @@
                 <span class="text-green-700">Ganancia: <b x-text="soles(suma('cargo') + suma('comision'))"></b></span>
                 <span class="text-lg text-gray-900">Cobrar: <b x-text="soles(suma('pasaje') + suma('cargo'))"></b></span>
             </div>
-            <p x-show="modo === 'SERVICIO'" class="text-right text-xs text-gray-500 mt-1">El comprobante sale solo por los cargos: <b x-text="soles(suma('cargo'))"></b></p>
+            <p x-show="modo === 'SERVICIO'" class="text-right text-xs text-gray-500 mt-1">El comprobante sale solo por los cargos: <b x-text="soles(suma('cargo'))"></b>. El pasaje entra a caja aparte.</p>
         </div>
 
         {{-- Cobro --}}
@@ -164,6 +165,9 @@
                     @endforelse
                 </tbody>
             </table>
+            @if ($ventas->count() >= AgenciaViajes::LISTA)
+                <p class="text-xs text-gray-500 mt-2">Se muestran las últimas {{ AgenciaViajes::LISTA }}.</p>
+            @endif
         </div>
     </section>
 </div>

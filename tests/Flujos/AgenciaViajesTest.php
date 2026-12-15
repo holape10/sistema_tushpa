@@ -2,9 +2,11 @@
 
 namespace Tests\Flujos;
 
+use App\Http\Controllers\TurnoController;
 use App\Models\Central\Cliente;
 use App\Support\AgenciaViajes;
 use App\Support\AnulacionVenta;
+use App\Support\Bancos;
 use Illuminate\Support\Facades\DB;
 
 /** Agencia de viajes: varios pasajeros por venta (menores a mano), comisión de la empresa y las tres formas de facturar */
@@ -117,8 +119,144 @@ class AgenciaViajesTest extends FlujoTestCase
         $deuda = AgenciaViajes::deudas($this->sucursal)->first();
         $this->assertEquals([1, 363.5], [(int) $deuda->ventas, (float) $deuda->deuda], '380 de pasajes menos 16.50 de comisión');
 
-        $this->post(route('agencia.pagar'), ['proveedor_id' => $empresa, 'hasta' => now()->toDateString()])->assertSessionHasNoErrors();
+        // Pagado con la caja: sale del turno; una venta que no se vio en pantalla no entra en el pago
+        $antes = $this->efectivoEnCaja();
+        $this->vender($empresa);
+        $conLaNueva = $this->efectivoEnCaja();
+        $this->pagar($empresa, $deuda->ultima, $this->efectivo)->assertSessionHas('success');
+        $this->assertEquals([400.0, -363.5], [round($conLaNueva - $antes, 2), round($this->efectivoEnCaja() - $conLaNueva, 2)]);
+        $this->assertEquals(363.5, (float) AgenciaViajes::deudas($this->sucursal)->first()->deuda, 'La venta nueva sigue debiéndose');
+
+        // Anular el pago devuelve la deuda y el efectivo
+        $pago = DB::table('agv_movimientos')->where('tipo', 'PAGO')->latest('id')->value('id');
+        $this->post(route('agencia.pagos.anular', $pago))->assertSessionHas('success');
+        $this->assertEquals(727.0, (float) AgenciaViajes::deudas($this->sucursal)->first()->deuda);
+        $this->assertEquals($conLaNueva, $this->efectivoEnCaja());
+
+        // Ya pagado por fuera: se cancela la deuda sin mover la caja
+        $this->pagar($empresa, AgenciaViajes::deudas($this->sucursal)->first()->ultima, null)->assertSessionHas('success');
         $this->assertCount(0, AgenciaViajes::deudas($this->sucursal));
+        $this->assertEquals($conLaNueva, $this->efectivoEnCaja());
+    }
+
+    private function pagar(int $empresa, int $ultima, ?int $medio)
+    {
+        return $this->post(route('agencia.pagar'), ['proveedor_id' => $empresa, 'hasta' => now()->toDateString(), 'ultima' => $ultima, 'id_med_pag' => $medio]);
+    }
+
+    private function efectivoEnCaja(): float
+    {
+        return TurnoController::resumen($this->turno)['efectivoEsperado'];
+    }
+
+    private function soloElCargo(): void
+    {
+        AgenciaViajes::guardarConfig($this->sucursal, 'SERVICIO', 20);
+    }
+
+    public function test_si_solo_factura_el_cargo_la_caja_recibe_tambien_el_pasaje_y_al_anular_lo_devuelve(): void
+    {
+        $this->soloElCargo();
+        $antes = $this->efectivoEnCaja();
+
+        $this->vender($this->empresa())->assertSessionHasNoErrors();
+        $this->assertEquals(400.0, round($this->efectivoEnCaja() - $antes, 2), '20 de la boleta y 380 del pasaje');
+
+        AnulacionVenta::anular((int) $this->ultimaVenta()->IdCpe_cabecera, 'ERROR', $this->usuario->IdUsuario);
+        $this->assertEquals($antes, $this->efectivoEnCaja());
+    }
+
+    public function test_si_paga_una_parte_se_cubre_el_cargo_y_lo_que_falta_del_pasaje_se_cobra_despues(): void
+    {
+        $this->soloElCargo();
+        $antes = $this->efectivoEnCaja();
+        $this->vender($this->empresa(), ['a_cuenta' => 100])->assertSessionHasNoErrors();
+        $venta = $this->ultimaVenta();
+
+        $this->assertEquals([100.0, 300.0], [round($this->efectivoEnCaja() - $antes, 2), (float) $venta->saldo_pasaje]);
+        $this->assertSame('CONTADO', $this->cabecera($venta->IdCpe_cabecera)->estadopago, 'La boleta del cargo queda pagada');
+
+        $cobrar = fn (float $monto) => $this->post(route('agencia.cobrar', $venta->id), ['monto' => $monto, 'id_med_pag' => $this->efectivo]);
+        $cobrar(300.01)->assertSessionHas('error');
+        $cobrar(300)->assertSessionHas('success');
+        $this->assertEquals([400.0, 0.0], [round($this->efectivoEnCaja() - $antes, 2), (float) $this->ultimaVenta()->saldo_pasaje]);
+
+        // Menos que el cargo: lo que falta de la boleta va a cuentas por cobrar y el pasaje se debe entero
+        $this->vender($this->empresa(), ['a_cuenta' => 5])->assertSessionMissing('error');
+        $venta = $this->ultimaVenta();
+        $this->assertEquals([380.0, 15.0], [(float) $venta->saldo_pasaje,
+            (float) DB::table('cuentas_cobrar')->where('IdCpe_cabecera', $venta->IdCpe_cabecera)->value('saldo')]);
+    }
+
+    public function test_en_un_solo_comprobante_tambien_se_paga_una_parte_y_el_resto_vence_el_dia_del_viaje(): void
+    {
+        $empresa = $this->empresa();
+        foreach ([['tdocod' => '03'], ['tdocod' => '01', 'clinum' => '20100070970', 'clinom' => 'EMPRESA SAC']] as $comprobante) {
+            $antes = $this->efectivoEnCaja();
+            $this->vender($empresa, $comprobante + ['a_cuenta' => 150])->assertSessionMissing('error');
+            $venta = $this->ultimaVenta();
+            $cuenta = DB::table('cuentas_cobrar')->where('IdCpe_cabecera', $venta->IdCpe_cabecera)->first();
+
+            $this->assertEquals([250.0, 150.0, 0.0], [(float) $cuenta->saldo, round($this->efectivoEnCaja() - $antes, 2), (float) $venta->saldo_pasaje]);
+            $this->assertSame('2026-12-20', substr((string) $cuenta->fec_ven, 0, 10));
+        }
+    }
+
+    public function test_el_pasaje_de_una_caja_cerrada_no_se_toca_al_anular(): void
+    {
+        $this->soloElCargo();
+        $this->vender($this->empresa());
+        $venta = $this->ultimaVenta();
+        DB::table('turnos')->where('id_turno', $this->turno->id_turno)->update(['estado' => 'CERRADO']);
+
+        AnulacionVenta::anular((int) $venta->IdCpe_cabecera, 'ERROR', $this->usuario->IdUsuario);
+
+        $this->assertSame('ACTIVO', DB::table('movimientoscaja')->where('mov_num_doc', $venta->codigo)->value('estado'));
+        $this->assertEquals(380.0, AgenciaViajes::venta($this->sucursal, $venta->id)->cobrado_pasaje, 'Queda avisado que hay que devolverlo');
+    }
+
+    public function test_con_transferencia_va_al_libro_del_banco_y_no_a_la_caja(): void
+    {
+        $this->soloElCargo();
+        $banco = DB::table('bancos_cuentas')->insertGetId(['IdEmpresa' => $this->usuario->IdEmpresa, 'banco' => 'BCP', 'numero' => '191-1', 'cuenta_contable' => '1041',
+            'saldo_inicial' => 0, 'fecha_inicio' => '2026-01-01']);
+        $medio = DB::table('medios_pagos')->insertGetId(['nom_med_pag' => 'TRANSFERENCIA BCP', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal, 'cuenta_bancaria_id' => $banco]);
+        $empresa = $this->empresa();
+        $antes = $this->efectivoEnCaja();
+        $saldo = fn () => Bancos::saldoLibros(Bancos::cuenta((string) $this->usuario->IdEmpresa, $banco), now()->toDateString());
+
+        $this->vender($empresa, ['id_med_pag' => $medio])->assertSessionHasNoErrors();
+        $this->assertEquals(400.0, $saldo());
+        $this->pagar($empresa, $this->ultimaVenta()->id, $medio)->assertSessionHas('success');
+
+        $this->assertEquals([36.5, $antes], [$saldo(), $this->efectivoEnCaja()], 'Quedan el cargo (20) y la comisión (16.50)');
+    }
+
+    public function test_el_reporte_suma_todas_las_ventas_aunque_pasen_de_las_que_muestra_la_lista(): void
+    {
+        $this->vender($this->empresa());
+        $venta = (array) $this->ultimaVenta();
+        unset($venta['id']);
+        $filas = array_map(fn ($i) => ['codigo' => 'REP'.$i, 'IdCpe_cabecera' => null] + $venta, range(1, AgenciaViajes::LISTA + 20));
+        DB::table('agv_ventas')->insert($filas);
+
+        $total = AgenciaViajes::resumen($this->sucursal, now()->toDateString(), now()->toDateString())->first();
+
+        $this->assertEquals([521, 521 * 400, 521 * 36.5, 2], [$total->ventas, (float) $total->total, (float) $total->ganancia, $total->pasajeros]);
+        $this->assertCount(AgenciaViajes::LISTA, AgenciaViajes::ventas($this->sucursal, now()->toDateString(), now()->toDateString()));
+    }
+
+    public function test_el_igv_es_el_configurado_en_la_sucursal(): void
+    {
+        $empresa = $this->empresa();
+        $this->vender($empresa);
+        $this->assertEquals(61.02, (float) $this->cabecera($this->ultimaVenta()->IdCpe_cabecera)->ccaigv, 'Gravado: 400 con IGV incluido');
+
+        $this->afectacion('20');
+        $this->vender($empresa);
+        $cab = $this->cabecera($this->ultimaVenta()->IdCpe_cabecera);
+        $this->assertEquals([0.0, 400.0], [(float) $cab->ccaigv, (float) $cab->ccatexo], 'Exonerado');
     }
 
     public function test_solo_la_agencia_de_viajes_tiene_el_modulo(): void
