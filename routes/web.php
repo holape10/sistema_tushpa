@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivoFijoController;
+use App\Http\Controllers\AgenciaController;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AlmacenController;
 use App\Http\Controllers\AparienciaController;
@@ -1134,6 +1135,21 @@ Route::middleware('auth')->prefix('entradas')->name('entradas.')->controller(Ent
     Route::post('/', 'guardar')->name('guardar');
     Route::post('/platos', 'platos')->name('platos');
     Route::post('/{id}', 'actualizar')->whereNumber('id')->name('actualizar');
+});
+
+// Agencia de viajes: pasajes de otras empresas con varios pasajeros, comisiones y cómo factura
+Route::middleware('auth')->prefix('agencia')->name('agencia.')->controller(AgenciaController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/vender', 'vender')->name('vender');
+    Route::get('/ventas/{id}', 'ver')->whereNumber('id')->name('ver');
+    Route::post('/ventas/{id}/anular', 'anular')->whereNumber('id')->name('anular');
+    Route::get('/proveedores', 'proveedores')->name('proveedores');
+    Route::post('/proveedores', 'guardarProveedor')->name('proveedores.guardar');
+    Route::post('/proveedores/{id}', 'guardarProveedor')->whereNumber('id')->name('proveedores.actualizar');
+    Route::get('/reporte', 'reporte')->name('reporte');
+    Route::post('/reporte/pagar', 'pagarProveedor')->name('pagar');
+    Route::get('/configuracion', 'configuracion')->name('configuracion');
+    Route::post('/configuracion', 'guardarConfiguracion')->name('configuracion.guardar');
 });
 
 // Panadería: recetas por bolsa, producción por turno y cuadre del día

@@ -106,6 +106,11 @@ class Rubros
             '/transportes', '/transportes/embarque', '/transportes/salidas', '/transportes/unidades', '/transportes/rutas', '/transportes/reporte', '/punto-venta',
             '/courier', '/courier/manifiestos', '/courier/reportes', '/courier/creditos', '/courier/reclamos', '/courier/tarifas',
         ]],
+        // Agencia de viajes: vende pasajes de otras empresas (aerolíneas, buses, lanchas) con varios pasajeros por venta,
+        // su comisión y su cargo por servicio; cómo factura se elige en Configurar agencia
+        'AGENCIA' => ['icono' => 'fa-plane-departure', 'nombre' => 'Agencia de viajes', 'ejemplos' => 'Venta de pasajes aéreos, de bus o lancha, con comisiones', 'modulos' => [
+            '/agencia', '/agencia/proveedores', '/agencia/reporte', '/agencia/configuracion', '/punto-venta', '/proformas', '/cuentas/cobrar/reporte',
+        ]],
         // Avícola: distribuidora de pollo vivo (venta por peso con jabas y precio del día), pollería (beneficio y partes) y granja
         'AVICOLA' => ['icono' => 'fa-pollo', 'nombre' => 'Avícola', 'ejemplos' => 'Pollo vivo por peso, jabas, pollería y granja', 'modulos' => [
             '/avicola', '/avicola/clientes', '/avicola/ingresos', '/avicola/beneficio', '/avicola/granja', '/avicola/mermas', '/avicola/reportes', '/avicola/configuracion',
@@ -150,6 +155,7 @@ class Rubros
         'restaurante' => ['RESTOBAR', 'HOTELERIA', 'CLUB'],
         'doctores' => ['CLINICA'],
         'panaderia' => ['PANADERIA'],
+        'agencia' => ['AGENCIA'],
         'entrenadores' => ['GIMNASIO'],
         'cobradores' => ['PRESTAMOS'],
     ];
