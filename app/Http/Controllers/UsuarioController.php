@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Support\Acciones;
 use App\Support\Bitacora;
 use App\Support\ConsultaPeru;
+use App\Support\ConsumoTrabajadores;
+use App\Support\Creditos;
 use App\Support\Delivery;
 use App\Support\Estudio;
 use App\Support\Rubros;
@@ -179,6 +181,11 @@ class UsuarioController extends Controller
             'modulos' => 'nullable|array',
             'modulos.*' => 'integer|exists:modulos,mod_id',
             'foto' => 'nullable|image|max:5120',
+            'limite_credito' => ['nullable', 'numeric', 'min:0', 'max:9999999', function ($campo, $valor, $falla) use ($request) {
+                if ((float) $valor > 0 && trim((string) $request->input('emp_num_doc')) === '') {
+                    $falla('Para darle crédito escribe primero su número de documento.');
+                }
+            }],
         ], [
             'codigo_movil.required_if' => 'El código móvil es obligatorio para mozos, promotores y cobradores (con él entran desde el celular).',
             'codigo_movil.regex' => 'El código móvil lleva de 1 a 8 números (puede ser su DNI).',
@@ -187,7 +194,7 @@ class UsuarioController extends Controller
         ], [
             'nombre_completo' => 'Nombre completo', 'email' => 'Usuario de acceso',
             'emp_cor' => 'Correo', 'codigo_movil' => 'Código móvil', 'role_id' => 'Rol', 'password' => 'Contraseña',
-            'id_empresa_negocio' => 'Sucursal', 'emp_fec_nac' => 'Fecha de nacimiento', 'foto' => 'Foto',
+            'id_empresa_negocio' => 'Sucursal', 'emp_fec_nac' => 'Fecha de nacimiento', 'foto' => 'Foto', 'limite_credito' => 'Límite de crédito',
         ]);
 
         // El nombre completo va en una sola línea (nombres y apellidos juntos)
@@ -216,6 +223,16 @@ class UsuarioController extends Controller
             'est_cod' => $d['estusu'], 'emp_est' => $d['estusu'] ? 'ACTIVO' : 'INACTIVO',
             'rol_id' => $d['role_id'], 'asistencia' => $d['asistencia'], 'id_empresa_negocio' => $d['id_empresa_negocio'],
         ];
+    }
+
+    /** Hasta cuánto puede consumir al crédito (vacío = sin límite): es el límite de su ficha de cliente, con su DNI */
+    private function guardarLimite(array $d): void
+    {
+        $documento = trim((string) ($d['emp_num_doc'] ?? ''));
+        if (array_key_exists('limite_credito', $d) && $documento !== '' && Creditos::disponible()) {
+            ConsumoTrabajadores::guardarLimite($this->empresaUsuarios(), $documento, (string) $d['tdicod'], $d['nombre_completo'], $d['emp_cel'] ?? null,
+                $d['limite_credito'] === null ? null : (float) $d['limite_credito']);
+        }
     }
 
     private function nombreCompleto(array $d): string
@@ -266,6 +283,7 @@ class UsuarioController extends Controller
                 .'Puede que se haya guardado con el primer clic: revisa la lista de usuarios.']);
         }
         $this->guardarFoto($request, $empleado);
+        $this->guardarLimite($d);
         $nuevo = (int) User::where('emp_id', $empleado->emp_id)->value('IdUsuario');
         $this->sincronizarMotorizado($nuevo, (int) $d['role_id']);
         Bitacora::registrar('usuario.crear', 'Creó el usuario '.$this->nombreCompleto($d).' ('.trim($d['email']).')',
@@ -313,6 +331,7 @@ class UsuarioController extends Controller
             'empleado' => $usuario->empleado,
             'rolActual' => DB::table('role_user')->where('user_IdUsuario', $usuario->IdUsuario)->value('role_id'),
             'modulosAsignados' => $usuario->modulos()->pluck('modulos.mod_id')->all(),
+            'limiteCredito' => ConsumoTrabajadores::limite($this->empresaUsuarios(), $usuario->empleado?->emp_num_doc),
         ]);
     }
 
@@ -358,6 +377,7 @@ class UsuarioController extends Controller
             $usuario->modulos()->sync($this->modulosConInicio($d['modulos'] ?? []));
         });
         $this->guardarFoto($request, Empleado::find($usuario->emp_id));
+        $this->guardarLimite($d);
         $this->sincronizarMotorizado((int) $usuario->IdUsuario, (int) $d['role_id']);
         $cambios = Bitacora::diferencias($antes, self::fotoUsuario((int) $usuario->IdUsuario), self::ETIQUETAS_BITACORA);
         if ($cambios) {
@@ -385,7 +405,8 @@ class UsuarioController extends Controller
 
     /** Lo que se compara en la bitácora */
     public const ETIQUETAS_BITACORA = ['nombre' => 'Nombre', 'email' => 'Correo', 'estado' => 'Estado', 'sucursal' => 'Sucursal', 'rol' => 'Rol',
-        'modulos' => 'Opciones del menú', 'acciones' => 'Permisos especiales', 'pin' => 'Código de ingreso móvil', 'password' => 'Contraseña'];
+        'modulos' => 'Opciones del menú', 'acciones' => 'Permisos especiales', 'pin' => 'Código de ingreso móvil', 'password' => 'Contraseña',
+        'limite' => 'Límite de crédito'];
 
     /**
      * El usuario como se ve en pantalla (nombres en vez de números) para la bitácora. El código móvil y la contraseña
@@ -409,6 +430,7 @@ class UsuarioController extends Controller
             'acciones' => collect(Acciones::LISTA)->keys()->intersect(Acciones::marcadas($u))->map(fn ($k) => Acciones::LISTA[$k][0])->values()->all(),
             'pin' => $u->codigo_movil ?? null,
             'password' => $u->password,
+            'limite' => ConsumoTrabajadores::limite((string) $u->IdEmpresa, DB::table('empleado')->where('emp_id', $u->emp_id)->value('emp_num_doc')),
         ];
     }
 

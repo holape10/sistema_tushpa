@@ -6,6 +6,7 @@
         $mes = substr($periodo, 0, 4) . '-' . substr($periodo, 4, 2);
         $nombreMes = \App\Support\Contabilidad\Contabilidad::nombrePeriodo($periodo);
         $editable = $planilla && $planilla->estado === 'BORRADOR';
+        $conConsumos = \App\Support\ConsumoTrabajadores::enPlanilla();
         $estadoColor = ['BORRADOR' => 'bg-amber-100 text-amber-800', 'CERRADA' => 'bg-emerald-100 text-emerald-700', 'PAGADA' => 'bg-sky-100 text-sky-700'];
     @endphp
 
@@ -48,6 +49,10 @@
                     <button class="px-4 py-2 rounded-xl bg-white shadow-sm text-sm font-semibold text-gray-700" title="Agrega a los trabajadores nuevos"><i class="fas fa-user-plus"></i> Agregar nuevos</button></form>
                 <form method="POST" action="{{ route('planilla.asistencia', $planilla->id) }}" onsubmit="return confirm('Se reemplazan las faltas, tardanzas y horas extra de cada trabajador con lo marcado en Asistencia. ¿Seguir?')">@csrf
                     <button class="px-4 py-2 rounded-xl bg-white shadow-sm text-sm font-semibold text-gray-700" title="Faltas, tardanzas y horas extra del mes según Asistencia"><i class="fas fa-user-clock"></i> Traer asistencia</button></form>
+                @if ($conConsumos)
+                    <form method="POST" action="{{ route('planilla.consumos', $planilla->id) }}">@csrf
+                        <button class="px-4 py-2 rounded-xl bg-white shadow-sm text-sm font-semibold text-gray-700" title="Lo que cada uno consumió al crédito hasta fin de mes"><i class="fas fa-utensils"></i> Traer consumos</button></form>
+                @endif
                 <form method="POST" action="{{ route('planilla.cerrar', $planilla->id) }}" class="flex items-center gap-2 ml-auto" onsubmit="return confirm('Al cerrar ya no se podrá editar y se registrará el asiento en el Libro diario. ¿Cerrar?')">
                     @csrf <label class="text-sm text-gray-600">Fecha de pago <input type="date" name="fecha_pago" value="{{ now()->toDateString() }}" required class="rounded-lg border-gray-300 text-sm"></label>
                     <button class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold"><i class="fas fa-lock"></i> Cerrar planilla</button></form>
@@ -61,19 +66,19 @@
             <table class="w-full text-xs">
                 <thead class="text-white uppercase">
                     <tr class="bg-slate-800"><th class="px-2 py-1" colspan="2"></th><th class="px-2 py-1 border-l border-slate-600" colspan="{{ $editable ? 5 : 5 }}">Asistencia y extras</th>
-                        <th class="px-2 py-1 border-l border-slate-600" colspan="2">Ingresos</th><th class="px-2 py-1 border-l border-slate-600" colspan="5">Descuentos</th><th class="px-2 py-1 border-l border-slate-600" colspan="3"></th></tr>
+                        <th class="px-2 py-1 border-l border-slate-600" colspan="2">Ingresos</th><th class="px-2 py-1 border-l border-slate-600" colspan="{{ $conConsumos ? 6 : 5 }}">Descuentos</th><th class="px-2 py-1 border-l border-slate-600" colspan="3"></th></tr>
                     <tr class="bg-slate-700">
                         <th class="px-2 py-2 text-left sticky left-0 bg-slate-700 min-w-[180px]">Trabajador</th><th class="px-2 py-2">Pensión</th>
                         <th class="px-1 py-2 border-l border-slate-600">Días</th><th class="px-1 py-2">Faltas</th><th class="px-1 py-2">Tard. min</th><th class="px-1 py-2">HE 25%</th><th class="px-1 py-2">HE 35%</th>
                         <th class="px-1 py-2 border-l border-slate-600">Bonos</th><th class="px-2 py-2 text-right">Total</th>
                         <th class="px-2 py-2 text-right border-l border-slate-600">Falt./tard.</th><th class="px-2 py-2 text-right">ONP/AFP</th><th class="px-2 py-2 text-right">5ta</th>
-                        <th class="px-1 py-2">Adelantos</th><th class="px-1 py-2">Otros</th>
+                        <th class="px-1 py-2">Adelantos</th>@if ($conConsumos) <th class="px-1 py-2">Consumos</th> @endif <th class="px-1 py-2">Otros</th>
                         <th class="px-2 py-2 text-right border-l border-slate-600">Neto</th><th class="px-2 py-2 text-right">EsSalud</th><th></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @foreach ($detalle as $d)
-                        <tr class="hover:bg-gray-50" x-data="{ f: @js(['dias' => $d->dias, 'faltas' => (float) $d->faltas, 'tardanza_min' => $d->tardanza_min, 'he25' => (float) $d->he25, 'he35' => (float) $d->he35, 'bonos' => (float) $d->bonos, 'adelantos' => (float) $d->adelantos, 'otros_descuentos' => (float) $d->otros_descuentos]),
+                        <tr class="hover:bg-gray-50" x-data="{ f: @js(['dias' => $d->dias, 'faltas' => (float) $d->faltas, 'tardanza_min' => $d->tardanza_min, 'he25' => (float) $d->he25, 'he35' => (float) $d->he35, 'bonos' => (float) $d->bonos, 'adelantos' => (float) $d->adelantos, 'consumos' => (float) ($d->consumos ?? 0), 'otros_descuentos' => (float) $d->otros_descuentos]),
                             c: @js(['total' => (float) $d->total_ingresos, 'ft' => (float) $d->desc_faltas + (float) $d->desc_tardanza, 'pension' => (float) $d->onp + (float) $d->afp_aporte + (float) $d->afp_prima + (float) $d->afp_comision, 'quinta' => (float) $d->renta_quinta, 'neto' => (float) $d->neto, 'essalud' => (float) $d->essalud]) }">
                             <td class="px-2 py-1.5 sticky left-0 bg-white"><span class="font-semibold text-gray-800 uppercase">{{ $d->nombre }}</span>
                                 <span class="block text-[11px] text-gray-400">{{ $d->cargo }} · S/ {{ number_format($d->sueldo, 2) }}{{ $d->asig_familiar > 0 ? ' + asig. ' . number_format($d->asig_familiar, 2) : '' }}</span></td>
@@ -88,7 +93,7 @@
                             <td class="px-2 py-1.5 text-right border-l text-rose-600" x-text="n2(c.ft)"></td>
                             <td class="px-2 py-1.5 text-right" x-text="n2(c.pension)"></td>
                             <td class="px-2 py-1.5 text-right" x-text="n2(c.quinta)"></td>
-                            @foreach (['adelantos', 'otros_descuentos'] as $campo)
+                            @foreach ($conConsumos ? ['adelantos', 'consumos', 'otros_descuentos'] : ['adelantos', 'otros_descuentos'] as $campo)
                                 <td class="px-1 py-1">@if ($editable)<input type="number" step="any" min="0" x-model.number="f.{{ $campo }}" @change="guardar({{ $d->id }}, f, c, $el)" class="w-20 rounded border-gray-200 text-xs text-right py-1">
                                     @else<span class="block text-right" x-text="n2(f.{{ $campo }})"></span>@endif</td>
                             @endforeach

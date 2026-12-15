@@ -920,12 +920,20 @@ document.addEventListener('alpine:init', () => {
                 const r = await fetch(CFG.rutas.cliente + '/' + encodeURIComponent(doc), { headers: { Accept: 'application/json' } });
                 const d = await r.json();
                 if (d.error) { this.cliente.nom = ''; this.cliente.dir = ''; this.mensajeCliente(d.error, false); return; }
-                this.usarCliente({ num: doc, ...d });
+                this.usarCliente({ num: doc, credito: null, ...d });
             } catch (e) {
                 this.mensajeCliente('No se pudo consultar. Escribe los datos manualmente.', false);
             } finally {
                 this.buscandoDoc = false;
             }
+        },
+
+        // Elegido por su nombre (la lista no trae su crédito): lo que debe y cuánto le queda de su límite
+        async traerCredito(doc) {
+            try {
+                const d = await (await fetch(CFG.rutas.cliente + '/' + encodeURIComponent(doc), { headers: { Accept: 'application/json' } })).json();
+                if (d.credito && this.cliente.num === doc) this.cliente.credito = d.credito;
+            } catch (e) { /* sin conexión: se vende igual */ }
         },
 
         async sugerirClientes() {
@@ -944,6 +952,7 @@ document.addEventListener('alpine:init', () => {
             if (this.cliente.lista) this.aviso(this.cliente.lista === 'mayor' ? '📦 Cliente por mayor: se cobra con el Precio x Mayor.' : '⭐ Cliente especial: se cobra con el Precio Especial.', 'ok');
             this._ultimoDoc = c.num;
             this.sugerencias = [];
+            if (c.credito === undefined && c.num !== PORTADOR.num) this.traerCredito(c.num);
             if (this.cliente.tdicod === '6' && CFG.comprobantes.some(x => x.tdocod === '01')) {
                 this.tdocod = '01';
                 this.mensajeCliente('✔ Cliente con RUC: se cambió a FACTURA.', true);

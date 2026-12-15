@@ -27,7 +27,7 @@
                     mensajeCliente(d.error);
                     return;
                 }
-                llenarCliente(Object.assign({ num: doc }, d));
+                llenarCliente(Object.assign({ num: doc, credito: null }, d));
                 if (d.tdicod === '6') mensajeCliente('✔ RUC encontrado: se cambió a FACTURA.', 'ok');
             })
             .catch(() => { el('clinom').value = ''; mensajeCliente('No se pudo consultar. Revisa tu conexión.'); })

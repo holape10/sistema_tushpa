@@ -3,6 +3,15 @@
     const nuevaClave = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
     let claveCobro = nuevaClave();
     let cobrando = false;
+    // Pasó su límite de crédito: el administrador puede venderle igual
+    let forzarCredito = false;
+    function venderIgual(d, body, restaurar) {
+        if (!d.credito_excedido || body.forzar_credito || !confirm(d.mensaje + '\n\n¿Venderle al crédito igual?')) return false;
+        forzarCredito = true;
+        restaurar();
+        el('btnRegistrar').click();
+        return true;
+    }
 
     async function registrarDirecta(body, contado, restaurar) {
         const datos = Object.assign({}, body, {
@@ -21,6 +30,7 @@
             const d = await res.json();
             if (res.status === 422) { alert(Object.values(d.errors)[0][0]); restaurar(); return; }
             if (d.estado === 'duplicado') { alert(d.mensaje + ' Revisa en Ventas si ya salió el comprobante.'); restaurar(); return; }
+            if (d.credito_excedido && !body.forzar_credito) { if (!venderIgual(d, body, restaurar)) restaurar(); return; }
             if (d.estado !== 'success') { alert(d.mensaje || 'No se pudo registrar la venta.'); restaurar(); return; }
             claveCobro = nuevaClave();
 
@@ -127,6 +137,7 @@
             clicor: el('clicor').value,
             telefono: el('telefono').value,
             fecha_nac: el('tdicod').value === '1' ? el('fecha_nac').value : '',
+            ...(forzarCredito ? { forzar_credito: 1 } : {}),
             observaciones: el('observaciones').value,
             paga: pagaSoles(),
             imprimir: el('imprimir').checked ? 1 : 0,
@@ -146,6 +157,8 @@
                 descuento_motivo: el('dscto_motivo').value.trim(), clave_admin: el('clave_admin').value || null,
             } : {})),
         };
+
+        forzarCredito = false;
 
         if (DIRECTA) {
             await registrarDirecta(body, contado, restaurar);
@@ -168,6 +181,7 @@
             if (data.estado === 'success') { window.location.href = data.redirect; return; }
             if (DSCTO && /clave/i.test(data.mensaje || '')) { el('clave_admin').value = ''; el('dscto_clave_box').style.display = 'block'; }
             if (data.estado === 'duplicado') { alert(data.mensaje + ' Actualiza la pantalla para ver si ya quedó cobrado.'); restaurar(); return; }
+            if (data.credito_excedido && !body.forzar_credito) { if (!venderIgual(data, body, restaurar)) restaurar(); return; }
             alert(data.mensaje || 'No se pudo registrar el cobro.');
             restaurar();
         } catch (e) {

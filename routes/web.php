@@ -42,6 +42,7 @@ use App\Http\Controllers\CompraController;
 use App\Http\Controllers\ConcarController;
 use App\Http\Controllers\ConsultaCpeController;
 use App\Http\Controllers\ConsumoCajasController;
+use App\Http\Controllers\ConsumoTrabajadorController;
 use App\Http\Controllers\ContabilidadController;
 use App\Http\Controllers\ContabilidadDbfController;
 use App\Http\Controllers\ContabilidadRegistroController;
@@ -1456,6 +1457,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/planilla/fila/{id}', [PlanillaController::class, 'fila'])->whereNumber('id')->name('planilla.fila');
     Route::delete('/planilla/fila/{id}', [PlanillaController::class, 'quitar'])->whereNumber('id')->name('planilla.quitar');
     Route::post('/planilla/{id}/asistencia', [PlanillaController::class, 'traerAsistencia'])->whereNumber('id')->name('planilla.asistencia');
+    Route::post('/planilla/{id}/consumos', [PlanillaController::class, 'traerConsumos'])->whereNumber('id')->name('planilla.consumos');
     Route::post('/planilla/{id}/cerrar', [PlanillaController::class, 'cerrar'])->whereNumber('id')->name('planilla.cerrar');
     Route::post('/planilla/{id}/reabrir', [PlanillaController::class, 'reabrir'])->whereNumber('id')->name('planilla.reabrir');
     Route::get('/planilla/{id}/boletas', [PlanillaController::class, 'boletas'])->whereNumber('id')->name('planilla.boletas');
@@ -1558,6 +1560,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('pisos', PisoController::class)->except('show');
     Route::resource('mediospagos', MedioPagoController::class)->except('show')->parameters(['mediospagos' => 'medioPago']);
     Route::get('/usuarios/dni/{dni}', [UsuarioController::class, 'consultarDni'])->where('dni', '\d{8}')->middleware('throttle:20,1')->name('usuarios.dni');
+    // Lo que los trabajadores consumen al crédito y se les descuenta de su pago
+    Route::get('/usuarios/consumos', [ConsumoTrabajadorController::class, 'index'])->name('usuarios.consumos');
+    Route::get('/usuarios/consumos/{empId}', [ConsumoTrabajadorController::class, 'detalle'])->whereNumber('empId')->name('usuarios.consumos.detalle');
+    Route::post('/usuarios/consumos/{empId}/descontar', [ConsumoTrabajadorController::class, 'descontar'])->whereNumber('empId')->name('usuarios.consumos.descontar');
+    Route::post('/usuarios/consumos/descuentos/{id}/anular', [ConsumoTrabajadorController::class, 'anular'])->whereNumber('id')->name('usuarios.consumos.anular');
     Route::resource('usuarios', UsuarioController::class)->except('show');
 });
 

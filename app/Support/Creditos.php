@@ -21,7 +21,9 @@ class Creditos
     /**
      * Lo que debe un cliente a la empresa (todas sus sucursales) y cuánto de eso ya venció.
      *
-     * @return array{limite: float, deuda: float, vencido: float, disponible: ?float}
+     * A un trabajador de la empresa no se le vence: se le descuenta de su pago (ver ConsumoTrabajadores).
+     *
+     * @return array{limite: float, deuda: float, vencido: float, disponible: ?float, trabajador: bool}
      */
     public static function estado(string $ruc, string $clinum): array
     {
@@ -32,7 +34,9 @@ class Creditos
             ->first();
         $deuda = round((float) $r->deuda, 2);
 
-        return ['limite' => $limite, 'deuda' => $deuda, 'vencido' => round((float) $r->vencido, 2),
+        $trabajador = ConsumoTrabajadores::esTrabajador($ruc, $clinum);
+
+        return ['limite' => $limite, 'deuda' => $deuda, 'vencido' => $trabajador ? 0.0 : round((float) $r->vencido, 2), 'trabajador' => $trabajador,
             'disponible' => $limite > 0 ? round(max(0, $limite - $deuda), 2) : null];
     }
 

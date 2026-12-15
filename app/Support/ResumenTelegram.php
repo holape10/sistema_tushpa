@@ -59,7 +59,8 @@ class ResumenTelegram
         $hoy = $fecha->toDateString();
         $abiertas = Cuentas::consulta('cobrar', $sucursal)->whereIn('cc.estado_cob', ['PENDIENTE', 'PARCIAL'])->where('cc.saldo', '>', 0)->get();
         $cobrado = (float) DB::table('cuentas_cobrar_detalle as p')->join('cuentas_cobrar as c', 'c.cue_cob_id', '=', 'p.cue_cob_id')
-            ->where('c.id_empresa_negocio', $sucursal)->where('p.est_cue_cob_det', 'REGISTRADO')->whereDate('p.fec_dep', $hoy)->sum('p.abono');
+            ->where('c.id_empresa_negocio', $sucursal)->where('p.est_cue_cob_det', 'REGISTRADO')->whereDate('p.fec_dep', $hoy)
+            ->tap(fn ($q) => ConsumoTrabajadores::soloDinero($q, 'p'))->sum('p.abono');
         if ($abiertas->isEmpty() && $cobrado <= 0) {
             return '';
         }

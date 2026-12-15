@@ -21,7 +21,7 @@ class Reiniciador
 {
     /** Grupo => tablas que se vacían (las que no existen en la base se saltan) */
     public const TABLAS = [
-        'Ventas y comprobantes' => ['cpe_detalle', 'venta_medio_pago', 'cpe_cabecera', 'resumenes', 'ventas_cuotas', 'cuentas_cobrar_medios', 'cuentas_cobrar_detalle',
+        'Ventas y comprobantes' => ['cpe_detalle', 'venta_medio_pago', 'cpe_cabecera', 'resumenes', 'ventas_cuotas', 'descuentos_trabajador', 'cuentas_cobrar_medios', 'cuentas_cobrar_detalle',
             'cuentas_cobrar', 'sire_solicitudes', 'conta_asiento_detalle', 'conta_asientos'],
         'Pedidos, comandas y reservas' => ['pedidos_detalle', 'pedidos', 'cocina_items', 'cocina_tickets', 'cola_impresion', 'reserva_detalle', 'reservas',
             'delivery_liquidaciones', 'motorizado_posiciones'],

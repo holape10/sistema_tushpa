@@ -121,9 +121,9 @@ class PlanillaController extends Controller
             $filas = $detalle->map(fn ($d) => [$d->nombre, (string) $d->dni, $d->cargo, $d->sistema_pension, $d->dias, (float) $d->faltas, $d->tardanza_min,
                 (float) $d->sueldo, (float) $d->asig_familiar, (float) $d->horas_extra, (float) $d->bonos, (float) $d->total_ingresos,
                 (float) $d->desc_faltas + (float) $d->desc_tardanza, (float) $d->onp, (float) $d->afp_aporte + (float) $d->afp_prima + (float) $d->afp_comision,
-                (float) $d->renta_quinta, (float) $d->adelantos + (float) $d->otros_descuentos, (float) $d->total_descuentos, (float) $d->neto, (float) $d->essalud])->all();
+                (float) $d->renta_quinta, (float) ($d->consumos ?? 0), (float) $d->adelantos + (float) $d->otros_descuentos, (float) $d->total_descuentos, (float) $d->neto, (float) $d->essalud])->all();
             $ruta = (new Excel)->hoja('Planilla '.$periodo, ['Trabajador', 'DNI', 'Cargo', 'Pensión', 'Días', 'Faltas', 'Tardanza (min)', 'Sueldo',
-                'Asig. familiar', 'Horas extra', 'Bonos', 'Total ingresos', 'Desc. faltas/tard.', 'ONP', 'AFP', 'Renta 5ta', 'Adelantos/otros',
+                'Asig. familiar', 'Horas extra', 'Bonos', 'Total ingresos', 'Desc. faltas/tard.', 'ONP', 'AFP', 'Renta 5ta', 'Consumos', 'Adelantos/otros',
                 'Total descuentos', 'Neto a pagar', 'EsSalud'], $filas)->guardar();
 
             return response()->download($ruta, "planilla_{$periodo}.xlsx")->deleteFileAfterSend();
@@ -156,7 +156,7 @@ class PlanillaController extends Controller
         abort_unless($d, 404);
         $f = $request->validate(['dias' => 'required|integer|min:0|max:30', 'faltas' => 'required|numeric|min:0|max:30', 'tardanza_min' => 'required|integer|min:0',
             'he25' => 'required|numeric|min:0', 'he35' => 'required|numeric|min:0', 'bonos' => 'required|numeric|min:0',
-            'adelantos' => 'required|numeric|min:0', 'otros_descuentos' => 'required|numeric|min:0']);
+            'adelantos' => 'required|numeric|min:0', 'consumos' => 'sometimes|numeric|min:0', 'otros_descuentos' => 'required|numeric|min:0']);
         try {
             Planilla::actualizarFila($id, $f);
         } catch (\RuntimeException $e) {
@@ -190,6 +190,19 @@ class PlanillaController extends Controller
         }
 
         return back()->with('success', $n ? "Asistencia actualizada en {$n} trabajador(es)." : 'La planilla ya estaba al día con la asistencia.');
+    }
+
+    /** Vuelve a leer lo que cada trabajador consumió al crédito en el negocio, para descontárselo */
+    public function traerConsumos(int $id)
+    {
+        $ruc = $this->ruc();
+        try {
+            $n = Planilla::traerConsumos($ruc, $id);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['planilla' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $n ? "Consumos actualizados en {$n} trabajador(es)." : 'Los consumos ya estaban al día.');
     }
 
     public function cerrar(Request $request, int $id)

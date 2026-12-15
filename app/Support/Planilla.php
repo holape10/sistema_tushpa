@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  *  Ingresos       sueldo + asignación familiar (10 % RMV) + horas extra (25 % / 35 %) + bonos
  *  Descuentos     faltas (sueldo/30 por día) y tardanzas (por minuto) — tomadas de Asistencia —,
  *                 ONP 13 % o AFP (aporte 10 % + prima de seguro + comisión sobre flujo), renta de 5ta categoría,
- *                 adelantos y otros
+ *                 adelantos, su consumo al crédito en el negocio (ConsumoTrabajadores) y otros
  *  Aporte empleador  EsSalud 9 % (base mínima: la RMV)
  *
  * La renta de 5ta es una estimación: proyecta la remuneración del año (con gratificaciones según el régimen),
@@ -122,7 +122,8 @@ class Planilla
                     && (float) $d->he25 === $nuevo['he25'] && (float) $d->he35 === $nuevo['he35']) {
                     continue;
                 }
-                $f = $nuevo + ['dias' => $d->dias, 'bonos' => $d->bonos, 'adelantos' => $d->adelantos, 'otros_descuentos' => $d->otros_descuentos];
+                $f = $nuevo + ['dias' => $d->dias, 'bonos' => $d->bonos, 'adelantos' => $d->adelantos,
+                    'consumos' => $d->consumos ?? 0, 'otros_descuentos' => $d->otros_descuentos];
                 DB::table('planilla_detalle')->where('id', $d->id)->update(self::calcular($f, $t, $p));
                 $cambiadas++;
             }
@@ -180,7 +181,8 @@ class Planilla
 
         $adelantos = $r2($f['adelantos'] ?? 0);
         $otros = $r2($f['otros_descuentos'] ?? 0);
-        $descuentos = $r2($descFaltas + $descTard + $onp + $afpAporte + $afpPrima + $afpComision + $quinta + $adelantos + $otros);
+        $consumos = $r2($f['consumos'] ?? 0);
+        $descuentos = $r2($descFaltas + $descTard + $onp + $afpAporte + $afpPrima + $afpComision + $quinta + $adelantos + $consumos + $otros);
         $essalud = $r2(max($computable, $dias > 0 ? (float) $p->rmv * $dias / 30 : 0) * $p->essalud / 100);
 
         return [
@@ -190,7 +192,52 @@ class Planilla
             'desc_faltas' => $descFaltas, 'desc_tardanza' => $descTard, 'onp' => $onp, 'afp_aporte' => $afpAporte, 'afp_prima' => $afpPrima,
             'afp_comision' => $afpComision, 'renta_quinta' => $quinta, 'adelantos' => $adelantos, 'otros_descuentos' => $otros,
             'total_descuentos' => $descuentos, 'neto' => $r2($ingresos - $descuentos), 'essalud' => $essalud,
-        ];
+        ] + (ConsumoTrabajadores::enPlanilla() ? ['consumos' => $consumos] : []);
+    }
+
+    /** Lo que se le puede descontar de su consumo al crédito hasta fin de mes: todo lo pendiente, sin dejar su pago en negativo */
+    private static function consumos(string $ruc, string $periodo, array $fila, object $t, object $p): float
+    {
+        if (! ConsumoTrabajadores::enPlanilla()) {
+            return 0.0;
+        }
+        $neto = self::calcular(['consumos' => 0] + $fila, $t, $p)['neto'];
+
+        return min(ConsumoTrabajadores::pendiente($ruc, $t->emp_num_doc, self::finDeMes($periodo)), max(0, $neto));
+    }
+
+    private static function finDeMes(string $periodo): string
+    {
+        return Carbon::createFromFormat('!Ym', $periodo)->endOfMonth()->toDateString();
+    }
+
+    /** "Traer consumos": vuelve a leer lo que cada trabajador consumió al crédito hasta fin de mes. Devuelve cuántas filas cambiaron */
+    public static function traerConsumos(string $ruc, int $id): int
+    {
+        return DB::transaction(function () use ($ruc, $id) {
+            $pl = DB::table('planillas')->where('id', $id)->where('IdEmpresa', $ruc)->lockForUpdate()->first();
+            if (! $pl || $pl->estado !== 'BORRADOR') {
+                throw new \RuntimeException('La planilla no existe o ya está cerrada.');
+            }
+            $p = self::parametros($ruc, (int) substr($pl->periodo, 0, 4));
+            $cambiadas = 0;
+            foreach (DB::table('planilla_detalle')->where('planilla_id', $id)->get() as $d) {
+                $t = self::trabajador($d->emp_id);
+                if (! $t) {
+                    continue;
+                }
+                $fila = (array) $d;
+                $consumos = self::consumos($ruc, $pl->periodo, $fila, $t, $p);
+                if (abs($consumos - (float) ($d->consumos ?? 0)) < 0.005) {
+                    continue;
+                }
+                DB::table('planilla_detalle')->where('id', $d->id)->update(self::calcular(['consumos' => $consumos] + $fila, $t, $p));
+                $cambiadas++;
+            }
+            self::totales($id);
+
+            return $cambiadas;
+        });
     }
 
     private static function trabajador(int $empId): ?object
@@ -229,7 +276,8 @@ class Planilla
                 $hasta = $t->fecha_cese && $t->fecha_cese < $fin->toDateString() ? Carbon::parse($t->fecha_cese) : $fin;
                 $dias = ($desde->eq($ini) && $hasta->eq($fin)) ? 30 : min(30, $desde->diffInDays($hasta) + 1);
                 $a = self::asistencia($t->emp_id, $periodo);
-                $calc = self::calcular(['dias' => $dias, 'faltas' => $a['faltas'], 'tardanza_min' => $a['tardanza']], $t, $p);
+                $fila = ['dias' => $dias, 'faltas' => $a['faltas'], 'tardanza_min' => $a['tardanza']];
+                $calc = self::calcular(['consumos' => self::consumos($ruc, $periodo, $fila, $t, $p)] + $fila, $t, $p);
                 DB::table('planilla_detalle')->insert($calc + [
                     'planilla_id' => $id, 'emp_id' => $t->emp_id, 'dni' => $t->emp_num_doc, 'cargo' => $t->cargo,
                     'nombre' => trim(implode(' ', array_filter([$t->emp_ape_pat, $t->emp_ape_mat])).', '.$t->emp_nom, ' ,'),
@@ -251,6 +299,13 @@ class Planilla
             throw new \RuntimeException('La planilla ya está cerrada.');
         }
         $t = self::trabajador($d->emp_id);
+        $f['consumos'] ??= $d->consumos ?? 0;
+        if ((float) $f['consumos'] > (float) ($d->consumos ?? 0)) {
+            $debe = ConsumoTrabajadores::pendiente((string) $pl->IdEmpresa, $t->emp_num_doc, self::finDeMes($pl->periodo));
+            if ((float) $f['consumos'] > $debe + 0.001) {
+                throw new \RuntimeException('Solo tiene S/ '.number_format($debe, 2).' de consumos hasta fin de mes.');
+            }
+        }
         $p = self::parametros($pl->IdEmpresa, (int) substr($pl->periodo, 0, 4));
         DB::table('planilla_detalle')->where('id', $detalleId)->update(self::calcular($f, $t, $p));
         self::totales($pl->id);
@@ -282,6 +337,20 @@ class Planilla
                 throw new \RuntimeException('La planilla no tiene trabajadores.');
             }
 
+            // Su consumo al crédito queda pagado con este descuento
+            $consumos = $deClientes = 0.0;
+            if (ConsumoTrabajadores::enPlanilla()) {
+                foreach (DB::table('planilla_detalle')->where('planilla_id', $id)->where('consumos', '>', 0)->orderBy('id')->get() as $d) {
+                    try {
+                        ConsumoTrabajadores::descontar(Auth::user(), $ruc, (int) $d->emp_id, (float) $d->consumos, $fechaPago, self::finDeMes($pl->periodo), $id);
+                    } catch (\RuntimeException $e) {
+                        throw new \RuntimeException($e->getMessage().' Toca "Traer consumos" y vuelve a cerrar.');
+                    }
+                    $consumos = round($consumos + (float) $d->consumos, 2);
+                }
+                $deClientes = ConsumoTrabajadores::contabilizado($id);
+            }
+
             $asiento = null;
             if (DB::table('conta_plan')->where('IdEmpresa', $ruc)->exists()) {
                 $c = Contabilidad::config($ruc);
@@ -294,7 +363,8 @@ class Planilla
                         ['cuenta' => $c->cta_onp_pagar, 'haber' => (float) $s->onp],
                         ['cuenta' => $c->cta_afp_pagar, 'haber' => (float) $s->afp],
                         ['cuenta' => $c->cta_renta5_pagar, 'haber' => (float) $s->quinta],
-                        ['cuenta' => $c->cta_adelantos, 'haber' => (float) $s->adelantos + (float) $s->otros],
+                        ['cuenta' => $c->cta_adelantos, 'haber' => round((float) $s->adelantos + (float) $s->otros + $consumos - $deClientes, 2)],
+                        ['cuenta' => $c->cta_por_cobrar, 'haber' => $deClientes],
                         ['cuenta' => $c->cta_remun_pagar, 'haber' => (float) $s->neto],
                     ]);
             }
@@ -316,6 +386,7 @@ class Planilla
                     DB::table('conta_asientos')->where('id', $a->id)->delete();
                 }
             }
+            ConsumoTrabajadores::anularDePlanilla(Auth::user(), $id);
             DB::table('planillas')->where('id', $id)->update(['estado' => 'BORRADOR', 'asiento_id' => null, 'updated_at' => now()]);
         });
     }

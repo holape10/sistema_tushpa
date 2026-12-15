@@ -27,7 +27,26 @@
         return null;
     }
 
+    // ---------- Lo que ya debe y cuánto le queda de su límite (los trabajadores consumen al crédito) ----------
+    function verCredito(c) {
+        const caja = el('credito_cliente'), doc = String(c.num ?? el('clinum').value).trim();
+        caja.style.display = 'none';
+        if (!doc || doc === '00000000') return;
+        if (c.credito === undefined) {   // elegido por su nombre: la lista no trae su crédito
+            fetch(`{{ url('cobros/cliente') }}/${encodeURIComponent(doc)}`, { headers: { 'Accept': 'application/json' } }).then(r => r.json())
+                .then(d => { if (d.credito && el('clinum').value.trim() === doc) verCredito({ num: doc, credito: d.credito }); }).catch(() => {});
+            return;
+        }
+        const k = c.credito;
+        if (!k || (!(k.deuda > 0) && !(k.limite > 0))) return;
+        caja.textContent = (k.trabajador ? '👷 Trabajador · ' : '') + 'Debe S/ ' + fmt(k.deuda) + (k.vencido > 0 ? ' · vencido S/ ' + fmt(k.vencido) : '')
+            + (k.limite > 0 ? ' · límite S/ ' + fmt(k.limite) + ' · le queda S/ ' + fmt(k.disponible) : '');
+        caja.style.display = 'block';
+    }
+    el('clinum').addEventListener('input', () => { el('credito_cliente').style.display = 'none'; });
+
     function llenarCliente(c) {
+        verCredito(c);
         el('clinum').value = c.num ?? el('clinum').value;
         el('clinom').value = c.nom || '';
         el('clidir').value = c.dir || '--';

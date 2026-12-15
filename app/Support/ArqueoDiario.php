@@ -47,6 +47,7 @@ class ArqueoDiario
             ->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'cc.IdCpe_cabecera')
             ->where('cc.id_empresa_negocio', $sucursal)->where('d.est_cue_cob_det', 'REGISTRADO')->whereDate('d.fec_dep', $fecha)
             ->when($usuario, fn ($q) => $q->where('d.IdUsuario', $usuario))
+            ->tap(fn ($q) => ConsumoTrabajadores::soloDinero($q, 'd'))
             ->orderBy('d.cue_cob_det_id')
             ->get(['d.cue_cob_det_id', 'd.numero_recibo', 'd.fec_dep', 'd.abono', 'c.tdocod', 'c.serdoc', 'c.numdoc', 'c.ccanom']);
         $cobrosCuentas = DB::table('cuentas_cobrar_medios')->whereIn('cue_cob_det_id', $cobranzas->pluck('cue_cob_det_id')->all() ?: [0])

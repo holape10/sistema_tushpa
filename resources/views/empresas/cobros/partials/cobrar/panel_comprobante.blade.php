@@ -46,6 +46,7 @@
             <div class="tarjeta">
                 <div class="tarjeta-h"><h2>👤 Cliente</h2><small id="msg_cliente" class="text-danger"></small></div>
                 <div class="tarjeta-b">
+                    <div id="credito_cliente" style="display:none; margin-bottom:8px; padding:6px 10px; border-radius:8px; background:#eff6ff; color:#1e3a8a; font-weight:600;"></div>
                     <div style="display:grid; grid-template-columns: 110px 1fr; gap: 0 10px;">
                         <div class="form-group">
                             <label>Tipo</label>

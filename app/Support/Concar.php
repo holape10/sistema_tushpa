@@ -265,6 +265,7 @@ class Concar
             ->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'cc.IdCpe_cabecera')
             ->where('c.IdEmpresa', $ruc)->whereNull('c.ccabaj')->whereIn('c.tdocod', ['01', '03'])
             ->where('cd.est_cue_cob_det', '!=', 'ANULADO')->where('cd.abono', '>', 0)->whereBetween('cd.fec_dep', [$ini, $fin])
+            ->tap(fn ($q) => ConsumoTrabajadores::soloDinero($q, 'cd'))
             ->orderBy('cd.fec_dep')->orderBy('cd.cue_cob_det_id')
             ->get(['cd.fec_dep', 'cd.abono', 'cd.numero_recibo', 'c.tdocod', 'c.serdoc', 'c.numdoc', 'c.ccafem', 'c.ccafve', 'c.ccandi', 'c.ccanom', 'c.moncod', 'c.cuenta12'])
             : collect();

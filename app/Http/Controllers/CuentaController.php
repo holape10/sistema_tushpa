@@ -7,6 +7,7 @@ use App\Models\EmpresaNegocio;
 use App\Models\MedioPago;
 use App\Support\Acciones;
 use App\Support\Bitacora;
+use App\Support\ConsumoTrabajadores;
 use App\Support\Cuentas;
 use App\Support\Excel;
 use App\Support\Impresion\Impresion;
@@ -73,7 +74,8 @@ class CuentaController extends Controller
             'por_vencer' => (float) (clone $abiertas)->whereBetween('fec_ven', [$hoy, now()->addDays(7)->toDateString()])->sum('saldo'),
             'mes' => (float) DB::table($t['det'].' as p')->join($t['tabla'].' as c', 'c.'.$t['pk'], '=', 'p.'.$t['pk'])
                 ->where('c.id_empresa_negocio', $suc)->where('p.'.$t['estDet'], 'REGISTRADO')
-                ->whereBetween('p.fec_dep', [now()->startOfMonth()->toDateString(), $hoy])->sum('p.abono'),
+                ->whereBetween('p.fec_dep', [now()->startOfMonth()->toDateString(), $hoy])
+                ->when($tipo === 'cobrar', fn ($w) => ConsumoTrabajadores::soloDinero($w, 'p'))->sum('p.abono'),
         ];
 
         $medios = MedioPago::where('id_empresa_negocio', $suc)->orderByDesc('predeterminado')->get(['id_med_pag', 'nom_med_pag']);

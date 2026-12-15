@@ -195,6 +195,9 @@ class Cuentas
             if ($det->{$t['estDet']} !== 'REGISTRADO') {
                 throw new \RuntimeException('El pago ya estaba anulado.');
             }
+            if ($det->descuento_trab_id ?? null) {
+                throw new \RuntimeException('Este pago es un descuento a un trabajador: se anula en Usuarios › Consumo de trabajadores.');
+            }
 
             if ($det->mov_caj_id) {
                 $mov = DB::table('movimientoscaja')->where('mov_caj_id', $det->mov_caj_id)->first();

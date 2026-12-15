@@ -77,6 +77,7 @@
                 @if ($d->afp_comision > 0)<tr><td>AFP comisión</td><td class="r">{{ $f($d->afp_comision) }}</td></tr>@endif
                 @if ($d->renta_quinta > 0)<tr><td>Renta de 5ta categoría</td><td class="r">{{ $f($d->renta_quinta) }}</td></tr>@endif
                 @if ($d->adelantos > 0)<tr><td>Adelantos</td><td class="r">{{ $f($d->adelantos) }}</td></tr>@endif
+                @if (($d->consumos ?? 0) > 0)<tr><td>Consumos al crédito</td><td class="r">{{ $f($d->consumos) }}</td></tr>@endif
                 @if ($d->otros_descuentos > 0)<tr><td>Otros descuentos</td><td class="r">{{ $f($d->otros_descuentos) }}</td></tr>@endif
                 <tr class="tot"><td>Total descuentos</td><td class="r">{{ $f($d->total_descuentos) }}</td></tr>
             </table>

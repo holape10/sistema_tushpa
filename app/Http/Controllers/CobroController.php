@@ -18,6 +18,7 @@ use App\Support\Clinica;
 use App\Support\Cocina;
 use App\Support\Comprobante;
 use App\Support\ConsultaPeru;
+use App\Support\CreditoExcedido;
 use App\Support\Creditos;
 use App\Support\Cupones;
 use App\Support\Descuentos;
@@ -284,7 +285,8 @@ class CobroController extends Controller
         } catch (\RuntimeException $e) {
             $this->liberarClaveCobro($request);
 
-            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]);
+            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]
+                + ($e instanceof CreditoExcedido && Auth::user()->esAdmin() ? ['credito_excedido' => true] : []));
         } catch (\Throwable $e) {
             $this->liberarClaveCobro($request);
             report($e);
@@ -557,7 +559,8 @@ class CobroController extends Controller
         } catch (\RuntimeException $e) {
             $this->liberarClaveCobro($request);
 
-            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]);
+            return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]
+                + ($e instanceof CreditoExcedido && Auth::user()->esAdmin() ? ['credito_excedido' => true] : []));
         } catch (\Throwable $e) {
             $this->liberarClaveCobro($request);
             report($e);
