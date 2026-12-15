@@ -259,6 +259,16 @@ class AgenciaViajesTest extends FlujoTestCase
         $this->assertEquals([0.0, 400.0], [(float) $cab->ccaigv, (float) $cab->ccatexo], 'Exonerado');
     }
 
+    public function test_sin_caja_abierta_avisa_antes_de_llenar_la_venta(): void
+    {
+        $this->empresa();
+        app()->forgetInstance('tenancy.cliente');
+
+        $this->get(route('agencia.index'))->assertOk()->assertDontSee('Abre tu caja antes de vender');
+        DB::table('turnos')->where('id_turno', $this->turno->id_turno)->update(['estado' => 'CERRADO']);
+        $this->get(route('agencia.index'))->assertOk()->assertSee('Abre tu caja antes de vender');
+    }
+
     public function test_solo_la_agencia_de_viajes_tiene_el_modulo(): void
     {
         app()->instance('tenancy.cliente', new Cliente(['rubro' => 'GENERAL']));

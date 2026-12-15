@@ -438,6 +438,17 @@ class AgenciaViajes
         return $v;
     }
 
+    /**
+     * Los lugares que más vende, para elegirlos sin escribirlos enteros.
+     *
+     * @return list<string>
+     */
+    public static function lugares(int $sucursal): array
+    {
+        return DB::table('agv_ventas')->where('id_empresa_negocio', $sucursal)->orderByDesc('id')->limit(self::LISTA)->get(['origen', 'destino'])
+            ->flatMap(fn ($v) => [mb_strtoupper($v->origen), mb_strtoupper($v->destino)])->countBy()->sortDesc()->keys()->take(30)->all();
+    }
+
     /** Cuántas ventas muestra la lista como máximo */
     public const LISTA = 500;
 

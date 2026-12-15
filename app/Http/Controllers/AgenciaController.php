@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Turno;
 use App\Support\AgenciaViajes;
 use App\Support\Rubros;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +42,8 @@ class AgenciaController extends Controller
             'proveedores' => AgenciaViajes::proveedores($sucursal, true),
             'medios' => $this->medios($sucursal),
             'ventas' => AgenciaViajes::ventas($sucursal, $buscar ? now()->subYear()->toDateString() : $desde, $hasta, $buscar),
+            'lugares' => AgenciaViajes::lugares($sucursal),
+            'turno' => Turno::abiertoDe(Auth::user()),
             'desde' => $desde, 'hasta' => $hasta, 'q' => $buscar,
         ]);
     }
