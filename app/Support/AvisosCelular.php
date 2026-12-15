@@ -19,7 +19,7 @@ class AvisosCelular
 {
     public const TIPOS = ['mozo', 'dueno'];
 
-    /** @var array<int, array{sucursal: int, para: string, aviso: array<string, mixed>}> */
+    /** @var array<int, array{sucursal: int, para: string, aviso: array<string, mixed>, caja: bool}> */
     private static array $pendientes = [];
 
     public static function configurado(): bool
@@ -60,6 +60,13 @@ class AvisosCelular
         self::encolar($sucursal, 'mozo', ['titulo' => $titulo, 'cuerpo' => $cuerpo, 'url' => route('comandas.seleccion'), 'etiqueta' => 'carta-'.$tipo.'-'.$mesa]);
     }
 
+    /** Delivery o recojo por la carta: solo a caja y al administrador, que son quienes lo confirman */
+    public static function pedidoWeb(int $sucursal, string $tipo, string $cliente, float $total): void
+    {
+        self::encolar($sucursal, 'mozo', ['titulo' => $tipo.' por confirmar · S/ '.number_format($total, 2), 'cuerpo' => $cliente.' pidió por la carta. Toca para confirmarlo.',
+            'url' => route('comandas.seleccion'), 'etiqueta' => 'carta-web-'.uniqid()], true);
+    }
+
     /** Cocina despachó platos: a todos los mozos de la sucursal */
     public static function platoListo(int $ticketId, array $itemIds): void
     {
@@ -92,7 +99,7 @@ class AvisosCelular
     }
 
     /** @param  array{titulo: string, cuerpo: string, url: string, etiqueta: string}  $aviso */
-    private static function encolar(int $sucursal, string $para, array $aviso): void
+    private static function encolar(int $sucursal, string $para, array $aviso, bool $soloCaja = false): void
     {
         if (! self::configurado() || ! $sucursal || ($para === 'mozo' && ! self::usaQrDeMesas($sucursal))) {
             return;
@@ -100,13 +107,15 @@ class AvisosCelular
         if (! self::$pendientes) {
             app()->terminating(fn () => self::enviar());
         }
-        self::$pendientes[] = ['sucursal' => $sucursal, 'para' => $para, 'aviso' => $aviso];
+        self::$pendientes[] = ['sucursal' => $sucursal, 'para' => $para, 'aviso' => $aviso, 'caja' => $soloCaja];
     }
 
-    /** Solo las sucursales que dejan pedir desde el QR de la mesa tienen avisos al celular */
+    /** Solo las sucursales que reciben pedidos por la carta (en la mesa o de fuera) tienen avisos al celular */
     public static function usaQrDeMesas(int $sucursal): bool
     {
-        return $sucursal && (bool) DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->value('carta_pedido_mesa');
+        $negocio = $sucursal ? DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->first() : null;
+
+        return $negocio && ($negocio->carta_pedido_mesa || PedidoCarta::recibe($negocio));
     }
 
     /** Manda lo acumulado y borra los equipos que ya no aceptan avisos (desinstalaron o quitaron el permiso) */
@@ -123,7 +132,8 @@ class AvisosCelular
             }
             $push = null;
             foreach ($pendientes as $p) {
-                $equipos = DB::table('push_suscripciones')->where('id_empresa_negocio', $p['sucursal'])->where($p['para'], true)->get();
+                $equipos = DB::table('push_suscripciones')->where('id_empresa_negocio', $p['sucursal'])->where($p['para'], true)
+                    ->when($p['caja'], fn ($q) => $q->whereIn('IdUsuario', DB::table('role_user')->whereIn('role_id', [2, 4])->select('user_IdUsuario')))->get();
                 if ($equipos->isEmpty()) {
                     continue;
                 }

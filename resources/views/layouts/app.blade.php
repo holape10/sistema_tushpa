@@ -338,6 +338,7 @@
     
 {{-- Aviso flotante y campanita de SUNAT al día: cada envío a SUNAT (desde cualquier pantalla) muestra el resultado y refresca la campanita --}}
 @include('partials.avisos')
+@include('partials.pedidos_carta')
 <script>
     (function () {
         const URL_CAMPANA = @json(route('sunat.campana'));

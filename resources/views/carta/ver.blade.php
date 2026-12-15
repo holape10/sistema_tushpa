@@ -3,8 +3,9 @@
     // "CHILCANO DE MARACUYÁ" → "Chilcano de Maracuyá"
     $titulo = fn ($t) => preg_replace_callback('/(?<=\s)(De|Del|La|Las|Los|El|Con|Y|A|Al|En|Por)(?=\s)/u', fn ($m) => mb_strtolower($m[1]), \Illuminate\Support\Str::title(mb_strtolower($t)));
     $total = collect($categorias)->sum(fn ($c) => count($c['productos']));
-    // Se arma un pedido: delivery (carta general) o desde el QR de la mesa
-    $pide = $delivery || $pedidoMesa;
+    // Se arma un pedido: delivery o recojo (carta general), o desde el QR de la mesa
+    $fuera = $delivery || $recojo;
+    $pide = $fuera || $pedidoMesa;
 @endphp
 <!DOCTYPE html>
 <html lang="es">
@@ -273,7 +274,7 @@
         <div x-show="carrito.length && !abierto" x-cloak x-transition class="fixed bottom-0 inset-x-0 z-30 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
             <button type="button" @click="abrirPedido()" class="max-w-3xl mx-auto w-full h-14 rounded-2xl bg-acento text-white shadow-2xl flex items-center px-5 font-black">
                 <span class="w-8 h-8 rounded-full bg-white/25 flex items-center justify-center text-sm" x-text="unidades()"></span>
-                <span class="flex-1 text-left ml-3">{{ $pedidoMesa ? '🍽️ Ver mi pedido' : '🛵 Ver mi pedido delivery' }}</span>
+                <span class="flex-1 text-left ml-3">{{ $pedidoMesa ? '🍽️' : '🛍️' }} Ver mi pedido</span>
                 <span x-text="soles(subtotal())"></span>
             </button>
         </div>
@@ -325,21 +326,27 @@
         </div>
     @endif
 
-    @if ($pedidoMesa)
-        {{-- Lo que pidió desde la mesa y si el mozo ya lo aceptó --}}
+    @if ($pide)
+        {{-- Lo que pidió y si el mozo (o caja) ya lo aceptó --}}
         <div x-show="solicitudes.length" x-cloak class="fixed top-3 inset-x-0 z-30 px-3 pointer-events-none">
             <div class="max-w-md mx-auto space-y-2">
                 <template x-for="s in solicitudes.slice(-3)" :key="s.token">
                     <div class="pointer-events-auto rounded-2xl shadow-xl px-4 py-3 text-sm font-bold flex items-center gap-3"
                          :class="{ 'bg-amber-50 text-amber-900 ring-1 ring-amber-200': s.estado === 'PENDIENTE', 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200': s.estado === 'ACEPTADA' || s.estado === 'ATENDIDA', 'bg-rose-50 text-rose-900 ring-1 ring-rose-200': s.estado === 'RECHAZADA' || s.estado === 'VENCIDA' }">
                         <span class="text-2xl" x-text="s.estado === 'PENDIENTE' ? '⏳' : ((s.estado === 'ACEPTADA' || s.estado === 'ATENDIDA') ? '✅' : '❌')"></span>
-                        <span class="flex-1" x-text="textoSolicitud(s)"></span>
+                        <div class="flex-1">
+                            <p x-text="textoSolicitud(s)"></p>
+                            <a x-show="s.seguimiento" :href="s.seguimiento" class="mt-2 inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-white">🛵 Seguir mi pedido</a>
+                        </div>
                         <button type="button" @click="quitarSolicitud(s.token)" class="text-xl leading-none opacity-50">&times;</button>
                     </div>
                 </template>
             </div>
         </div>
 
+    @endif
+
+    @if ($pedidoMesa)
         {{-- Lo que va consumiendo la mesa: solo para ver (lo aceptado no se cambia desde aquí) --}}
         <div x-show="consumo" x-cloak class="fixed inset-0 z-40 bg-slate-900/60 flex items-end sm:items-center justify-center sm:p-4" @keydown.escape.window="consumo = null">
             <div @click.outside="consumo = null" class="bg-slate-50 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[94vh] overflow-y-auto">
@@ -407,15 +414,26 @@
         </div>
     @endif
 
-    @if ($delivery)
-        {{-- Mi pedido: productos y datos de entrega --}}
+    @if ($fuera)
+        {{-- Mi pedido: productos y datos de entrega o de recojo --}}
         <div x-show="abierto" x-cloak class="fixed inset-0 z-40 bg-slate-900/60 flex items-end sm:items-center justify-center sm:p-4" @keydown.escape.window="abierto = false">
             <div class="bg-slate-50 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[94vh] overflow-y-auto">
                 <div class="sticky top-0 z-10 bg-white px-5 py-4 flex items-center border-b">
-                    <h2 class="flex-1 text-lg font-black text-slate-800">🛵 Mi pedido delivery</h2>
+                    <h2 class="flex-1 text-lg font-black text-slate-800">Mi pedido</h2>
                     <button type="button" @click="abierto = false" class="text-3xl leading-none text-slate-400">&times;</button>
                 </div>
                 <form @submit.prevent="enviar()" class="p-4 space-y-3">
+                    @if ($cerrado !== null)
+                        <p class="rounded-2xl bg-amber-50 ring-1 ring-amber-200 p-3 text-sm font-bold text-amber-900">🌙 Ahora estamos cerrados. {{ $cerrado }}</p>
+                    @endif
+                    @if ($delivery && $recojo)
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (['DELIVERY' => '🛵 Delivery', 'RECOJO' => '🛍️ Recojo en el local'] as $clave => $texto)
+                                <button type="button" @click="elegirTipo(@js($clave))" class="h-12 rounded-2xl text-sm font-black transition"
+                                        :class="datos.tipo === @js($clave) ? 'bg-acento text-white shadow-lg' : 'bg-white text-slate-600 ring-1 ring-slate-200'">{{ $texto }}</button>
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="bg-white rounded-2xl ring-1 ring-slate-200 divide-y">
                         <template x-for="(it, i) in carrito" :key="it.clave">
                             <div class="p-3">
@@ -434,12 +452,17 @@
                     </div>
 
                     <div class="bg-white rounded-2xl ring-1 ring-slate-200 p-4 space-y-3 text-sm">
-                        <p class="font-black text-slate-800">¿A dónde te lo llevamos?</p>
+                        <p class="font-black text-slate-800" x-text="esDelivery() ? '¿A dónde te lo llevamos?' : '¿Quién recoge?'"></p>
                         <input x-model="datos.cliente" required minlength="2" maxlength="100" placeholder="Tu nombre" class="w-full h-11 rounded-xl border-slate-300" autocomplete="name">
                         <input x-model="datos.telefono" required inputmode="tel" maxlength="15" placeholder="Tu WhatsApp (ej.: 987654321)" class="w-full h-11 rounded-xl border-slate-300" autocomplete="tel">
-                        <input x-model="datos.direccion" required minlength="5" maxlength="200" placeholder="Dirección (calle, número, distrito)" class="w-full h-11 rounded-xl border-slate-300" autocomplete="street-address">
-                        <input x-model="datos.referencia" maxlength="200" placeholder="Referencia (ej.: frente al parque, puerta verde)" class="w-full h-11 rounded-xl border-slate-300">
-                        <div class="space-y-2">
+                        <div x-show="!esDelivery()" class="space-y-2">
+                            @if ($negocio->direccion)<p class="text-slate-600">📍 Recoges en: <b>{{ $negocio->direccion }}</b></p>@endif
+                            <label class="block">¿A qué hora pasas? (vacío = lo antes posible)
+                                <input type="time" x-model="datos.hora" class="mt-1 w-full h-11 rounded-xl border-slate-300"></label>
+                        </div>
+                        <input x-model="datos.direccion" x-show="esDelivery()" :required="esDelivery()" :disabled="!esDelivery()" minlength="5" maxlength="200" placeholder="Dirección (calle, número, distrito)" class="w-full h-11 rounded-xl border-slate-300" autocomplete="street-address">
+                        <input x-model="datos.referencia" x-show="esDelivery()" maxlength="200" placeholder="Referencia (ej.: frente al parque, puerta verde)" class="w-full h-11 rounded-xl border-slate-300">
+                        <div class="space-y-2" x-show="esDelivery()">
                             <button type="button" @click="miUbicacion()" class="w-full h-11 rounded-xl ring-2 font-bold" :class="datos.lat ? 'ring-emerald-500 text-emerald-700 bg-emerald-50' : 'ring-slate-300 text-slate-700'"
                                     x-text="ubicando ? 'Buscando tu ubicación…' : (datos.lat ? '✓ Ubicación marcada (puedes mover el pin)' : '📍 Marcar mi ubicación en el mapa')"></button>
                             <div x-show="mapaVisible" id="mapa-cliente" class="h-56 rounded-xl overflow-hidden"></div>
@@ -449,33 +472,34 @@
                     </div>
 
                     <div class="bg-white rounded-2xl ring-1 ring-slate-200 p-4 space-y-2 text-sm">
-                        <p class="font-black text-slate-800">¿Cómo pagarás al recibir?</p>
+                        <p class="font-black text-slate-800">¿Cómo pagarás?</p>
                         <div class="grid grid-cols-2 gap-2">
                             @foreach ($mediosPago as $clave => $nombreMedio)
                                 <label class="flex items-center gap-2 h-11 px-3 rounded-xl ring-1 cursor-pointer" :class="datos.pago === @js($clave) ? 'ring-2 ring-[color:var(--acento)] bg-white font-bold' : 'ring-slate-200'">
-                                    <input type="radio" value="{{ $clave }}" x-model="datos.pago" class="text-[color:var(--acento)]"> {{ $nombreMedio }}
+                                    <input type="radio" value="{{ $clave }}" x-model="datos.pago" class="text-[color:var(--acento)]">
+                                    @if ($clave === 'TARJETA') <span x-text="esDelivery() ? @js($nombreMedio) : 'Tarjeta'"></span> @else {{ $nombreMedio }} @endif
                                 </label>
                             @endforeach
                         </div>
-                        <label x-show="datos.pago === 'EFECTIVO'" class="block">¿Con cuánto pagas? (para llevarte el vuelto)
+                        <label x-show="esDelivery() && datos.pago === 'EFECTIVO'" class="block">¿Con cuánto pagas? (para llevarte el vuelto)
                             <input type="number" x-model="datos.paga_con" min="0" step="0.10" placeholder="Ej.: 100" class="mt-1 w-full h-11 rounded-xl border-slate-300"></label>
                         <textarea x-model="datos.nota" maxlength="150" rows="2" placeholder="Nota para el local (opcional)" class="w-full rounded-xl border-slate-300"></textarea>
                     </div>
 
                     <div class="bg-white rounded-2xl ring-1 ring-slate-200 p-4 text-sm space-y-1">
                         <div class="flex justify-between"><span>Productos</span><span x-text="soles(subtotal())"></span></div>
-                        <div class="flex justify-between"><span>Envío</span>
+                        <div class="flex justify-between" x-show="esDelivery()"><span>Envío</span>
                             <span x-text="envio.costo !== null ? soles(envio.costo) + (envio.km !== null ? ' (' + envio.km.toFixed(1) + ' km)' : '') : (conTarifas ? 'Marca tu ubicación' : 'Por confirmar')"></span></div>
-                        <div class="flex justify-between text-lg font-black text-slate-900 pt-1 border-t"><span>Total</span><span x-text="soles(subtotal() + (envio.costo || 0))"></span></div>
+                        <div class="flex justify-between text-lg font-black text-slate-900 pt-1 border-t"><span>Total</span><span x-text="soles(aPagar())"></span></div>
                         @if ((float) $negocio->delivery_minimo > 0)
-                            <p class="text-xs text-slate-500">Pedido mínimo: {{ $soles($negocio->delivery_minimo) }}</p>
+                            <p x-show="esDelivery()" class="text-xs text-slate-500">Pedido mínimo: {{ $soles($negocio->delivery_minimo) }}</p>
                         @endif
-                        <p x-show="envio.fuera" class="text-rose-600 font-semibold">Tu ubicación está fuera de nuestra zona de reparto.</p>
+                        <p x-show="esDelivery() && envio.fuera" class="text-rose-600 font-semibold">Tu ubicación está fuera de nuestra zona de reparto.</p>
                     </div>
 
                     <p x-show="error" x-text="error" class="text-sm text-rose-600 font-semibold"></p>
-                    <button :disabled="enviando || envio.fuera" class="w-full h-14 rounded-2xl bg-acento text-white text-lg font-black shadow-lg disabled:opacity-50"
-                            x-text="enviando ? 'Enviando tu pedido…' : 'Pedir delivery · ' + soles(subtotal() + (envio.costo || 0))"></button>
+                    <button :disabled="enviando || CERRADO || (esDelivery() && envio.fuera)" class="w-full h-14 rounded-2xl bg-acento text-white text-lg font-black shadow-lg disabled:opacity-50"
+                            x-text="enviando ? 'Enviando tu pedido…' : (CERRADO ? 'Cerrado por ahora' : 'Enviar pedido · ' + soles(aPagar()))"></button>
                 </form>
             </div>
         </div>
@@ -493,12 +517,21 @@
             const CLAVE = 'carta-pedido-{{ $negocio->id_empresa_negocio }}' + (MESA ? '-mesa-' + MESA.id : '');
             const leer = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
             const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+            // Pedido de fuera: lo que ofrece la sucursal (el primero es el que sale marcado)
+            const TIPOS = @js(array_keys(array_filter(['DELIVERY' => $delivery, 'RECOJO' => $recojo])));
             let mapa = null, pin = null;
             return {
-                // Pedido delivery
+                CERRADO: @js($cerrado !== null),
+                esDelivery() { return this.datos.tipo === 'DELIVERY'; },
+                aPagar() { return this.subtotal() + (this.esDelivery() ? (this.envio.costo || 0) : 0); },
+                elegirTipo(tipo) {
+                    this.datos.tipo = tipo;
+                    this.error = '';
+                    if (this.esDelivery() && this.datos.lat) this.$nextTick(() => this.mostrarMapa(this.datos.lat, this.datos.lng));
+                },
                 carrito: (leer(CLAVE) || []).filter(i => PRODUCTOS[i.id] && (!PRODUCTOS[i.id].opciones.length || i.opciones)), abierto: false, eligiendo: null, armando: null, enviando: false, error: '', ubicando: false, errorUbicacion: '', mapaVisible: false,
                 conTarifas: @js((bool) ($conTarifas ?? false)), envio: { costo: null, km: null, fuera: false },
-                datos: Object.assign({ cliente: '', telefono: '', direccion: '', referencia: '', lat: null, lng: null, pago: 'EFECTIVO', paga_con: '', nota: '' }, leer(CLAVE + '-datos') || {}, { nota: '', paga_con: '' }),
+                datos: ((d) => (TIPOS.includes(d.tipo) ? d : Object.assign(d, { tipo: TIPOS[0] || null })))(Object.assign({ tipo: null, hora: '', cliente: '', telefono: '', direccion: '', referencia: '', lat: null, lng: null, pago: 'EFECTIVO', paga_con: '', nota: '' }, leer(CLAVE + '-datos') || {}, { nota: '', paga_con: '', hora: '' })),
                 soles(n) { return 'S/ ' + Number(n || 0).toFixed(2); },
                 unidades() { return this.carrito.reduce((s, i) => s + i.cantidad, 0); },
                 subtotal() { return Math.round(this.carrito.reduce((s, i) => s + i.precio * i.cantidad, 0) * 100) / 100; },
@@ -572,7 +605,7 @@
                 abrirPedido() {
                     this.abierto = true;
                     this.error = '';
-                    if (!MESA && this.datos.lat) this.$nextTick(() => this.mostrarMapa(this.datos.lat, this.datos.lng));
+                    if (!MESA && this.esDelivery() && this.datos.lat) this.$nextTick(() => this.mostrarMapa(this.datos.lat, this.datos.lng));
                 },
                 miUbicacion() {
                     this.errorUbicacion = '';
@@ -619,19 +652,25 @@
                 },
                 enviar() {
                     this.error = '';
-                    if (this.conTarifas && !this.datos.lat) { this.error = 'Marca tu ubicación en el mapa para calcular el envío.'; return; }
+                    if (this.esDelivery() && this.conTarifas && !this.datos.lat) { this.error = 'Marca tu ubicación en el mapa para calcular el envío.'; return; }
                     this.enviando = true;
                     const cuerpo = Object.assign({}, this.datos, { items: this.carrito.map(i => ({ id: i.id, cantidad: i.cantidad, presentacion: i.presentacion, opciones: i.opciones || null, nota: i.nota })) });
                     if (cuerpo.paga_con === '') delete cuerpo.paga_con;
+                    if (!cuerpo.hora) delete cuerpo.hora;
+                    if (!this.esDelivery()) ['direccion', 'referencia', 'lat', 'lng', 'paga_con'].forEach(k => delete cuerpo[k]);
                     fetch(@js(route('carta.pedir', $negocio->id_empresa_negocio)), { method: 'POST', headers: this.cabeceras(), body: JSON.stringify(cuerpo) })
                         .then(async r => {
                             const d = await r.json().catch(() => ({}));
                             if (r.status === 419) { this.error = 'La página estuvo abierta mucho tiempo. Recárgala y vuelve a enviar (tu pedido sigue guardado).'; return; }
                             if (r.status === 429) { this.error = 'Muchos intentos seguidos. Espera unos minutos.'; return; }
                             if (!r.ok) { this.error = d.message || 'No se pudo enviar el pedido.'; return; }
+                            this.carrito = [];
                             guardar(CLAVE, []);
-                            guardar(CLAVE + '-datos', { cliente: this.datos.cliente, telefono: this.datos.telefono, direccion: this.datos.direccion, referencia: this.datos.referencia, lat: this.datos.lat, lng: this.datos.lng, pago: this.datos.pago });
-                            location.href = d.seguimiento;
+                            guardar(CLAVE + '-datos', { tipo: this.datos.tipo, cliente: this.datos.cliente, telefono: this.datos.telefono, direccion: this.datos.direccion, referencia: this.datos.referencia, lat: this.datos.lat, lng: this.datos.lng, pago: this.datos.pago });
+                            // Queda esperando: el aviso de arriba cambia cuando el local lo confirma
+                            this.solicitudes.push({ token: d.token, tipo: d.tipo, estado: 'PENDIENTE', total: d.total, hora: Date.now() });
+                            guardar(CLAVE + '-sol', this.solicitudes);
+                            this.abierto = false;
                         })
                         .catch(() => this.error = 'Sin conexión. Revisa tu internet e intenta de nuevo.')
                         .finally(() => this.enviando = false);
@@ -661,6 +700,13 @@
                         .finally(() => this.enviando = false);
                 },
                 textoSolicitud(s) {
+                    if (s.tipo === 'DELIVERY' || s.tipo === 'RECOJO') {
+                        const de = s.tipo === 'DELIVERY' ? 'Tu delivery' : 'Tu pedido para recoger', total = s.total ? ' de ' + this.soles(s.total) : '';
+                        if (s.estado === 'PENDIENTE') return de + total + ': ya lo recibimos, espera la confirmación del local…';
+                        if (s.estado === 'ACEPTADA') return de + ' N° ' + s.numero + total + (s.corregido ? ': confirmado con cambios' : ': confirmado') + ', ya va a cocina 👨‍🍳';
+                        if (s.estado === 'RECHAZADA') return de + ': no se pudo aceptar' + (s.motivo ? ' (' + s.motivo.toLowerCase() + ')' : '') + '.';
+                        return de + ': no lo confirmaron a tiempo. Llámanos, por favor.';
+                    }
                     const t = { PEDIDO: 'Tu pedido' + (s.total ? ' de ' + this.soles(s.total) : ''), MOZO: 'Llamaste al mozo', CUENTA: 'Pediste la cuenta' }[s.tipo];
                     if (s.estado === 'PENDIENTE') return t + ': ' + (s.tipo === 'PEDIDO' ? 'esperando que el mozo lo confirme…' : 'ya le avisamos…');
                     if (s.estado === 'ACEPTADA') return t + (s.corregido ? ': el mozo lo ajustó y ya va a cocina 👨‍🍳 (mira 📋 tu consumo)' : ': confirmado, ya va a cocina 👨‍🍳');
@@ -688,7 +734,7 @@
                             fetch(@js(url('/carta/'.$negocio->id_empresa_negocio.'/solicitud')) + '/' + s.token, { headers: { Accept: 'application/json' } })
                                 .then(r => r.ok ? r.json() : null).then(d => {
                                     if (!d || d.estado === s.estado) return;
-                                    Object.assign(s, { estado: d.estado, motivo: d.motivo, corregido: d.total !== null && s.total !== null && Math.abs(d.total - s.total) > 0.001, total: d.total ?? s.total });
+                                    Object.assign(s, { estado: d.estado, motivo: d.motivo, numero: d.numero, seguimiento: d.seguimiento, corregido: d.total !== null && s.total !== null && Math.abs(d.total - s.total) > 0.001, total: d.total ?? s.total });
                                     if (navigator.vibrate) navigator.vibrate(200);
                                     guardar(CLAVE + '-sol', this.solicitudes);
                                 }).catch(() => {});
@@ -716,7 +762,7 @@
                 },
                 // Marca la categoría que se está viendo y mueve su botón a la vista
                 iniciar() {
-                    if (MESA) this.seguirSolicitudes();
+                    if (MESA || TIPOS.length) this.seguirSolicitudes();
                     const secciones = [...document.querySelectorAll('section[data-cat]')];
                     if (!secciones.length) return;
                     this.activa = +secciones[0].dataset.cat;

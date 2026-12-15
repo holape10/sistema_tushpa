@@ -79,6 +79,54 @@ class Carta
         return preg_replace('/^<\?xml[^>]*>\s*/', '', $writer->writeString($texto));
     }
 
+    /**
+     * Horario en que recibe pedidos de fuera (delivery y recojo), por día: 1 = lunes … 7 = domingo.
+     *
+     * @return array<int, array{0: string, 1: string}>|null null = a toda hora
+     */
+    public static function horario(EmpresaNegocio $negocio): ?array
+    {
+        return json_decode((string) ($negocio->carta_horario ?? ''), true) ?: null;
+    }
+
+    /** ¿Recibe pedidos ahora? Si cierra pasada la medianoche (18:00 a 02:00), la madrugada cuenta como el día anterior */
+    public static function abierto(EmpresaNegocio $negocio): bool
+    {
+        $horario = self::horario($negocio);
+        if (! $horario) {
+            return true;
+        }
+        $hora = now()->format('H:i');
+        [$abre, $cierra] = $horario[now()->dayOfWeekIso] ?? [null, null];
+        if ($abre !== null && $hora >= $abre && ($hora < $cierra || $cierra <= $abre)) {
+            return true;
+        }
+        [$abreAyer, $cierraAyer] = $horario[now()->subDay()->dayOfWeekIso] ?? [null, null];
+
+        return $abreAyer !== null && $cierraAyer <= $abreAyer && $hora < $cierraAyer;
+    }
+
+    /** "Atendemos mañana desde las 12:00 p. m." (para cuando está cerrado) */
+    public static function proximaAtencion(EmpresaNegocio $negocio): string
+    {
+        $horario = self::horario($negocio) ?? [];
+        for ($dias = 0; $dias <= 7; $dias++) {
+            $dia = now()->addDays($dias);
+            $abre = $horario[$dia->dayOfWeekIso][0] ?? null;
+            if ($abre === null || ($dias === 0 && now()->format('H:i') >= $abre)) {
+                continue;
+            }
+            $cuando = match ($dias) {
+                0 => 'hoy', 1 => 'mañana', default => 'el '.$dia->locale('es')->dayName
+            };
+            [$h, $m] = explode(':', $abre);
+
+            return "Atendemos {$cuando} desde las ".(((int) $h % 12) ?: 12).":{$m} ".((int) $h < 12 ? 'a. m.' : 'p. m.');
+        }
+
+        return '';
+    }
+
     /** Color de la carta: el elegido por la sucursal o el índigo de TUSHPA */
     public static function color(EmpresaNegocio $negocio): string
     {

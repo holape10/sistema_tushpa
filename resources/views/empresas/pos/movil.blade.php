@@ -449,6 +449,7 @@
 </div>
 
 @include('partials.avisos')
+@include('partials.pedidos_carta')
 @include('partials.aviso_servicio')
 <script src="{{ asset('js/fidelizacion-pos.js') }}?v={{ filemtime(public_path('js/fidelizacion-pos.js')) }}" data-previa="{{ route('fidelizacion.previa') }}" data-reservar="{{ route('fidelizacion.reservar') }}" data-csrf="{{ csrf_token() }}"></script>
 </body>

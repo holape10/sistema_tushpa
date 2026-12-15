@@ -264,7 +264,6 @@
             const URL_DIRECCION = @json(route('delivery.direccion'));
             const ABRIR = @json($abrir);
             let TARIFAS = @json($tarifas);
-            let conocidos = null;
 
             let mapa, mapaDatos, pinDatos, capaMotos, capaDestinos, marcaLocal, linea, pinCandidato;
 
@@ -307,12 +306,6 @@
 
                 cargar(primera) {
                     return fetch(URL_ESTADO, { headers: { 'Accept': 'application/json' } }).then(r => r.json()).then(d => {
-                        // Pedido nuevo desde la carta QR: suena y avisa
-                        if (conocidos) {
-                            const nuevos = d.pedidos.filter(p => !conocidos.has(p.id) && p.web);
-                            if (nuevos.length) { this.sonar(); this.mostrarAviso('🔔 Nuevo pedido delivery por la carta QR: #' + nuevos.map(p => p.id).join(', #')); }
-                        }
-                        conocidos = new Set(d.pedidos.map(p => p.id));
                         this.pedidos = d.pedidos;
                         this.motorizados = d.motorizados;
                         this.cargado = true;
@@ -563,22 +556,6 @@
                 },
 
                 // Pitido corto, sin archivo de sonido
-                sonar() {
-                    try {
-                        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                        [0, .25, .5].forEach(t => {
-                            const o = ctx.createOscillator(), g = ctx.createGain();
-                            o.frequency.value = 880;
-                            o.connect(g);
-                            g.connect(ctx.destination);
-                            g.gain.setValueAtTime(.25, ctx.currentTime + t);
-                            g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + t + .2);
-                            o.start(ctx.currentTime + t);
-                            o.stop(ctx.currentTime + t + .2);
-                        });
-                    } catch (e) {}
-                },
-
                 copiar(texto) {
                     (navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject())
                         .then(() => this.mostrarAviso('Enlace copiado'))

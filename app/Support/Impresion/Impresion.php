@@ -994,7 +994,9 @@ class Impresion
             : ($pedido->mes_nom ? ($pedido->pis_nom ? $pedido->pis_nom.' / ' : '').$pedido->mes_nom : mb_strtoupper((string) $pedido->ped_tip));
 
         // Delivery: los datos de entrega van en la comanda (cliente, dirección, referencia, WhatsApp y cómo paga)
-        $entrega = $pedido->ped_tip === 'Delivery' && ! $anulacion ? Delivery::lineasComanda($pedido) : [];
+        // (y las del que pidió por la carta y pasa a recoger: quién es y a qué hora)
+        $porEntregar = $pedido->ped_tip === 'Delivery' || ($pedido->ped_tip === 'Llevar' && $pedido->entrega_origen === 'CARTA');
+        $entrega = $porEntregar && ! $anulacion ? Delivery::lineasComanda($pedido) : [];
         $atiende = $pedido->entrega_origen === 'CARTA' ? 'PEDIDO WEB (CARTA QR)' : null;
         $promotor = $pedido->promotor_id ? DB::table('users')->where('IdUsuario', $pedido->promotor_id)->value(DB::raw("COALESCE(NULLIF(apeusu, ''), name)")) : null;
         // "Atiende" es siempre el mozo de la mesa (aunque la comanda la envíe o la cobre el cajero)

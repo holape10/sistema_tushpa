@@ -186,21 +186,24 @@ class CartaMesa
 
     /**
      * Solicitudes que esperan en la sucursal (para la pantalla de mesas), con el nombre de su mesa.
+     * Los pedidos de fuera (delivery y recojo) solo los ve caja: $conWeb los suma y $soloWeb deja solo esos.
      *
      * @return Collection<int, object>
      */
-    public static function pendientes(int $suc)
+    public static function pendientes(int $suc, bool $conWeb = false, bool $soloWeb = false)
     {
-        return DB::table('carta_solicitudes as s')->join('mesas as m', 'm.mes_id', '=', 's.mes_id')
+        return DB::table('carta_solicitudes as s')->leftJoin('mesas as m', 'm.mes_id', '=', 's.mes_id')
             ->leftJoin('pisos as p', 'p.pis_id', '=', 'm.pis_id')
             ->where('s.id_empresa_negocio', $suc)->where('s.estado', 'PENDIENTE')
+            ->where(fn ($q) => $q->when(! $soloWeb, fn ($m) => $m->whereNotNull('m.mes_id'))->when($conWeb, fn ($w) => $w->orWhereIn('s.tipo', PedidoCarta::TIPOS)))
             ->where('s.created_at', '>=', now()->subMinutes(self::VIGENCIA))
-            ->orderBy('s.id')->get(['s.id', 's.tipo', 's.items', 's.total', 's.nombre', 's.nota', 's.created_at', 'm.mes_nom', 'p.pis_nom'])
+            ->orderBy('s.id')->get(['s.*', 'm.mes_nom', 'p.pis_nom'])
             ->map(fn ($s) => (object) [
                 'id' => (int) $s->id, 'tipo' => $s->tipo, 'mesa' => Mesa::etiqueta($s->pis_nom, $s->mes_nom),
                 'items' => collect(json_decode((string) $s->items, true) ?: [])->map(fn ($l) => ['cantidad' => $l['cantidad'], 'nombre' => self::nombreConOpciones($l), 'nota' => $l['nota'], 'precio' => (float) ($l['precio'] ?? 0)])->all(),
                 'total' => $s->total !== null ? (float) $s->total : null, 'nombre' => $s->nombre, 'nota' => $s->nota,
                 'hace' => now()->diffInMinutes($s->created_at, true),
+                'datos' => in_array($s->tipo, PedidoCarta::TIPOS, true) ? PedidoCarta::datosCaja($s) : null,
             ]);
     }
 
@@ -215,9 +218,12 @@ class CartaMesa
      *
      * @throws \RuntimeException
      */
-    public static function aceptar(User $usuario, int $id, ?array $cantidades = null): string
+    public static function aceptar(User $usuario, int $id, ?array $cantidades = null, ?float $envio = null): string
     {
         $suc = (int) $usuario->id_empresa_negocio;
+        if (self::esDeFuera($suc, $id)) {
+            return PedidoCarta::aceptar($usuario, $id, $cantidades, $envio);
+        }
         $cocina = [];
         $resultado = DB::transaction(function () use ($usuario, $suc, $id, $cantidades, &$cocina) {
             $s = DB::table('carta_solicitudes')->where('id', $id)->where('id_empresa_negocio', $suc)->lockForUpdate()->first();
@@ -329,8 +335,17 @@ class CartaMesa
         return $quedan;
     }
 
+    /** ¿Es un pedido de fuera del local (delivery o recojo)? */
+    private static function esDeFuera(int $suc, int $id): bool
+    {
+        return DB::table('carta_solicitudes')->where('id', $id)->where('id_empresa_negocio', $suc)->whereIn('tipo', PedidoCarta::TIPOS)->exists();
+    }
+
     public static function rechazar(User $usuario, int $id, ?string $motivo): void
     {
+        if (! $usuario->esAdminOCaja() && self::esDeFuera((int) $usuario->id_empresa_negocio, $id)) {
+            throw new \RuntimeException('Los pedidos de la carta los atiende caja.');
+        }
         $hecho = DB::table('carta_solicitudes')->where('id', $id)->where('id_empresa_negocio', $usuario->id_empresa_negocio)->where('estado', 'PENDIENTE')
             ->update(['estado' => 'RECHAZADA', 'nota' => mb_substr(mb_strtoupper(trim((string) $motivo)), 0, 150) ?: null,
                 'IdUsuario_atiende' => $usuario->IdUsuario, 'atendido_en' => now(), 'updated_at' => now()]);
@@ -366,9 +381,13 @@ class CartaMesa
         if (! $s) {
             return null;
         }
+        $pedido = $s->estado === 'ACEPTADA' && in_array($s->tipo, PedidoCarta::TIPOS, true)
+            ? DB::table('pedidos')->where('ped_id', $s->ped_id)->first(['ped_tot', 'entrega_token']) : null;
         $vencida = $s->estado === 'PENDIENTE' && now()->diffInMinutes($s->created_at, true) > self::VIGENCIA;
 
-        return ['tipo' => $s->tipo, 'estado' => $vencida ? 'VENCIDA' : $s->estado, 'total' => $s->total !== null ? (float) $s->total : null,
-            'motivo' => $s->estado === 'RECHAZADA' ? $s->nota : null];
+        return ['tipo' => $s->tipo, 'estado' => $vencida ? 'VENCIDA' : $s->estado, 'total' => $pedido ? (float) $pedido->ped_tot : ($s->total !== null ? (float) $s->total : null),
+            'motivo' => $s->estado === 'RECHAZADA' ? $s->nota : null,
+            'numero' => $pedido ? (int) $s->ped_id : null,
+            'seguimiento' => $pedido?->entrega_token ? route('pedido.seguimiento', $pedido->entrega_token) : null];
     }
 }

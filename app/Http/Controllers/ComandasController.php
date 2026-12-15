@@ -23,6 +23,7 @@ use App\Support\MesasUnidas;
 use App\Support\MetasMozo;
 use App\Support\NombreCorto;
 use App\Support\OpcionesPlato;
+use App\Support\PedidoCarta;
 use App\Support\PlanoMesas;
 use App\Support\Porciones;
 use App\Support\Precios;
@@ -59,7 +60,9 @@ class ComandasController extends Controller
         // El mozo ve cómo va con su meta de venta (si el administrador puso metas)
         $miMeta = Auth::user()->esMozo() ? MetasMozo::delMozo((int) $id_empresa_negocio, (int) Auth::id()) : null;
         // Pedidos, llamadas y cuentas que piden los clientes desde el QR de su mesa
-        $cartaMesa = (bool) DB::table('empresa_negocios')->where('id_empresa_negocio', $id_empresa_negocio)->value('carta_pedido_mesa');
+        // Pedidos desde la carta: los de la mesa los ven todos; los de fuera (delivery y recojo), solo caja
+        $negocio = DB::table('empresa_negocios')->where('id_empresa_negocio', $id_empresa_negocio)->first();
+        $cartaMesa = $negocio && ($negocio->carta_pedido_mesa || (Auth::user()->esAdminOCaja() && PedidoCarta::recibe($negocio)));
         $fotoRedes = self::fotoRedes((int) $id_empresa_negocio);
 
         return view('empresas.comandas.seleccion_servicio', compact('pisos', 'mesas', 'primerPisoId', 'puedeCobrar', 'permisos', 'miMeta', 'cartaMesa', 'fotoRedes')
@@ -295,7 +298,9 @@ class ComandasController extends Controller
             ->whereIn('ped_tip', ['Llevar', 'Delivery'])
             ->where('ped_est', 'Aperturado')
             ->where(fn ($q) => $q->whereNotIn('IdUsuario', DB::table('role_user')->whereIn('role_id', self::ROLES_COBRAN_AL_TOQUE)->select('user_IdUsuario'))
-                ->orWhere('fecha_hora', '<=', now()->subMinutes(self::MINUTOS_SIN_COBRAR)))
+                ->orWhere('fecha_hora', '<=', now()->subMinutes(self::MINUTOS_SIN_COBRAR))
+                // El de la carta se cobra al entregar: se ve desde que caja lo confirma
+                ->orWhere('entrega_origen', 'CARTA'))
             ->orderBy('fecha_hora')
             ->get();
 

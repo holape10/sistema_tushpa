@@ -1,21 +1,41 @@
 {{--
-    Lo que piden los clientes desde el QR de su mesa: un pedido (el mozo lo acepta y va a cocina), "llamar al mozo"
-    o "la cuenta". Se revisa cada 8 segundos y suena un aviso cuando llega algo nuevo.
-    Cada tipo tiene su color (pedido ámbar, mozo azul, cuenta fucsia) y, antes de aceptar un pedido, el mozo puede bajar
-    o quitar lo que el cliente pidió de más.
+    Lo que piden los clientes desde su celular, para aceptarlo o rechazarlo:
+     - en la mesa (QR): un pedido, "llamar al mozo" o "la cuenta". Se ve en la pantalla de mesas.
+     - de fuera (carta): delivery o recojo, con los datos del cliente. Solo para caja y el administrador.
+    Se revisa cada 8 segundos y suena cuando llega algo nuevo; lo de fuera vuelve a sonar hasta que lo atiendan.
+    Antes de aceptar un pedido se puede bajar o quitar lo que el cliente pidió de más.
+
+    $soloWeb: para las demás pantallas de caja. Muestra un botón flotante que abre los pedidos de fuera, sin tapar la venta.
 --}}
-<div id="solicitudes_carta" class="fixed bottom-4 right-4 z-40 w-[min(380px,calc(100vw-2rem))] space-y-2"></div>
+@php $soloWeb = $soloWeb ?? false; @endphp
+@if ($soloWeb)
+    <div id="solicitudes_web" class="pointer-events-none print:hidden fixed top-2 md:top-auto md:bottom-3 left-1/2 -translate-x-1/2 z-[60] w-[min(420px,calc(100vw-1rem))]" style="display:none">
+        <button type="button" id="solicitudes_boton" class="pointer-events-auto mx-auto flex h-11 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-black text-white shadow-xl ring-4 ring-rose-200 animate-pulse"></button>
+        <div id="solicitudes_carta" class="{{ request()->routeIs('delivery.index') ? '' : 'hidden' }} pointer-events-auto mt-2 max-h-[80vh] space-y-2 overflow-y-auto md:absolute md:bottom-full md:mb-2 md:w-full"></div>
+    </div>
+@else
+    <div id="solicitudes_carta" class="fixed bottom-4 right-4 z-40 w-[min(380px,calc(100vw-2rem))] max-h-[85vh] overflow-y-auto space-y-2"></div>
+@endif
 <script>
     (function () {
         const cont = document.getElementById('solicitudes_carta');
-        const URL_LISTA = @json(route('comandas.solicitudes'));
+        const SOLO_WEB = @json($soloWeb);
+        const URL_LISTA = @json(route('comandas.solicitudes')) + (SOLO_WEB ? '?web=1' : '');
         const URL_BASE = @json(url('comandas/solicitudes')) + '/';
-        let vistas = new Set(), primera = true, lista = [];
-        // Lo que el mozo bajó o quitó de cada pedido antes de aceptarlo: { idSolicitud: [cantidad por línea] }
-        const ajustes = {};
+        const CSRF_CARTA = @json(csrf_token());
+        let vistas = new Set(), primera = true, lista = [], ultimoTimbre = 0;
+        // Lo que se bajó o quitó de cada pedido antes de aceptarlo: { idSolicitud: [cantidad por línea] }
+        const ajustes = {}, envios = {};
+
+        const esc = (t) => { const d = document.createElement('div'); d.textContent = t ?? ''; return d.innerHTML; };
+        const soles = (n) => 'S/ ' + Number(n || 0).toFixed(2);
+        const avisar = (texto, ok) => (window.tushpaAviso || alert)(texto, ok ? 'ok' : 'aviso');
+        const esWeb = (s) => s.tipo === 'DELIVERY' || s.tipo === 'RECOJO';
+        const conItems = (s) => s.tipo === 'PEDIDO' || esWeb(s);
 
         // Un "ding" corto (sin archivos de sonido)
         function sonar() {
+            ultimoTimbre = Date.now();
             try {
                 const ctx = new (window.AudioContext || window.webkitAudioContext)();
                 [0, .18].forEach((t, i) => {
@@ -27,18 +47,35 @@
                     o.start(ctx.currentTime + t);
                     o.stop(ctx.currentTime + t + .4);
                 });
+                setTimeout(() => ctx.close(), 1500);
             } catch (e) {}
             if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         }
 
-        // Colores bien distintos para no confundir: pedido (ámbar), llaman al mozo (azul), piden la cuenta (fucsia)
+        // Colores bien distintos para no confundir
         const ESTILO = {
             PEDIDO: { titulo: '🔔 Pedido desde la mesa', caja: 'ring-amber-400 bg-amber-50', franja: 'bg-amber-400', mesa: 'text-amber-800' },
             MOZO: { titulo: '🙋 Llaman al mozo', caja: 'ring-sky-500 bg-sky-100', franja: 'bg-sky-500', mesa: 'text-sky-800', boton: 'bg-sky-600', texto: '✔ Voy' },
             CUENTA: { titulo: '🧾 Piden la cuenta', caja: 'ring-fuchsia-500 bg-fuchsia-100', franja: 'bg-fuchsia-500', mesa: 'text-fuchsia-800', boton: 'bg-fuchsia-600', texto: '✔ Ya la llevo' },
+            DELIVERY: { titulo: '🛵 Delivery por la carta', caja: 'ring-emerald-500 bg-emerald-50', franja: 'bg-emerald-500', mesa: 'text-emerald-900' },
+            RECOJO: { titulo: '🛍️ Recojo en el local', caja: 'ring-orange-500 bg-orange-50', franja: 'bg-orange-500', mesa: 'text-orange-900' },
         };
 
         const cantidadesDe = (s) => ajustes[s.id] || s.items.map((i) => Number(i.cantidad));
+        const envioDe = (s) => envios[s.id] ?? (s.datos && s.datos.envio !== null ? Number(s.datos.envio).toFixed(2) : '');
+        const totalDe = (s) => s.items.reduce((t, i, n) => t + cantidadesDe(s)[n] * (Number(i.precio) || 0), 0) + (s.tipo === 'DELIVERY' ? Number(envioDe(s)) || 0 : 0);
+
+        /** Quién es, a dónde va y cómo paga (pedidos de fuera) */
+        function datosCliente(s) {
+            const d = s.datos, fila = (t) => `<p>${t}</p>`;
+            return `<div class="mt-1 space-y-0.5 text-sm text-gray-700">
+                ${d.telefono ? fila(`📱 ${esc(d.telefono)}${d.whatsapp ? ` <a href="${d.whatsapp}" target="_blank" rel="noopener" class="ml-1 font-bold text-emerald-700 underline">WhatsApp</a>` : ''}`) : ''}
+                ${d.direccion ? fila(`📍 ${esc(d.direccion)}${d.mapa ? ` <a href="${d.mapa}" target="_blank" rel="noopener" class="ml-1 font-bold text-indigo-700 underline">Ver mapa</a>` : ''}${d.km !== null ? ` · ${d.km.toFixed(1)} km` : ''}`) : ''}
+                ${d.referencia ? fila('🏠 ' + esc(d.referencia)) : ''}
+                ${s.tipo === 'RECOJO' ? fila('🕐 ' + (d.hora ? 'Pasa a las <b>' + esc(d.hora) + '</b>' : 'Lo antes posible')) : ''}
+                ${d.pago ? fila(`💵 ${esc(d.pago)}${d.paga_con ? ' · paga con ' + soles(d.paga_con) : ''}`) : ''}
+                ${s.nota ? fila('📝 ' + esc(s.nota)) : ''}</div>`;
+        }
 
         function tarjeta(s) {
             const e = ESTILO[s.tipo];
@@ -46,41 +83,61 @@
             const editado = cant.some((c, n) => c !== Number(s.items[n].cantidad));
             const items = s.items.map((i, n) => {
                 const quitado = cant[n] === 0;
-                const controles = s.tipo === 'PEDIDO'
+                const controles = conItems(s)
                     ? (quitado
-                        ? `<button data-volver="${s.id}" data-linea="${n}" title="Volver a ponerlo" class="h-7 rounded-lg bg-white px-2 text-xs font-bold text-gray-600 ring-1 ring-gray-300">↺</button>`
-                        : `<button data-bajar="${s.id}" data-linea="${n}" title="Bajar uno" class="h-7 w-7 rounded-lg bg-white text-base font-black text-gray-700 ring-1 ring-gray-300">−</button>
-                           <button data-quitar="${s.id}" data-linea="${n}" title="Quitar" class="h-7 w-7 rounded-lg bg-white text-sm font-black text-rose-600 ring-1 ring-rose-200">✕</button>`)
+                        ? `<button type="button" data-volver="${s.id}" data-linea="${n}" title="Volver a ponerlo" class="h-7 rounded-lg bg-white px-2 text-xs font-bold text-gray-600 ring-1 ring-gray-300">↺</button>`
+                        : `<button type="button" data-bajar="${s.id}" data-linea="${n}" title="Bajar uno" class="h-7 w-7 rounded-lg bg-white text-base font-black text-gray-700 ring-1 ring-gray-300">−</button>
+                           <button type="button" data-quitar="${s.id}" data-linea="${n}" title="Quitar" class="h-7 w-7 rounded-lg bg-white text-sm font-black text-rose-600 ring-1 ring-rose-200">✕</button>`)
                     : '';
                 return `<li class="flex items-center gap-2 py-0.5 ${quitado ? 'line-through text-gray-400' : ''}">
                     <span class="flex-1">${cant[n]}× ${esc(i.nombre)}${i.nota ? ` <span class="text-gray-500">(${esc(i.nota)})</span>` : ''}</span>${controles}</li>`;
             }).join('');
-            const total = s.tipo === 'PEDIDO' ? s.items.reduce((t, i, n) => t + cant[n] * (Number(i.precio) || 0), 0) : s.total;
-            const botones = s.tipo === 'PEDIDO'
-                ? `<button data-aceptar="${s.id}" class="h-10 flex-1 rounded-xl bg-emerald-600 text-sm font-black text-white">✔ Aceptar y a cocina</button>
-                   <button data-rechazar="${s.id}" class="h-10 rounded-xl bg-white px-3 text-sm font-bold text-rose-600 ring-1 ring-rose-200">Rechazar</button>`
-                : `<button data-aceptar="${s.id}" class="h-10 flex-1 rounded-xl ${e.boton} text-sm font-black text-white">${e.texto}</button>`;
-            return `<div class="overflow-hidden rounded-2xl shadow-xl ring-2 ${e.caja}"><div class="h-2 ${e.franja}"></div><div class="p-3">
+            const botones = conItems(s)
+                ? `<button type="button" data-aceptar="${s.id}" class="h-10 flex-1 rounded-xl bg-emerald-600 text-sm font-black text-white disabled:opacity-50">${esWeb(s) ? '✔ Confirmar y a cocina' : '✔ Aceptar y a cocina'}</button>
+                   <button type="button" data-rechazar="${s.id}" class="h-10 rounded-xl bg-white px-3 text-sm font-bold text-rose-600 ring-1 ring-rose-200">Rechazar</button>`
+                : `<button type="button" data-aceptar="${s.id}" class="h-10 flex-1 rounded-xl ${e.boton} text-sm font-black text-white">${e.texto}</button>`;
+            const envio = s.tipo === 'DELIVERY'
+                ? `<label class="mt-1 flex items-center justify-end gap-2 text-sm text-gray-700">Envío S/
+                    <input type="number" min="0" step="0.10" data-envio="${s.id}" value="${envioDe(s)}" placeholder="0.00" class="h-8 w-24 rounded-lg border-gray-300 text-right text-sm"></label>` : '';
+            return `<div class="overflow-hidden rounded-2xl shadow-xl ring-2 ring-inset ${e.caja}"><div class="h-2 ${e.franja}"></div><div class="p-3">
                 <div class="flex items-baseline justify-between gap-2"><p class="font-black text-gray-800">${e.titulo}</p>
-                    <span class="text-xs text-gray-500">${s.hace < 1 ? 'ahora' : 'hace ' + s.hace + ' min'}</span></div>
-                <p class="text-lg font-black ${e.mesa}">${esc(s.mesa)}${s.nombre ? ` <span class="text-sm font-semibold text-gray-600">· ${esc(s.nombre)}</span>` : ''}</p>
-                ${items ? `<ul class="mt-1 text-sm text-gray-800">${items}</ul>
-                    <p class="text-right text-sm font-black">${editado ? '<span class="mr-1 text-xs font-bold text-amber-700">(corregido)</span>' : ''}${soles(total)}</p>` : ''}
+                    <span class="text-xs text-gray-500">${s.hace < 1 ? 'ahora' : 'hace ' + Math.floor(s.hace) + ' min'}</span></div>
+                <p class="text-lg font-black ${e.mesa}">${esWeb(s) ? esc(s.nombre) : esc(s.mesa) + (s.nombre ? ` <span class="text-sm font-semibold text-gray-600">· ${esc(s.nombre)}</span>` : '')}</p>
+                ${esWeb(s) ? datosCliente(s) : ''}
+                ${items ? `<ul class="mt-1 text-sm text-gray-800">${items}</ul>${envio}
+                    <p class="text-right text-sm font-black">${editado ? '<span class="mr-1 text-xs font-bold text-amber-700">(corregido)</span>' : ''}<span data-total="${s.id}">${soles(conItems(s) ? totalDe(s) : s.total)}</span></p>` : ''}
                 <div class="mt-2 flex gap-2">${botones}</div></div></div>`;
         }
 
-        const pintar = () => { cont.innerHTML = lista.map(tarjeta).join(''); };
+        function pintar() {
+            // Mientras escriben el envío no se redibuja (perderían lo que van poniendo)
+            if (!cont.contains(document.activeElement) || !document.activeElement.matches('[data-envio]')) cont.innerHTML = lista.map(tarjeta).join('');
+            if (SOLO_WEB) {
+                document.getElementById('solicitudes_web').style.display = lista.length ? '' : 'none';
+                document.getElementById('solicitudes_boton').textContent = '🔔 ' + lista.length + (lista.length === 1 ? ' pedido de la carta' : ' pedidos de la carta');
+            }
+        }
 
         function cargar() {
-            fetch(URL_LISTA, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then((nueva) => {
+            return fetch(URL_LISTA, { headers: { Accept: 'application/json' } }).then((r) => r.ok ? r.json() : Promise.reject()).then((nueva) => {
                 lista = nueva;
                 pintar();
                 const nuevas = lista.filter((s) => !vistas.has(s.id));
-                if (nuevas.length && !primera) sonar();
+                if ((nuevas.length && !primera) || (lista.some(esWeb) && Date.now() - ultimoTimbre > 30000)) sonar();
                 vistas = new Set(lista.map((s) => s.id));
                 primera = false;
             }).catch(() => {});
         }
+
+        if (SOLO_WEB) document.getElementById('solicitudes_boton').addEventListener('click', () => cont.classList.toggle('hidden'));
+
+        cont.addEventListener('input', (e) => {
+            if (!e.target.matches('[data-envio]')) return;
+            const s = lista.find((x) => x.id === Number(e.target.dataset.envio));
+            if (!s) return;
+            envios[s.id] = e.target.value;
+            cont.querySelector(`[data-total="${s.id}"]`).textContent = soles(totalDe(s));
+        });
 
         cont.addEventListener('click', (e) => {
             // Bajar, quitar o volver a poner un producto del pedido (no se guarda todavía: va al aceptar)
@@ -94,30 +151,45 @@
                 pintar();
                 return;
             }
-            const aceptar = e.target.closest('[data-aceptar]'), rechazar = e.target.closest('[data-rechazar]');
-            if (!aceptar && !rechazar) return;
-            const boton = aceptar || rechazar;
-            let datos = {};
-            if (aceptar && ajustes[aceptar.dataset.aceptar]) {
-                const cant = ajustes[aceptar.dataset.aceptar];
-                if (!cant.some((c) => c > 0)) { toast('Quitaste todo: usa "Rechazar" para avisarle al cliente.'); return; }
-                datos = { cantidades: cant };
-            }
-            if (rechazar) {
+            const boton = e.target.closest('[data-aceptar],[data-rechazar]');
+            if (!boton) return;
+            const aceptar = boton.dataset.aceptar !== undefined, id = Number(aceptar ? boton.dataset.aceptar : boton.dataset.rechazar);
+            const s = lista.find((x) => x.id === id);
+            const datos = {};
+            if (aceptar) {
+                if (ajustes[id]) {
+                    if (!ajustes[id].some((c) => c > 0)) { avisar('Quitaste todo: usa "Rechazar" para avisarle al cliente.'); return; }
+                    datos.cantidades = ajustes[id];
+                }
+                if (s && s.tipo === 'DELIVERY' && envioDe(s) !== '') datos.envio = envioDe(s);
+            } else {
                 const motivo = prompt('¿Por qué no se acepta? (el cliente lo verá)', 'Se acabó un plato');
                 if (motivo === null) return;
-                datos = { motivo };
+                datos.motivo = motivo;
             }
             boton.disabled = true;
-            postJson(URL_BASE + (aceptar ? aceptar.dataset.aceptar + '/aceptar' : rechazar.dataset.rechazar + '/rechazar'), datos).then((d) => {
-                toast(d.mensaje || (d.ok ? 'Listo' : 'No se pudo.'));
-                if (d.ok) delete ajustes[boton.dataset.aceptar || boton.dataset.rechazar];
-                cargar();
-                if (aceptar && typeof refrescarTodo === 'function') refrescarTodo();
-            });
+            fetch(URL_BASE + id + (aceptar ? '/aceptar' : '/rechazar'), { method: 'POST', body: JSON.stringify(datos),
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF_CARTA } })
+                .then((r) => r.json()).catch(() => ({ ok: false, mensaje: 'Sin conexión. Intenta de nuevo.' })).then((d) => {
+                    avisar(d.mensaje || d.message || (d.ok ? 'Listo' : 'No se pudo.'), d.ok);
+                    boton.disabled = false;
+                    if (d.ok) { delete ajustes[id]; delete envios[id]; }
+                    cargar();
+                    if (aceptar && typeof refrescarTodo === 'function') refrescarTodo();
+                });
         });
 
+        // Con tiempo real se entera al instante y solo pregunta cada minuto por si acaso
+        let ultima = Date.now(), vivo = { conectado: () => false };
+        const alVolver = () => { if (!document.hidden) cargar(); };
+        const conectar = () => { if (window.tushpaEnVivo) vivo = window.tushpaEnVivo(['solicitudes'], alVolver); };
+        document.readyState === 'complete' ? conectar() : window.addEventListener('load', conectar);
+        setInterval(() => {
+            if (document.hidden || (vivo.conectado() && !lista.length && Date.now() - ultima < 60000)) return;
+            ultima = Date.now();
+            cargar();
+        }, 8000);
+        document.addEventListener('visibilitychange', alVolver);
         cargar();
-        cadaSiVisible(cargar, 8000, ['solicitudes']);
     })();
 </script>

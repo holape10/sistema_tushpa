@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 /**
@@ -35,6 +36,7 @@ class CartaController extends Controller
 
         // Pedido delivery desde la carta (no en el QR de una mesa: ahí el cliente ya está en el local)
         $delivery = $negocio->carta_delivery && ! $mesa;
+        $recojo = ($negocio->carta_recojo ?? false) && ! $mesa;
         // Desde el QR de su mesa el cliente pide, llama al mozo o pide la cuenta (si la sucursal lo permite)
         $pedidoMesa = CartaMesa::permite($negocio, $fila, $request->query('k'));
 
@@ -46,6 +48,8 @@ class CartaController extends Controller
             'bolsa' => $pedidoMesa ? Discoteca::bolsaPantalla($negocio->id_empresa_negocio) : [],
             'dedicatoria' => $pedidoMesa ? Discoteca::productoDedicatoria($negocio->id_empresa_negocio) : null,
             'delivery' => $delivery,
+            'recojo' => $recojo,
+            'cerrado' => ($delivery || $recojo) && ! Carta::abierto($negocio) ? Carta::proximaAtencion($negocio) : null,
             'mediosPago' => array_diff_key(Delivery::MEDIOS_PAGO, ['PAGADO' => 1]),
             'conTarifas' => $delivery && Delivery::tarifas($negocio->id_empresa_negocio),
             'local' => $negocio->local_lat !== null ? ['lat' => (float) $negocio->local_lat, 'lng' => (float) $negocio->local_lng] : null,
@@ -62,12 +66,15 @@ class CartaController extends Controller
         return response()->json(Delivery::costoEnvio($sucursal, (float) $d['lat'], (float) $d['lng']));
     }
 
-    /** El cliente envía su pedido delivery desde la carta */
+    /** El cliente manda su pedido (delivery o recojo): espera a que caja lo confirme */
     public function pedir(Request $request, int $sucursal): JsonResponse
     {
         $negocio = Carta::sucursal($sucursal);
         abort_unless($negocio, 404);
+        $tipo = $request->input('tipo', 'DELIVERY');
         $d = $request->validate([
+            'tipo' => 'nullable|in:'.implode(',', PedidoCarta::TIPOS),
+            'hora' => 'nullable|date_format:H:i',
             'items' => 'required|array|min:1|max:60',
             'items.*.id' => 'required|integer',
             'items.*.cantidad' => 'required|integer|min:1|max:99',
@@ -78,7 +85,7 @@ class CartaController extends Controller
             'items.*.opciones.*.*' => 'integer',
             'cliente' => 'required|string|min:2|max:100',
             'telefono' => ['required', 'regex:/^\+?[\d\s]{9,15}$/'],
-            'direccion' => 'required|string|min:5|max:200',
+            'direccion' => [$tipo === 'RECOJO' ? 'nullable' : 'required', 'string', 'min:5', 'max:200'],
             'referencia' => 'nullable|string|max:200',
             'lat' => 'nullable|numeric|between:-90,90',
             'lng' => 'nullable|numeric|between:-180,180|required_with:lat',
@@ -90,7 +97,7 @@ class CartaController extends Controller
         ]);
 
         try {
-            $pedido = PedidoCarta::registrar($negocio, $d['items'], $d);
+            $pedido = PedidoCarta::solicitar($negocio, $tipo, $d['items'], $d);
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -171,7 +178,24 @@ class CartaController extends Controller
             'carta_mensaje' => 'nullable|string|max:300',
             'carta_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'delivery_minimo' => 'nullable|numeric|min:0|max:99999',
-        ], [], ['carta_mensaje' => 'mensaje', 'carta_color' => 'color', 'delivery_minimo' => 'pedido mínimo']);
+            'horario' => 'nullable|array',
+            'horario.*.abre' => 'nullable|date_format:H:i',
+            'horario.*.cierra' => 'nullable|date_format:H:i',
+        ], [], ['horario.*.abre' => 'hora en que abre', 'horario.*.cierra' => 'hora en que cierra', 'carta_mensaje' => 'mensaje', 'carta_color' => 'color', 'delivery_minimo' => 'pedido mínimo']);
+        // Días marcados con sus horas; sin "solo en este horario" se reciben pedidos a toda hora
+        $horario = [];
+        foreach ($request->boolean('con_horario') ? range(1, 7) : [] as $dia) {
+            if ($request->boolean("horario.{$dia}.si") && ! empty($datos['horario'][$dia]['abre']) && ! empty($datos['horario'][$dia]['cierra'])) {
+                $horario[$dia] = [$datos['horario'][$dia]['abre'], $datos['horario'][$dia]['cierra']];
+            }
+        }
+        if ($request->boolean('con_horario') && ! $horario) {
+            return back()->withInput()->withErrors(['horario' => 'Marca al menos un día con su hora de abrir y cerrar.']);
+        }
+        unset($datos['horario']);
+        if (Schema::hasColumn('empresa_negocios', 'carta_horario')) {
+            $datos += ['carta_recojo' => $request->boolean('carta_recojo'), 'carta_horario' => $horario ? json_encode($horario) : null];
+        }
         $negocio->update($datos + ['carta_activa' => $request->boolean('carta_activa'), 'carta_delivery' => $request->boolean('carta_delivery'),
             'carta_pedido_mesa' => $request->boolean('carta_pedido_mesa')]);
 

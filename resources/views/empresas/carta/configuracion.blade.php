@@ -72,13 +72,36 @@
             <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50 space-y-3">
                 <label class="flex items-start gap-3 cursor-pointer">
                     <input type="checkbox" name="carta_delivery" value="1" @checked($negocio->carta_delivery) class="mt-0.5 rounded text-emerald-600">
-                    <span><span class="font-bold text-emerald-900">🛵 Recibir pedidos delivery desde la carta</span>
-                        <span class="block text-sm text-emerald-700">El cliente arma su pedido, pone su dirección, WhatsApp y cómo pagará. La comanda sale sola en la ticketera de cada categoría y el pedido aparece en
-                            <a href="{{ route('delivery.index') }}" class="underline font-semibold">Delivery en vivo</a>. Los costos de envío por distancia se configuran ahí.</span></span>
+                    <span><span class="font-bold text-emerald-900">🛵 Recibir pedidos delivery</span>
+                        <span class="block text-sm text-emerald-700">El costo de envío por distancia se configura en <a href="{{ route('delivery.index') }}" class="underline font-semibold">Delivery en vivo</a>.</span></span>
                 </label>
                 <label class="block text-sm text-emerald-900">Pedido mínimo para delivery (opcional)
                     <input type="number" name="delivery_minimo" min="0" step="0.10" value="{{ old('delivery_minimo', $negocio->delivery_minimo) }}" placeholder="0.00"
                            class="mt-1 w-40 rounded-xl border-gray-300 text-sm"></label>
+                <label class="flex items-center gap-3 cursor-pointer border-t border-emerald-200 pt-3">
+                    <input type="checkbox" name="carta_recojo" value="1" @checked($negocio->carta_recojo) class="rounded text-emerald-600">
+                    <span class="font-bold text-emerald-900">🛍️ Recibir pedidos para recoger en el local</span>
+                </label>
+                {{-- Horario de delivery y recojo: un día sin marcar no recibe pedidos --}}
+                @php $horario = \App\Support\Carta::horario($negocio); @endphp
+                <div class="border-t border-emerald-200 pt-3 space-y-2" x-data="{ con: @js((bool) old('con_horario', $horario !== null)) }">
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" name="con_horario" value="1" x-model="con" class="rounded text-emerald-600">
+                        <span class="font-bold text-emerald-900">🕐 Recibir pedidos solo en este horario</span>
+                    </label>
+                    <div x-show="con" x-cloak class="space-y-1 text-sm text-emerald-900">
+                        @foreach ([1 => 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as $dia => $nombreDia)
+                            @php $h = $horario[$dia] ?? null; @endphp
+                            <div class="flex items-center gap-2">
+                                <label class="flex w-28 items-center gap-2"><input type="checkbox" name="horario[{{ $dia }}][si]" value="1" @checked($h || $horario === null) class="rounded text-emerald-600"> {{ $nombreDia }}</label>
+                                <input type="time" name="horario[{{ $dia }}][abre]" value="{{ old("horario.{$dia}.abre", $h[0] ?? '12:00') }}" class="h-9 rounded-lg border-gray-300 text-sm">
+                                <span>a</span>
+                                <input type="time" name="horario[{{ $dia }}][cierra]" value="{{ old("horario.{$dia}.cierra", $h[1] ?? '22:00') }}" class="h-9 rounded-lg border-gray-300 text-sm">
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                <p class="text-xs text-emerald-800 border-t border-emerald-200 pt-3">🔔 Le suena a caja con los datos del cliente. Va a cocina recién cuando caja lo confirma.</p>
             </div>
             <label class="flex items-start gap-3 p-4 rounded-xl border border-violet-200 bg-violet-50 cursor-pointer">
                 <input type="checkbox" name="carta_pedido_mesa" value="1" @checked($negocio->carta_pedido_mesa) class="mt-0.5 rounded text-violet-600">
