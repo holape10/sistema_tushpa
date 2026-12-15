@@ -237,6 +237,7 @@
     @endif
 
     @include('empresas.cobros.partials.a4_cuentas', ['simple' => false])
+    @include('empresas.cobros.partials.a4_firmas')
 
     <div class="pie">
         @if (\App\Support\Impresion\Impresion::leyendaAmazonia($cab))<strong>"BIENES TRANSFERIDOS EN LA AMAZONÍA PARA SER CONSUMIDOS EN LA MISMA" - "SERVICIOS PRESTADOS EN LA AMAZONÍA"</strong><br>@endif

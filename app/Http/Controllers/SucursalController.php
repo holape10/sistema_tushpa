@@ -287,6 +287,9 @@ class SucursalController extends Controller
         $datos['igv_restaurante'] = $request->boolean('igv_restaurante');
         $datos['diseno_a4'] = $datos['diseno_a4'] ?? 'MODERNO';
         $datos['a4_cancelado_grande'] = $request->boolean('a4_cancelado_grande');
+        if (Schema::hasColumn('empresa_negocios', 'a4_firmas')) {
+            $datos['a4_firmas'] = $request->boolean('a4_firmas');
+        }
         $datos['redondeo_linea'] = in_array($request->input('redondeo_linea'), ['CERCANO', 'ABAJO'], true) ? $request->input('redondeo_linea') : null;
         $datos['cabecera_a4'] = trim((string) ($datos['cabecera_a4'] ?? '')) ?: null;
         $datos['giro_a4'] = trim((string) ($datos['giro_a4'] ?? '')) ?: null;

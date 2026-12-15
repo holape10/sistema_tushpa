@@ -158,6 +158,20 @@ class LogoSucursalTest extends FlujoTestCase
         $a4()->assertSee('font-size:24px; letter-spacing:1px; margin-top:8px">CANCELADO', false)->assertDontSee('____de___', false);
     }
 
+    public function test_las_firmas_de_comprador_y_vendedor_salen_en_los_dos_a4_solo_si_la_sucursal_las_activa(): void
+    {
+        $id = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('ACEITUNA VERDE', 20, 10), 1]], '01'), 'PV');
+        $a4 = fn () => $this->get(route('cobros.voucher', [$id, 'formato' => 'a4']))->assertOk();
+
+        foreach (['MODERNO', 'SIMPLE'] as $diseno) {
+            $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['diseno_a4' => $diseno]))->assertSessionHasNoErrors();
+            $a4()->assertDontSee('>Comprador<', false);
+
+            $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['diseno_a4' => $diseno, 'a4_firmas' => 1]))->assertSessionHasNoErrors();
+            $a4()->assertSeeInOrder(['>Comprador<', '>Vendedor<'], false);
+        }
+    }
+
     public function test_el_redondeo_automatico_se_elige_por_sucursal_y_hacia_abajo_se_acepta(): void
     {
         $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['redondeo_linea' => 'ABAJO']))->assertSessionHasNoErrors();
