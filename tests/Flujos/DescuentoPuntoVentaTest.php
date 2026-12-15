@@ -88,6 +88,35 @@ class DescuentoPuntoVentaTest extends FlujoTestCase
         $this->get(route('cobros.voucher', $id))->assertOk()->assertSee('Cód: '.$codigo);
     }
 
+    public function test_el_codigo_interno_sale_tambien_en_los_dos_disenos_a4(): void
+    {
+        $id = (int) $this->postJson(route('pv.registrar'), $this->venta([[$this->producto('CARGADOR 45W', 30, 5), 1]]))->json('id');
+        $codigo = DB::table('cpe_detalle')->where('IdCpe_cabecera', $id)->value('procod');
+        $a4 = route('cobros.voucher', ['id' => $id, 'formato' => 'A4']);
+
+        foreach (['MODERNO', 'SIMPLE'] as $diseno) {
+            $sucursal = DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal);
+            $sucursal->update(['diseno_a4' => $diseno, 'ticket_codigo' => 0]);
+            $this->get($a4)->assertOk()->assertSee('CARGADOR 45W')->assertDontSee('Cód: '.$codigo);
+            $sucursal->update(['ticket_codigo' => 1]);
+            $this->get($a4)->assertOk()->assertSee('Cód: '.$codigo);
+        }
+    }
+
+    public function test_en_el_punto_de_venta_del_restaurante_la_casilla_del_precio_es_solo_del_administrador(): void
+    {
+        $lomo = $this->producto('LOMO SALTADO', 28, 10);
+        $venta = fn (float $precio) => ['items' => [['id' => $lomo->IdProducto, 'cantidad' => 1, 'precio' => $precio]],
+            'mon_med_pag' => [$precio], 'paga' => $precio] + $this->venta([[$lomo, 1]]);
+
+        $this->get(route('cobros.directa'))->assertOk()->assertSee('CAMBIA_PRECIO = true', false);
+        $id = (int) $this->postJson(route('cobros.directa.registrar'), $venta(20))->assertJson(['estado' => 'success'])->json('id');
+        $this->assertEqualsWithDelta(20, (float) DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->value('ccaitv'), 0.001);
+
+        $this->actingAs($this->cajero());
+        $this->get(route('cobros.directa'))->assertOk()->assertSee('CAMBIA_PRECIO = false', false);
+    }
+
     /** Dos productos de S/ 100 y S/ 50; el primero con descuento propio */
     private function conDescuentoAProducto(float $descuento, float $paga, array $extra = []): array
     {

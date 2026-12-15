@@ -311,8 +311,8 @@
                         {{-- Código interno de cada producto en el ticket --}}
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">
                             <input type="checkbox" name="ticket_codigo" value="1" @checked($campo('ticket_codigo')) class="mt-0.5 rounded text-indigo-600">
-                            <span><span class="font-bold text-gray-800">🔖 Mostrar el código interno en el ticket</span>
-                                <span class="block text-xs text-gray-500">Debajo de cada producto sale su código (ej. CAR-45W). Apagado, el ticket sale como siempre.</span></span>
+                            <span><span class="font-bold text-gray-800">🔖 Mostrar el código interno en el ticket y en el A4</span>
+                                <span class="block text-xs text-gray-500">Debajo de cada producto sale su código (ej. CAR-45W). Apagado, salen como siempre.</span></span>
                         </label>
                         {{-- Bonificaciones en el Punto de venta: la línea marcada va gratis (operación gratuita ante SUNAT) --}}
                         <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 px-4 py-3 cursor-pointer">

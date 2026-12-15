@@ -64,6 +64,7 @@
     document.addEventListener('input', e => {
         if (!e.target.classList.contains('precio-admin')) return;
         const tr = e.target.closest('tr[data-clave]');
+        if (!tr) return;   // el carrito del punto de venta lleva el suyo
         const v = parseFloat(e.target.value);
         if (!(v > 0)) return;
         tr.dataset.precio = v;

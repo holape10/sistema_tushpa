@@ -1,6 +1,7 @@
 {{-- JS: punto de venta (venta directa): carrito y productos (va dentro de cobrar.blade.php) --}}
     // ---------- Punto de venta (venta directa) ----------
     let carrito = [];
+    const CAMBIA_PRECIO = @json(auth()->user()->esAdmin());   // el servidor lo vuelve a revisar
 
     function pintarCarrito() {
         const tb = el('carrito');
@@ -20,7 +21,25 @@
                 tr.querySelector('.c-cort')?.classList.toggle('activa', !!it.cortesia);
                 tr.querySelector('.cart-obs').value = it.observacion;
                 tr.querySelector('.c-cant').value = it.cantidad;
-                tr.children[2].textContent = fmt(it.precio);
+                if (CAMBIA_PRECIO && !it.cortesia) {
+                    it.lista ??= it.precio;
+                    const pre = document.createElement('input');
+                    Object.assign(pre, { type: 'number', step: '0.01', min: '0.01', className: 'precio-admin', value: it.precio.toFixed(2), title: 'Cambiar el precio' });
+                    const marcar = () => pre.classList.toggle('cambiado', Math.abs(it.precio - it.lista) > 0.001);
+                    marcar();
+                    pre.oninput = () => {
+                        const v = Math.round(parseFloat(pre.value) * 100) / 100;
+                        if (!(v > 0)) return;
+                        it.precio = v;
+                        marcar();
+                        tr.querySelector('strong').textContent = fmt(it.cantidad * it.precio);
+                        totalCarrito();
+                    };
+                    pre.onchange = () => { pre.value = it.precio.toFixed(2); };
+                    tr.children[2].appendChild(pre);
+                } else {
+                    tr.children[2].textContent = fmt(it.precio);
+                }
                 tr.querySelector('strong').textContent = fmt(it.cortesia ? 0 : it.cantidad * it.precio);
                 tr.querySelector('.c-menos').onclick = () => { if (it.cantidad > 1) { it.cantidad--; pintarCarrito(); } };
                 tr.querySelector('.c-mas').onclick = () => { it.cantidad++; pintarCarrito(); };
@@ -35,6 +54,10 @@
                 tb.appendChild(tr);
             });
         }
+        totalCarrito();
+    }
+
+    function totalCarrito() {
         BRUTO = Math.round(carrito.reduce((a, it) => a + (it.cortesia ? 0 : it.cantidad * it.precio), 0) * 100) / 100;
         GRATIS = Math.round(carrito.reduce((a, it) => a + (it.cortesia ? it.cantidad * it.precio : 0), 0) * 100) / 100;
         aplicarPromos(carrito.filter(it => !it.cortesia).map(it => ({ id: it.id, cantidad: it.cantidad, precio: it.precio, base: true })));

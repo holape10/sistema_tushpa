@@ -54,7 +54,7 @@
                         <div id="productos_grid" class="grid-productos"><p class="text-muted">Cargando...</p></div>
                     </div>
                     <table class="table tbl-det">
-                        <thead><tr><th>Producto</th><th style="width:118px" class="text-center">Cant.</th><th style="width:70px" class="text-right">Precio</th><th style="width:78px" class="text-right">Total</th><th style="width:{{ $descuentos->cortesias ? 74 : 30 }}px"></th></tr></thead>
+                        <thead><tr><th>Producto</th><th style="width:118px" class="text-center">Cant.</th><th style="width:{{ auth()->user()->esAdmin() ? 92 : 70 }}px" class="text-right">Precio</th><th style="width:78px" class="text-right">Total</th><th style="width:{{ $descuentos->cortesias ? 74 : 30 }}px"></th></tr></thead>
                         <tbody id="carrito"><tr><td colspan="5" class="text-center text-muted">Toca un producto para agregarlo.</td></tr></tbody>
                     </table>
                 @else

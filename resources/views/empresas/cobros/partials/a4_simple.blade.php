@@ -128,7 +128,7 @@
                 <tr @if ($bonificada) style="color:#dc2626;font-weight:bold" @endif>
                     <td class="c">{{ $i + 1 }}</td>
                     <td class="c">{{ $cant($d->cdecan) }}</td>
-                    <td>{!! nl2br(e(($d->descripcion_impresa ?? null) ?: $d->cdedes)) !!}@if ($linea->cortesia && ! $bonificada)<br><strong>CORTESÍA (operación gratuita)</strong>@endif @if (!empty($d->lotes))<br>Lote: {{ $d->lotes }}@endif @if (!empty($d->series))<br>S/N: {{ $d->series }}@endif</td>
+                    <td>{!! nl2br(e(($d->descripcion_impresa ?? null) ?: $d->cdedes)) !!}@if (!empty($negocio->ticket_codigo) && trim((string) ($d->procod ?? '')) !== '')<br><small>Cód: {{ $d->procod }}</small>@endif @if ($linea->cortesia && ! $bonificada)<br><strong>CORTESÍA (operación gratuita)</strong>@endif @if (!empty($d->lotes))<br>Lote: {{ $d->lotes }}@endif @if (!empty($d->series))<br>S/N: {{ $d->series }}@endif</td>
                     <td class="c">{{ $d->umecod }}</td>
                     <td class="r">{{ number_format($linea->precio, 2) }}</td>
                     <td class="r">{{ number_format((float) ($d->cdeigv ?? 0), 2) }}</td>
