@@ -52,7 +52,8 @@ class Concar
         ['Tasa Detracción/Percepción', '', 'Numérico 4,2'],
         ['Importe Base Detracción/Percepción Dólares', '', 'Numérico 14,2'],
         ['Importe Base Detracción/Percepción Soles', '', 'Numérico 14,2'],
-        ['Tipo Cambio para F', "Especificar solo si Tipo de Conversión es 'F'. Se permite 'M' Compra y 'V' Venta", '1 Caracter'],
+        // Con comillas simples: CONCAR compara el título letra por letra y rechaza el archivo si cambia
+        ["Tipo Cambio para 'F'", "Especificar solo si Tipo de Conversión es 'F'. Se permite 'M' Compra y 'V' Venta", '1 Caracter'],
         ['Importe de IGV sin derecho crédito fiscal', '', 'Numérico 14,2'],
         ['Tasa IGV', '', 'Numérico 14,2'],
     ];
@@ -87,7 +88,7 @@ class Concar
     public static function titulos(?array $cfg = null): array
     {
         if (($cfg['formato'] ?? 'PLANTILLA') === 'ANTERIOR') {
-            return [array_merge([''], str_replace('Tipo Cambio para F', "Tipo Cambio para 'F'", array_column(self::CAMPOS, 0)))];
+            return [array_merge([''], array_column(self::CAMPOS, 0))];
         }
 
         return [

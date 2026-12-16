@@ -105,4 +105,11 @@ class ConcarTest extends FlujoTestCase
         $p = $this->producto('MOTOCICLETA', 70);
         $this->put(route('productos.update', $p->IdProducto), ['haber' => '70'])->assertSessionHasErrors('haber');
     }
+
+    public function test_el_titulo_de_la_columna_39_lleva_comillas_como_lo_exige_concar(): void
+    {
+        foreach (['PLANTILLA', 'ANTERIOR'] as $formato) {
+            $this->assertSame("Tipo Cambio para 'F'", Concar::titulos(['formato' => $formato])[0][38], $formato);
+        }
+    }
 }
