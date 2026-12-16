@@ -35,13 +35,14 @@ class Contabilidad
 
     public const ORIGENES = ['VENTAS', 'COBRANZAS', 'COMPRAS', 'PAGOS', 'REG. VENTAS', 'REG. COBROS', 'REG. COMPRAS', 'REG. PAGOS', 'PLANILLA', 'MANUAL', 'APERTURA', 'BANCOS', 'ACTIVOS'];
 
+    /** Crea el plan y la configuración la primera vez. Dos pantallas abiertas a la vez lo intentan juntas: la segunda no repite nada */
     public static function asegurar(string $ruc): void
     {
         if (! DB::table('conta_plan')->where('IdEmpresa', $ruc)->exists()) {
-            DB::table('conta_plan')->insert(Pcge::filas($ruc));
+            DB::table('conta_plan')->insertOrIgnore(Pcge::filas($ruc));
         }
         if (! DB::table('conta_config')->where('IdEmpresa', $ruc)->exists()) {
-            DB::table('conta_config')->insert(['IdEmpresa' => $ruc, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('conta_config')->insertOrIgnore(['IdEmpresa' => $ruc, 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 

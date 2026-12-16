@@ -394,12 +394,7 @@ class GuiaRemision
 
     private function rutaArchivo(string $nombre, string $tipo): string
     {
-        $dir = storage_path('app/sunat/'.$this->empresa->IdEmpresa);
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        return $dir.'/'.($tipo === 'cdr' ? 'R-' : '').$nombre.($tipo === 'cdr' ? '.zip' : '.xml');
+        return SunatService::carpeta((string) $this->empresa->IdEmpresa).'/'.($tipo === 'cdr' ? 'R-' : '').$nombre.($tipo === 'cdr' ? '.zip' : '.xml');
     }
 
     public function archivo(object $g, string $tipo): string

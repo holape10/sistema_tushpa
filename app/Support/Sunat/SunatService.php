@@ -200,11 +200,12 @@ class SunatService
             ->setAddress($address);
     }
 
-    private function carpeta(): string
+    /** Carpeta de los XML y CDR de la empresa. Dos envíos a la vez pueden querer crearla juntos: al segundo le basta con que ya exista */
+    public static function carpeta(string $ruc): string
     {
-        $dir = storage_path('app/sunat/'.$this->empresa->IdEmpresa);
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
+        $dir = storage_path('app/sunat/'.$ruc);
+        if (! is_dir($dir) && ! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
+            throw new RuntimeException('No se pudo crear la carpeta de los XML de SUNAT. Avisa a soporte.');
         }
 
         return $dir;
@@ -212,7 +213,7 @@ class SunatService
 
     public function rutaArchivo(string $nombre, string $tipo): string
     {
-        return $this->carpeta().'/'.($tipo === 'cdr' ? 'R-'.$nombre.'.zip' : $nombre.'.xml');
+        return self::carpeta((string) $this->empresa->IdEmpresa).'/'.($tipo === 'cdr' ? 'R-'.$nombre.'.zip' : $nombre.'.xml');
     }
 
     // ------------------------------------------------------------------ armado del comprobante
@@ -415,6 +416,7 @@ class SunatService
 
         Certificado::exigirVigente($this->empresa);
         $doc = $this->construirComprobante($cab);
+        self::carpeta((string) $this->empresa->IdEmpresa);   // antes de enviar: si falla, SUNAT aún no recibió nada
         $see = $this->see();
         $resultado = $see->send($doc);
 
