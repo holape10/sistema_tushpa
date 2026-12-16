@@ -168,7 +168,7 @@ class SireAuditoria
             }
         }
         if (($c['de_soles'] ?? null) !== null) {
-            $res[] = [false, 'En dólares: SUNAT lo trajo en soles (S/ '.number_format((float) $c['de_soles'], 2).') y se pasó a dólares como su XML.', 0.0];
+            $res[] = [false, 'En dólares: SUNAT lo trajo en soles (S/ '.number_format((float) $c['de_soles'], 2).') y se pasó a dólares con su tipo de cambio.', 0.0];
         } elseif (($c['moneda'] ?? 'PEN') === 'USD') {
             $res[] = [false, 'En dólares (TC '.$c['tc'].'): en soles son '.$soles($dbf['total']).'.', 0.0];
         }

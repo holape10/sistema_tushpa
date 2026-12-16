@@ -37,7 +37,7 @@
         @if ($c['moneda'] !== 'PEN')
             <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800" title="Los montos están en {{ $c['moneda'] }}">{{ $c['moneda'] === 'USD' ? 'US$ DÓLARES' : $c['moneda'] }} · TC {{ $c['tc'] }} · <span x-text="'= ' + soles((Number(fila.montos.total) || 0) * {{ (float) $c['tc'] }})"></span></span>
             {{-- SUNAT (o una edición) lo tenía en soles: se pasó a dólares, como su XML --}}
-            @if ($c['de_soles'] ?? null)<span class="text-[11px] font-semibold text-sky-700" title="Los montos venían en soles; se pasaron a dólares con el TC {{ $c['tc'] }}">venía en S/ {{ number_format((float) $c['de_soles'], 2) }} → en dólares, como su XML</span>@endif
+            @if ($c['de_soles'] ?? null)<span class="text-[11px] font-semibold text-sky-700" title="Los montos venían en soles; se pasaron a dólares con el TC {{ $c['tc'] }}">venía en S/ {{ number_format((float) $c['de_soles'], 2) }} → en dólares</span>@endif
         @endif
         <span class="flex-1 min-w-[180px] text-sm text-slate-700">{{ $c['nombre'] }} <span class="text-xs text-slate-400">{{ $c['ruc'] }}</span>
             @if ($s = ($ssco ?? [])[$c['ruc']] ?? null)<span class="ml-1 rounded bg-rose-600 px-1.5 text-[10px] font-black text-white" title="{{ \App\Support\Sunat\Ssco::NOMBRES[$s->tipo] }}: no da crédito fiscal">⛔ SSCO</span>@endif

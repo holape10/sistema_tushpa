@@ -261,6 +261,9 @@ class SireDbf
         // Ventas: los XML que subió el contador, por tipo|serie|número (la empresa los emitió)
         $ventasXml = $libro === 'ventas' ? VentasDetalle::lineas($ruc, array_map(fn ($c) => "{$c['tipo']}|{$c['serie']}|{$c['numero']}", $comprobantes)) : [];
 
+        // Notas de crédito en dólares: su total verdadero, para notar las que SUNAT trae ya en soles aunque no haya XML
+        $notasDolares = $libro === 'ventas' ? self::notasEnDolares($ruc, $comprobantes) : [];
+
         $lista = [];
         $cuentaEfectivo = null;
         foreach ($comprobantes as $clave => $c) {
@@ -312,11 +315,12 @@ class SireDbf
             $x = $cabecerasXml[$clave] ?? (isset($v['total']) ? (object) ['total' => $v['total'], 'moneda' => $v['moneda']] : null);
             $c['xml_total'] = $x ? (float) $x->total : null;
             $c['xml_moneda'] = $x ? $x->moneda : null;
+            $c += $notasDolares[$clave] ?? [];
             // En dólares pero con los montos en soles: se pasan a dólares, como su XML (el .dbf lleva US$ y su TC)
             $c['de_soles'] = null;
             if (self::montosEnSoles($c)) {
                 $c['de_soles'] = (float) $c['montos']['total'];
-                $c['montos'] = self::aDolares($c['montos'], (float) $c['tc'], $c['xml_total']);
+                $c['montos'] = self::aDolares($c['montos'], (float) $c['tc'], $c['xml_total'] ?? $c['total_propio'] ?? null);
             }
             $c['redondeo'] = $c['editado'] || $c['de_soles'] !== null ? 0.0 : self::redondear($libro, $c['montos']);
             $c['diferencia'] = self::diferencia($libro, $c['montos']);
@@ -514,7 +518,8 @@ class SireDbf
 
     /**
      * ¿Comprobante en dólares cuyos montos están en soles? (SUNAT o una edición los dejó ya convertidos). Se sabe con su
-     * XML, que está en dólares: el total es el del XML por el tipo de cambio. Sin XML, con el total de SUNAT si se editó.
+     * XML, que está en dólares: el total es el del XML por el tipo de cambio. Sin XML, una nota de crédito se compara con la
+     * emitida en este sistema o con la factura que modifica (notasEnDolares); lo demás, con el total de SUNAT si se editó.
      */
     public static function montosEnSoles(array $c): bool
     {
@@ -528,8 +533,66 @@ class SireDbf
         if (($c['xml_total'] ?? null) !== null && ($c['xml_moneda'] ?? 'USD') === 'USD') {
             return $esPorTc(abs((float) $c['xml_total']));
         }
+        if (($c['total_propio'] ?? null) !== null) {
+            return $esPorTc((float) $c['total_propio']);
+        }
+        // Una nota no puede pasar del total de su factura: si lo pasa, pero entre el tipo de cambio entra, está en soles
+        if (($c['ref_total'] ?? null) !== null) {
+            $tope = (float) $c['ref_total'] * 1.02 + 0.05;
+
+            return $total > $tope && $total / $tc <= $tope;
+        }
 
         return ! empty($c['editado']) && $esPorTc(abs((float) ($c['total_sunat'] ?? 0)));
+    }
+
+    /**
+     * Total en dólares con que se comparan las notas de crédito en dólares de la propuesta de ventas: el de la nota si se
+     * emitió en este sistema (total_propio) o el de la factura que modifica (ref_total: su XML, la emitida aquí o la que
+     * trae SUNAT en el mes de la factura).
+     *
+     * @param  array<string, array>  $comprobantes  de leer(), por clave
+     * @return array<string, array{total_propio?: float, ref_total?: float}>
+     */
+    private static function notasEnDolares(string $ruc, array $comprobantes): array
+    {
+        $notas = array_filter($comprobantes, fn ($c) => in_array($c['tipo'], SireAuditoria::NOTAS_CREDITO, true) && $c['moneda'] === 'USD');
+        if (! $notas) {
+            return [];
+        }
+        $llave = fn ($tipo, $serie, $numero) => "{$tipo}|{$serie}|".(ltrim((string) $numero, '0') ?: '0');
+        $series = array_values(array_unique(array_filter([...array_column($notas, 'serie'), ...array_column(array_column($notas, 'ref'), 'serie')])));
+        $propios = DB::table('cpe_cabecera')->where('IdEmpresa', $ruc)->where('moncod', 'USD')->whereIn('serdoc', $series)
+            ->get(['tdocod', 'serdoc', 'numdoc', 'ccaitv'])->mapWithKeys(fn ($v) => [$llave($v->tdocod, strtoupper($v->serdoc), $v->numdoc) => (float) $v->ccaitv]);
+        $xml = Schema::hasTable('ventas_xml') ? DB::table('ventas_xml')->where('IdEmpresa', $ruc)->where('moneda', 'USD')->whereIn('serie', $series)
+            ->get(['tipo', 'serie', 'numero', 'total'])->mapWithKeys(fn ($v) => [$llave($v->tipo, strtoupper($v->serie), $v->numero) => (float) $v->total]) : collect();
+
+        $deSunat = [];   // por mes: los totales en dólares de las facturas de esa propuesta
+        $res = [];
+        foreach ($notas as $clave => $n) {
+            $propio = $propios[$llave($n['tipo'], $n['serie'], $n['numero'])] ?? null;
+            if ($propio !== null) {
+                $res[$clave] = ['total_propio' => abs($propio)];
+
+                continue;
+            }
+            if (! $n['ref']) {
+                continue;
+            }
+            $ref = $llave($n['ref']['tipo'], $n['ref']['serie'], $n['ref']['numero']);
+            $total = $xml[$ref] ?? $propios[$ref] ?? null;
+            if ($total === null && $n['ref']['fecha']) {
+                $mes = substr(str_replace('-', '', $n['ref']['fecha']), 0, 6);
+                $deSunat[$mes] ??= collect(($p = self::propuesta($ruc, 'ventas', $mes)) ? self::leer('ventas', $p) : [])->where('moneda', 'USD')
+                    ->mapWithKeys(fn ($f) => [$llave($f['tipo'], $f['serie'], $f['numero']) => (float) $f['montos']['total']])->all();
+                $total = $deSunat[$mes][$ref] ?? null;
+            }
+            if ($total) {
+                $res[$clave] = ['ref_total' => abs($total)];
+            }
+        }
+
+        return $res;
     }
 
     /**
