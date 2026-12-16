@@ -20,7 +20,7 @@
                 <div class="p-4 flex flex-wrap items-center gap-x-6 gap-y-2">
                     <div class="flex-1 min-w-52">
                         <p class="font-bold text-gray-800 uppercase">{{ $t->nombre }}</p>
-                        <p class="text-xs text-gray-500">DNI {{ $t->documento }} · {{ $t->limite ? 'Límite '.$soles($t->limite).' · le queda '.$soles($t->disponible) : 'Sin límite' }}</p>
+                        <p class="text-xs text-gray-500">DNI {{ $t->documento }} · {{ $t->limite ? 'Límite '.$soles($t->limite).' · le queda '.$soles($t->disponible) : ($t->limite === null ? 'Sin límite' : 'Sin crédito') }}</p>
                         @if ($t->limite)
                             <div class="mt-1.5 h-1.5 w-full max-w-64 rounded-full bg-gray-100 overflow-hidden">
                                 <div class="h-full {{ $t->deuda >= $t->limite ? 'bg-rose-500' : 'bg-amber-400' }}" style="width: {{ min(100, round($t->deuda / $t->limite * 100)) }}%"></div>

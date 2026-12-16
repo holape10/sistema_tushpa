@@ -94,4 +94,20 @@ class LimiteCreditoPresentacionesTest extends FlujoTestCase
         $this->assertSame([], VentaDirecta::preciosDistintos([$linea + ['precio' => 5.2]]), 'Su Precio x Mayor es de lista.');
         $this->assertCount(1, VentaDirecta::preciosDistintos([$linea + ['precio' => 5]]));
     }
+
+    public function test_con_limite_cero_el_cliente_no_tiene_credito_pero_compra_al_contado(): void
+    {
+        $this->cliente(0);
+        $this->get(route('contactos.index', 'clientes'))->assertOk()->assertSee('SIN CRÉDITO');
+        $this->getJson(route('cobros.cliente', '45678912'))->assertOk()->assertJsonPath('credito.sin_credito', true);
+
+        $this->postJson(route('pv.registrar'), $this->alCredito(10))->assertJson(['estado' => 'error', 'credito_excedido' => true]);
+        $this->postJson(route('pv.registrar'), $this->alCredito(10, ['forzar_credito' => true]))->assertJson(['estado' => 'success']);
+
+        $this->actingAs($this->cajero());
+        $r = $this->postJson(route('pv.registrar'), $this->alCredito(10, ['forzar_credito' => true]))->assertJson(['estado' => 'error'])->json();
+        $this->assertStringContainsString('SIN CRÉDITO', $r['mensaje']);
+        $contado = $this->venta([[$this->producto('BALDE 20L', 15), 1]], '03', ['clinum' => '45678912', 'tdicod' => '1', 'clinom' => 'PLASTICOS DOÑA ROSA']);
+        $this->postJson(route('pv.registrar'), $contado)->assertJson(['estado' => 'success']);
+    }
 }

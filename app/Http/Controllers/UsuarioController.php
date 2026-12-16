@@ -182,8 +182,8 @@ class UsuarioController extends Controller
             'modulos.*' => 'integer|exists:modulos,mod_id',
             'foto' => 'nullable|image|max:5120',
             'limite_credito' => ['nullable', 'numeric', 'min:0', 'max:9999999', function ($campo, $valor, $falla) use ($request) {
-                if ((float) $valor > 0 && trim((string) $request->input('emp_num_doc')) === '') {
-                    $falla('Para darle crédito escribe primero su número de documento.');
+                if (trim((string) $request->input('emp_num_doc')) === '') {
+                    $falla('Para guardar su crédito escribe primero su número de documento.');
                 }
             }],
         ], [
@@ -225,7 +225,7 @@ class UsuarioController extends Controller
         ];
     }
 
-    /** Hasta cuánto puede consumir al crédito (vacío = sin límite): es el límite de su ficha de cliente, con su DNI */
+    /** Hasta cuánto puede consumir al crédito (vacío = sin límite, 0 = sin crédito): es el límite de su ficha de cliente, con su DNI */
     private function guardarLimite(array $d): void
     {
         $documento = trim((string) ($d['emp_num_doc'] ?? ''));

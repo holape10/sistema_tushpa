@@ -38,9 +38,9 @@
             return;
         }
         const k = c.credito;
-        if (!k || (!(k.deuda > 0) && !(k.limite > 0))) return;
+        if (!k || (!(k.deuda > 0) && !(k.limite > 0) && !k.sin_credito)) return;
         caja.textContent = (k.trabajador ? '👷 Trabajador · ' : '') + 'Debe S/ ' + fmt(k.deuda) + (k.vencido > 0 ? ' · vencido S/ ' + fmt(k.vencido) : '')
-            + (k.limite > 0 ? ' · límite S/ ' + fmt(k.limite) + ' · le queda S/ ' + fmt(k.disponible) : '');
+            + (k.limite > 0 ? ' · límite S/ ' + fmt(k.limite) + ' · le queda S/ ' + fmt(k.disponible) : '') + (k.sin_credito ? ' · 🚫 SIN CRÉDITO' : '');
         caja.style.display = 'block';
     }
     el('clinum').addEventListener('input', () => { el('credito_cliente').style.display = 'none'; });

@@ -34,7 +34,7 @@
                     <div class="bg-gray-50 rounded-xl p-3"><p class="text-xs text-gray-500">Puntos</p><p class="text-lg font-black">{{ number_format($ficha['puntos']) }}</p></div>
                     <div class="bg-gray-50 rounded-xl p-3"><p class="text-xs text-gray-500">Debe</p><p class="text-lg font-black {{ $cr['vencido'] > 0 ? 'text-red-600' : '' }}">{{ $soles($cr['deuda']) }}</p>
                         @if ($cr['vencido'] > 0)<p class="text-xs text-red-600">Vencido {{ $soles($cr['vencido']) }}</p>@endif</div>
-                    <div class="bg-gray-50 rounded-xl p-3"><p class="text-xs text-gray-500">Crédito disponible</p><p class="text-lg font-black">{{ $cr['disponible'] === null ? 'Sin límite' : $soles($cr['disponible']) }}</p></div>
+                    <div class="bg-gray-50 rounded-xl p-3"><p class="text-xs text-gray-500">Crédito disponible</p><p class="text-lg font-black">{{ $cr['sin_credito'] ? 'Sin crédito' : ($cr['disponible'] === null ? 'Sin límite' : $soles($cr['disponible'])) }}</p></div>
                 </div>
             </div>
 

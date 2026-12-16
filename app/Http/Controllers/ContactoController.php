@@ -135,8 +135,8 @@ class ContactoController extends Controller
                 'comprobante' => $request->boolean('mensual') ? VentaMasivaController::comprobanteDe($d['comprobante'] ?? null, $d['tdicod'], $d['doc']) : ($d['comprobante'] ?? null), 'monto' => round((float) ($d['monto'] ?? 0), 2)]
                 // Lista de precios: la caja le cobra el Precio x Mayor o el Especial sola
                 + (Schema::hasColumn('cliente', 'lista_precio') ? ['lista_precio' => $d['lista_precio'] ?? null] : [])
-                // Límite de crédito: vacío o 0 = sin límite
-                + (Creditos::disponible() ? ['limite_credito' => ((float) ($d['limite_credito'] ?? 0)) > 0 ? round((float) $d['limite_credito'], 2) : null] : []);
+                // Límite de crédito: vacío = sin límite, 0 = sin crédito
+                + (Creditos::disponible() ? ['limite_credito' => isset($d['limite_credito']) ? round((float) $d['limite_credito'], 2) : null] : []);
             if ($datos['mensual'] && $datos['comprobante'] === '01' && $d['tdicod'] !== '6') {
                 throw ValidationException::withMessages(['comprobante' => 'La factura mensual necesita un cliente con RUC.']);
             }

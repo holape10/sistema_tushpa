@@ -109,7 +109,8 @@
                     <label class="{{ $lb }} col-span-2 {{ $conCredito ? 'lg:col-span-3' : 'lg:col-span-5' }}">Dirección<input name="emp_dir" value="{{ $v('emp_dir') }}" maxlength="200" class="{{ $in }}"></label>
                     @if ($conCredito)
                         <label class="{{ $lb }} col-span-2 lg:col-span-2" title="Hasta cuánto puede consumir al crédito. Se le descuenta de su pago">Límite de crédito S/
-                            <input type="number" step="0.01" min="0" name="limite_credito" value="{{ old('limite_credito', $limiteCredito ?? '') }}" placeholder="Sin límite" class="{{ $in }}"></label>
+                            <input type="number" step="0.01" min="0" name="limite_credito" value="{{ old('limite_credito', $limiteCredito ?? '') }}" placeholder="Sin límite" class="{{ $in }}">
+                            <span class="text-[11px] font-normal text-gray-400">0 = sin crédito · vacío = sin límite</span></label>
                     @endif
                 </div>
             </div>

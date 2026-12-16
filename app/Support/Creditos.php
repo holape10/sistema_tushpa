@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Límite de crédito por cliente (Contactos › Clientes): hasta cuánto se le puede deber. Con límite, la venta al crédito
  * no pasa si la deuda con esa venta lo supera o si tiene deudas vencidas. El administrador puede venderle igual
- * (la caja le pregunta). Sin límite, todo sigue como antes.
+ * (la caja le pregunta). Vacío = sin límite (todo sigue como antes); 0 = sin crédito: solo compra al contado.
  */
 class Creditos
 {
@@ -23,11 +23,13 @@ class Creditos
      *
      * A un trabajador de la empresa no se le vence: se le descuenta de su pago (ver ConsumoTrabajadores).
      *
-     * @return array{limite: float, deuda: float, vencido: float, disponible: ?float, trabajador: bool}
+     * @return array{limite: float, deuda: float, vencido: float, disponible: ?float, trabajador: bool, sin_credito: bool}
      */
     public static function estado(string $ruc, string $clinum): array
     {
-        $limite = self::disponible() ? (float) DB::table('cliente')->where('rucemp', $ruc)->where('clinum', $clinum)->value('limite_credito') : 0.0;
+        $guardado = self::disponible() ? DB::table('cliente')->where('rucemp', $ruc)->where('clinum', $clinum)->value('limite_credito') : null;
+        $limite = (float) $guardado;
+        $sinCredito = $guardado !== null && $limite <= 0;
         $r = DB::table('cuentas_cobrar as cc')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'cc.IdCpe_cabecera')
             ->where('c.IdEmpresa', $ruc)->where('c.ccandi', $clinum)->whereIn('cc.estado_cob', ['PENDIENTE', 'PARCIAL'])->where('cc.saldo', '>', 0)
             ->selectRaw('COALESCE(SUM(cc.saldo), 0) as deuda, COALESCE(SUM(CASE WHEN cc.fec_ven < ? THEN cc.saldo ELSE 0 END), 0) as vencido', [now()->toDateString()])
@@ -36,7 +38,7 @@ class Creditos
 
         $trabajador = ConsumoTrabajadores::esTrabajador($ruc, $clinum);
 
-        return ['limite' => $limite, 'deuda' => $deuda, 'vencido' => $trabajador ? 0.0 : round((float) $r->vencido, 2), 'trabajador' => $trabajador,
+        return ['limite' => $limite, 'deuda' => $deuda, 'vencido' => $trabajador ? 0.0 : round((float) $r->vencido, 2), 'trabajador' => $trabajador, 'sin_credito' => $sinCredito,
             'disponible' => $limite > 0 ? round(max(0, $limite - $deuda), 2) : null];
     }
 
@@ -52,17 +54,18 @@ class Creditos
             return;
         }
         $e = self::estado((string) $user->IdEmpresa, $clinum);
-        if ($e['limite'] <= 0) {
+        if ($e['limite'] <= 0 && ! $e['sin_credito']) {
             return;
         }
         $problema = match (true) {
+            $e['sin_credito'] => 'está marcado SIN CRÉDITO',
             $e['vencido'] > 0 => 'tiene S/ '.number_format($e['vencido'], 2).' vencido',
             $e['deuda'] + $total > $e['limite'] + 0.009 => 'con esta venta debería S/ '.number_format($e['deuda'] + $total, 2).' y su límite es S/ '.number_format($e['limite'], 2),
             default => null,
         };
         if ($problema && ! ($forzar && $user->esAdmin())) {
             throw new CreditoExcedido('No se le puede vender al crédito: '.$problema.'.'
-                .($user->esAdmin() ? '' : ' Que lo autorice el administrador o que pague primero.'));
+                .($user->esAdmin() ? '' : ($e['sin_credito'] ? ' Cóbrale al contado o que lo autorice el administrador.' : ' Que lo autorice el administrador o que pague primero.')));
         }
     }
 }

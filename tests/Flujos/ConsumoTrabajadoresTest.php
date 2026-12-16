@@ -48,6 +48,13 @@ class ConsumoTrabajadoresTest extends FlujoTestCase
 
         $usuario = DB::table('users')->where('email', $datos['email'])->value('IdUsuario');
         $this->get(route('usuarios.edit', $usuario))->assertOk()->assertSee('name="limite_credito" value="200"', false);
+        // 0 = sin crédito; vacío = sin límite
+        foreach (['0' => [true, 'value="0"'], '' => [false, 'value=""']] as $limite => [$sinCredito, $casilla]) {
+            $this->put(route('usuarios.update', $usuario), ['limite_credito' => (string) $limite] + $datos)->assertSessionHasNoErrors();
+            $this->getJson(route('cobros.cliente', self::DNI))->assertOk()->assertJsonPath('credito.sin_credito', $sinCredito);
+            $this->get(route('usuarios.edit', $usuario))->assertOk()->assertSee('name="limite_credito" '.$casilla, false);
+        }
+
         $this->post(route('usuarios.store'), ['emp_num_doc' => '', 'email' => 'otro'.uniqid()] + $datos)->assertSessionHasErrors('limite_credito');
     }
 

@@ -36,24 +36,25 @@ class ConsumoTrabajadores
             ->exists();
     }
 
+    /** Su límite: null = sin límite, 0 = sin crédito */
     public static function limite(string $ruc, ?string $documento): ?float
     {
         if (! $documento || ! Creditos::disponible()) {
             return null;
         }
-        $limite = (float) DB::table('cliente')->where('rucemp', $ruc)->where('clinum', $documento)->value('limite_credito');
+        $limite = DB::table('cliente')->where('rucemp', $ruc)->where('clinum', $documento)->value('limite_credito');
 
-        return $limite > 0 ? $limite : null;
+        return $limite === null ? null : (float) $limite;
     }
 
-    /** Guarda su límite (vacío = sin límite). Si todavía no es cliente, se crea: así la caja lo encuentra por su nombre */
+    /** Guarda su límite (null = sin límite, 0 = sin crédito). Si todavía no es cliente, se crea: así la caja lo encuentra por su nombre */
     public static function guardarLimite(string $ruc, string $documento, string $tdicod, string $nombre, ?string $celular, ?float $limite): void
     {
-        $limite = $limite > 0 ? round($limite, 2) : null;
+        $limite = $limite === null ? null : round(max(0, $limite), 2);
         $cliente = DB::table('cliente')->where('rucemp', $ruc)->where('clinum', $documento);
         if ($cliente->exists()) {
             $cliente->update(['limite_credito' => $limite]);
-        } elseif ($limite) {
+        } elseif ($limite !== null) {
             DB::table('cliente')->insert(['rucemp' => $ruc, 'clinum' => $documento, 'tdicod' => $tdicod, 'clinom' => $nombre, 'clidir' => '--',
                 'telefono' => $celular, 'cliest' => 'Activo', 'limite_credito' => $limite]);
         }
@@ -84,7 +85,7 @@ class ConsumoTrabajadores
             ->where('n.IdEmpresa', $ruc)->whereNotNull('e.emp_num_doc')->whereNotIn('e.emp_num_doc', ['', '00000000'])->orderBy('e.emp_id')
             ->get(['e.emp_id', 'e.emp_num_doc', 'e.emp_nom', 'e.emp_ape_pat', 'e.emp_ape_mat'])->unique('emp_num_doc');
         $documentos = $trabajadores->pluck('emp_num_doc')->all();
-        $limites = DB::table('cliente')->where('rucemp', $ruc)->whereIn('clinum', $documentos)->where('limite_credito', '>', 0)->pluck('limite_credito', 'clinum');
+        $limites = DB::table('cliente')->where('rucemp', $ruc)->whereIn('clinum', $documentos)->whereNotNull('limite_credito')->pluck('limite_credito', 'clinum');
         // Lo consumido hasta la fecha elegida y todo lo que debe: lo que le queda del límite es siempre lo de hoy
         $deudas = DB::table('cuentas_cobrar as cc')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'cc.IdCpe_cabecera')
             ->where('c.IdEmpresa', $ruc)->whereIn('c.ccandi', $documentos)->whereIn('cc.estado_cob', ['PENDIENTE', 'PARCIAL'])->where('cc.saldo', '>', 0)
