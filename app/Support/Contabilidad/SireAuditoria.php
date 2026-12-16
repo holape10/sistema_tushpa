@@ -142,7 +142,8 @@ class SireAuditoria
         if ($c['manual']) {
             $res[] = [false, 'Agregado a mano: SUNAT no lo tiene en la propuesta de este mes.', $dbf['total']];
         }
-        if ($sunat !== null && abs($dbf['total'] - $sunat['total']) >= self::TOLERANCIA) {
+        // Pasado de soles a dólares y de vuelta, el redondeo puede mover un par de céntimos
+        if ($sunat !== null && abs($dbf['total'] - $sunat['total']) >= (($c['de_soles'] ?? null) !== null ? 0.03 : self::TOLERANCIA)) {
             $res[] = [true, 'El total que se lleva ('.$soles($dbf['total']).') no es el de SUNAT ('.$soles($sunat['total']).'): se cambiaron los montos a mano.', round($dbf['total'] - $sunat['total'], 2)];
         }
         if (abs((float) $c['diferencia']) >= self::TOLERANCIA) {

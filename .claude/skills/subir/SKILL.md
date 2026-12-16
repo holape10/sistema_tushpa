@@ -39,10 +39,10 @@ Con el PHP de Laragon: `/c/laragon/bin/php/php-8.3.30-Win32-vs16-x64/php`.
 5. Pruebas, según el tamaño del cambio (el usuario quiere que subir sea rápido):
    - **Solo pantallas** (`resources/views`, textos, estilos, botones): no se corren pruebas; basta con que compilen las vistas
      (`php artisan view:cache` y luego `view:clear`). Se sube en menos de un minuto.
-   - **Cambio chico de lógica** (uno o dos temas): solo las pruebas de ese tema (`php artisan test --compact <archivo>`).
-   - **Suite completa** (`php artisan test --compact`, unos 7 minutos, en segundo plano) solo si hay migraciones nuevas, si
-     se tocó algo de ventas, caja, comprobantes, SUNAT, stock o `app/Support` compartido, o si el cambio es grande. Si ya se
-     corrió completa en esta sesión después del último cambio de lógica, no se repite.
+   - **Cambio de lógica**: solo las pruebas de lo que se cambió (`php artisan test --compact <archivo>`). Si ya pasaron en esta
+     sesión después del último cambio, no se repiten: se sube de frente.
+   - **Suite completa**: `/subir` no la espera. Si el cambio toca cobros, caja, stock, emisión de comprobantes o migraciones de
+     esas tablas, se corre en segundo plano al terminar el cambio, antes de que el usuario escriba `/subir`.
    - `EtiquetasProductoTest` a veces falla sola: si es la única, se corre sola y si pasa, sigue.
    - Si falla otra, parar, ver si la causó el cambio y arreglarla (o explicarle al usuario si no es del cambio).
 

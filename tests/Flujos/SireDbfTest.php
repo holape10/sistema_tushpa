@@ -4,10 +4,10 @@ namespace Tests\Flujos;
 
 use App\Support\ComprasDetalle;
 use App\Support\Contabilidad\Dbf;
+use App\Support\Contabilidad\SireAuditoria;
 use App\Support\Contabilidad\SireDbf;
 use App\Support\Sunat\CompraXml;
 use App\Support\Sunat\Sire;
-use App\Support\VentaDirecta;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -387,27 +387,48 @@ class SireDbfTest extends FlujoTestCase
         $this->assertEquals([194.98, 35.09, 230.07, 3.446, 'US$'], [(float) $f['GRAVADA'], (float) $f['IGV'], (float) $f['TOTAL'], (float) $f['TC'], trim($f['MONEDA'])]);
     }
 
-    public function test_la_nota_de_credito_en_dolares_que_sunat_trae_en_soles_sale_en_dolares_aunque_no_tenga_xml(): void
+    public function test_las_ventas_en_dolares_que_sunat_da_en_soles_salen_en_dolares_aunque_no_tengan_xml(): void
     {
         Storage::fake();
         $ruc = $this->usuario->IdEmpresa;
-        $fila = fn (string $tipo, string $serie, string $num, string $grav, string $igv, string $total, string $ref = '|||') => "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|{$tipo}|{$serie}|{$num}||6|20100070970|CLIENTE LIMA SAC|0.00|{$grav}|0.00|{$igv}|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|{$total}|USD|3.500|{$ref}||1|1";
+        $fila = fn (string $tipo, string $num, string $grav, string $dscto, string $igv, string $dsctoIgv, string $total, string $tc, string $ref = '|||', string $moneda = 'USD') => "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|{$tipo}|E001|{$num}||6|20100070970|CLIENTE LIMA SAC|0.00|{$grav}|{$dscto}|{$igv}|{$dsctoIgv}|0.00|0.00|0.00|0.00|0.00|0.00|0.00|{$total}|{$moneda}|{$tc}|{$ref}||1|1";
+        // Como las da el RVIE de verdad: dice USD, pero los importes ya están en soles
         $this->propuesta(Sire::VENTAS, self::RVIE, [
-            $fila('01', 'F001', '10', '100.00', '18.00', '118.00'),
-            $fila('01', 'F001', '11', '1000.00', '180.00', '1180.00'),
-            $fila('07', 'FC01', '1', '-350.00', '-63.00', '-413.00', '30/05/2026|01|F001|10'),   // anula la F001-10: S/ 413 = US$ 118
-            $fila('07', 'FC01', '2', '-100.00', '-18.00', '-118.00', '30/05/2026|01|F001|11'),   // parcial, ya en dólares
-            $fila('07', 'FC01', '3', '-175.00', '-31.50', '-206.50', '30/05/2026|01|F001|11'),   // parcial en soles: se sabe por la emitida aquí
+            $fila('01', '724', '622.87', '0', '112.13', '0', '735', '3.465'),
+            $fila('01', '718', '1121.66', '0', '201.91', '0', '1323.56', '3.465'),
+            $fila('08', '20', '141.97', '0', '25.55', '0', '167.53', '3.467', '30/04/2026|01|E001|688'),
+            $fila('07', '45', '-345.4', '0', '-62.19', '0', '-407.59', '3.404', '15/05/2026|01|E001|703'),   // parcial, del mes
+            $fila('07', '42', '0', '-647.69', '0', '-116.58', '-764.27', '3.467', '30/04/2026|01|E001|684'),   // de un mes anterior
+            $fila('01', '800', '100', '0', '18', '0', '118', '1.000', '|||', 'PEN'),
         ]);
-        $emitida = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('SERVICIO', 59, 10), 1]], '01'), 'PV');
-        DB::table('cpe_cabecera')->where('IdCpe_cabecera', $emitida)->update(['tdocod' => '07', 'serdoc' => 'FC01', 'numdoc' => 3, 'moncod' => 'USD', 'ccaitv' => 59]);
 
-        $filas = collect($this->dbf('ventas')[1])->mapWithKeys(fn ($f) => [trim($f['SERIEDOC']).'-'.(int) $f['NUM_DOC'] => [(float) $f['GRAVADA'], (float) $f['IGV'], (float) $f['TOTAL'], trim($f['MONEDA'])]]);
+        $filas = collect($this->dbf('ventas')[1])->mapWithKeys(fn ($f) => [$f['COD_DOC'].'-'.(int) $f['NUM_DOC'] => [(float) $f['GRAVADA'], (float) $f['IGV'], (float) $f['TOTAL'], trim($f['MONEDA'])]]);
 
-        $this->assertEquals([-100.0, -18.0, -118.0, 'US$'], $filas['FC01-1']);
-        $this->assertEquals([-100.0, -18.0, -118.0, 'US$'], $filas['FC01-2'], 'La que ya viene en dólares no se toca.');
-        $this->assertEquals([-50.0, -9.0, -59.0, 'US$'], $filas['FC01-3']);
-        $this->assertEquals([100.0, 18.0, 118.0, 'US$'], $filas['F001-10'], 'Las facturas siguen igual.');
+        $this->assertEquals([179.76, 32.36, 212.12, 'US$'], $filas['01-724']);
+        $this->assertEquals([323.71, 58.27, 381.98, 'US$'], $filas['01-718']);
+        $this->assertEquals([40.95, 7.37, 48.32, 'US$'], $filas['08-20']);
+        $this->assertEquals([-101.47, -18.27, -119.74, 'US$'], $filas['07-45']);
+        $this->assertEquals([-186.81, -33.63, -220.44, 'US$'], $filas['07-42']);
+        $this->assertEquals([100.0, 18.0, 118.0, 'S/'], $filas['01-800'], 'Las ventas en soles no se tocan.');
+
+        // Pasarlas a dólares no hace que la auditoría diga que se cambiaron a mano
+        $auditoria = SireAuditoria::calcular('ventas', SireDbf::delPeriodo($ruc, 'ventas', '202605')['comprobantes']);
+        $this->assertStringNotContainsString('se cambiaron los montos a mano', json_encode($auditoria, JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_al_editar_una_venta_en_dolares_queda_en_dolares(): void
+    {
+        Storage::fake();
+        $ruc = $this->usuario->IdEmpresa;
+        $this->propuesta(Sire::VENTAS, self::RVIE, [
+            "{$ruc}|WILCAT|202605|CAR|30/05/2026|30/05/2026|01|E001|724||6|20100070970|CLIENTE LIMA SAC|0|622.87|0|112.13|0|0|0|0|0|0|0|0|735|USD|3.465|||||||1",
+        ]);
+        $guardar = fn (float $grav, float $igv, float $total) => $this->postJson(route('sire.dbf.guardar'), ['libro' => 'ventas', 'periodo' => '202605',
+            'clave' => '20100070970|01|E001|724', 'montos' => ['gravada' => $grav, 'igv' => $igv, 'total' => $total]])->assertOk()->json('montos.total');
+
+        $this->assertEquals(212.12, $guardar(179.76, 32.36, 212.12), 'Escrito en dólares: no se vuelve a convertir.');
+        $this->assertEquals(236.0, $guardar(200, 36, 236));
+        $this->assertEquals(212.12, $guardar(622.87, 112.13, 735), 'Escrito en soles: se pasa a dólares.');
     }
 
     public function test_ventas_con_detalle_editables_y_tienfact_como_lo_guarda_el_sistema_contable(): void
