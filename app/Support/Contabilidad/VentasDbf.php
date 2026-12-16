@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * Otros › Contabilidad DBF: el tienfact.dbf de ventas (la misma estructura que sale del SIRE) armado con los comprobantes
  * del propio sistema (cpe_cabecera), sin esperar la propuesta de SUNAT. Lleva facturas, boletas y sus notas de todas las
  * sucursales del mes; las rechazadas por SUNAT no van y las anuladas van marcadas como anuladas y en cero (como en el
- * SIRE). Las notas de crédito van en negativo, igual que en la propuesta del SIRE. Las cuentas son las de la configuración
+ * SIRE). Las notas de crédito restan en pantalla y van en positivo en el .dbf. Las cuentas son las de la configuración
  * contable de la empresa (Concar).
  */
 class VentasDbf

@@ -407,8 +407,8 @@ class SireDbfTest extends FlujoTestCase
         $this->assertEquals([179.76, 32.36, 212.12, 'US$'], $filas['01-724']);
         $this->assertEquals([323.71, 58.27, 381.98, 'US$'], $filas['01-718']);
         $this->assertEquals([40.95, 7.37, 48.32, 'US$'], $filas['08-20']);
-        $this->assertEquals([-101.47, -18.27, -119.74, 'US$'], $filas['07-45']);
-        $this->assertEquals([-186.81, -33.63, -220.44, 'US$'], $filas['07-42']);
+        $this->assertEquals([101.47, 18.27, 119.74, 'US$'], $filas['07-45'], 'La nota de crédito va en positivo: el sistema contable la resta por su tipo.');
+        $this->assertEquals([186.81, 33.63, 220.44, 'US$'], $filas['07-42']);
         $this->assertEquals([100.0, 18.0, 118.0, 'S/'], $filas['01-800'], 'Las ventas en soles no se tocan.');
 
         // Pasarlas a dólares no hace que la auditoría diga que se cambiaron a mano

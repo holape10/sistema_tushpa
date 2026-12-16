@@ -754,6 +754,10 @@ class SireDbf
                 continue;
             }
             $m = $c['montos'];
+            // Las notas de crédito van en positivo, como en compras: el sistema contable las resta por su tipo (07)
+            if (in_array($c['tipo'], SireAuditoria::NOTAS_CREDITO, true)) {
+                $m = array_map(fn ($v) => abs((float) $v), $m);
+            }
             $numero = str_pad($c['numero'], 12, '0', STR_PAD_LEFT);
             $contado = ($c['fpago'] ?? '01') === '01';
             $filas[] = [

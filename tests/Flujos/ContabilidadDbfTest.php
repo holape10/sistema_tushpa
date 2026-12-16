@@ -36,8 +36,8 @@ class ContabilidadDbfTest extends FlujoTestCase
         $this->assertSame(['03', (float) $cab->ccaitv, (float) $cab->ccatvg, (float) $cab->ccaigv, '121201'],
             [trim($b['COD_DOC']), (float) $b['TOTAL'], (float) $b['GRAVADA'], (float) $b['IGV'], trim($b['CTACARGO'])]);
         $n = $filas[$clave($nota)];
-        $this->assertSame(['07', -(float) $this->cabecera($nota)->ccaitv, trim($this->cabecera($factura)->serdoc)],
-            [trim($n['COD_DOC']), (float) $n['TOTAL'], trim($n['SER_DOC_C'])], 'La nota de crédito va en negativo, con su factura');
+        $this->assertSame(['07', (float) $this->cabecera($nota)->ccaitv, trim($this->cabecera($factura)->serdoc)],
+            [trim($n['COD_DOC']), (float) $n['TOTAL'], trim($n['SER_DOC_C'])], 'La nota de crédito va en positivo (el sistema contable la resta por su tipo), con su factura');
         $a = $filas[$clave($anulada)];
         $this->assertSame([1, 0.0], [(int) $a['ANULADA'], (float) $a['TOTAL']], 'La anulada va marcada y en cero');
     }
