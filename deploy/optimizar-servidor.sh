@@ -47,12 +47,12 @@ max_connections = $(( HIJOS * 2 + 50 ))
 # Historial de cambios (binary logs): de fábrica guarda 30 días y llena el disco (~1 GB por día con el padrón de RUC
 # de cada noche). Sin réplicas no hace falta tanto: 3 días. Al reiniciar, MySQL borra solo los que pasaron ese plazo.
 binlog_expire_logs_seconds = 259200
-# Consultas que demoran más de 1 segundo quedan anotadas para saber qué optimizar
+# Consultas que demoran más de 1 segundo quedan anotadas para saber qué optimizar. En la carpeta de MySQL: en /var/log
+# SELinux no le deja escribir y MySQL apaga el registro sin avisar
 slow_query_log = 1
-slow_query_log_file = /var/log/mysql-lentas.log
+slow_query_log_file = /var/lib/mysql/mysql-lentas.log
 long_query_time = 1
 CNF
-touch /var/log/mysql-lentas.log && chown mysql:mysql /var/log/mysql-lentas.log
 # Algunas instalaciones de MySQL no leen la carpeta /etc/my.cnf.d: si los ajustes no se ven, se le agrega al archivo principal
 lee_ajustes() { my_print_defaults mysqld 2>/dev/null | grep -q -- "--innodb_buffer_pool_size=${POOL_MB}M"; }
 if ! lee_ajustes && [ -f /etc/my.cnf ] && ! grep -q '^!includedir /etc/my.cnf.d' /etc/my.cnf; then
@@ -109,4 +109,4 @@ php-fpm -t
 systemctl reload php-fpm
 
 echo
-echo "Listo. Para ver las consultas lentas (más de 1 s):  tail -n 50 /var/log/mysql-lentas.log"
+echo "Listo. Para ver las consultas lentas (más de 1 s):  tail -n 50 /var/lib/mysql/mysql-lentas.log"

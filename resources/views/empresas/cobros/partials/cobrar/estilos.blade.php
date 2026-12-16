@@ -124,6 +124,7 @@
         .mc-caja { background: #fff; border-radius: 16px; width: 100%; max-width: 420px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
         .mc-caja h4 { margin: 0 0 4px; font-weight: 800; color: #c2410c; }
         .mc-prod { font-weight: bold; font-size: 14px; margin-bottom: 10px; }
+        .mc-pres button { display: flex; justify-content: space-between; width: 100%; min-height: 48px; align-items: center; margin-bottom: 8px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; font-weight: 700; font-size: 15px; }
         .mc-motivos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
         .mc-motivo { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 15px; padding: 4px 10px; font-size: 11px; }
         .mc-motivo.activo { background: #f59e0b; border-color: #d97706; color: #fff; }

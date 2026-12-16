@@ -44,6 +44,7 @@
             precios: ini.precios.map(r => ({ key: key++, dia: String(r.dia ?? 0), hora_inicio: r.hora_inicio || '', hora_fin: r.hora_fin || '',
                 precio: r.precio ?? '', activo: r.activo === undefined ? true : (r.activo === true || r.activo === '1' || r.activo === 1) })),
 
+            get conPresentaciones() { return @js(array_map('strval', \App\Models\Producto::CON_PRESENTACIONES)).includes(String(this.tipo)); },
             get usaEquivalente() { return this.tipo == '4' && !!this.umeEquivalente; },
             nombreUnidad(c) { return this.unidades[c] || c || ''; },
             soles(n) { return 'S/ ' + (Number(n) || 0).toFixed(2); },
@@ -103,7 +104,7 @@
             },
 
             agregarPresentacion() {
-                this.presentaciones.push({ key: key++, id: null, umecod: 'BX', nombre: '', factor: '', precio: '', codigo_barra: '', precio2: '', precio3: '', costo: '' });
+                this.presentaciones.push({ key: key++, id: null, umecod: this.tipo == '2' ? 'NIU' : 'BX', nombre: '', factor: '', precio: '', codigo_barra: '', precio2: '', precio3: '', costo: '' });
             },
             sugerido(pr) {
                 const s = (Number(pr.factor) || 0) * (Number(this.precio) || 0);

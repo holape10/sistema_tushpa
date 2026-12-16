@@ -3,6 +3,32 @@
     let carrito = [];
     const CAMBIA_PRECIO = @json(auth()->user()->esAdmin());   // el servidor lo vuelve a revisar
 
+    function agregarAlCarrito(id, nombre, precio, presentacion = null) {
+        const ya = carrito.find(it => it.id === id && it.presentacion === presentacion && !it.cortesia);
+        if (ya) ya.cantidad++; else carrito.push({ id, presentacion, nombre, precio, cantidad: 1, observacion: '' });
+        pintarCarrito();
+    }
+
+    // Vaso, media jarra, jarra…: pregunta cuál antes de agregarlo
+    function elegirPresentacion(card) {
+        const id = Number(card.dataset.id), nombre = card.dataset.nombre, precio = parseFloat(card.dataset.precio);
+        // Con precio 0 solo se vende por sus presentaciones
+        const opciones = (precio > 0 ? [{ id: null, nombre: 'UNIDAD', precio }] : []).concat(JSON.parse(card.dataset.presentaciones));
+        const fondo = document.createElement('div');
+        fondo.className = 'mc-fondo';
+        fondo.innerHTML = '<div class="mc-caja"><h4></h4><div class="mc-prod">¿Qué presentación?</div><div class="mc-pres"></div><div class="mc-botones"><button type="button" class="btn btn-default">Cancelar</button></div></div>';
+        fondo.querySelector('h4').textContent = nombre;
+        opciones.forEach(o => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.append(Object.assign(document.createElement('span'), { textContent: o.nombre }), Object.assign(document.createElement('span'), { textContent: 'S/ ' + fmt(o.precio) }));
+            b.onclick = () => { fondo.remove(); agregarAlCarrito(id, o.id ? nombre + ' - ' + o.nombre : nombre, Number(o.precio), o.id); };
+            fondo.querySelector('.mc-pres').appendChild(b);
+        });
+        fondo.onclick = e => { if (e.target === fondo || e.target.closest('.btn-default')) fondo.remove(); };
+        document.body.appendChild(fondo);
+    }
+
     function pintarCarrito() {
         const tb = el('carrito');
         if (!tb) return;
@@ -60,7 +86,7 @@
     function totalCarrito() {
         BRUTO = Math.round(carrito.reduce((a, it) => a + (it.cortesia ? 0 : it.cantidad * it.precio), 0) * 100) / 100;
         GRATIS = Math.round(carrito.reduce((a, it) => a + (it.cortesia ? it.cantidad * it.precio : 0), 0) * 100) / 100;
-        aplicarPromos(carrito.filter(it => !it.cortesia).map(it => ({ id: it.id, cantidad: it.cantidad, precio: it.precio, base: true })));
+        aplicarPromos(carrito.filter(it => !it.cortesia).map(it => ({ id: it.id, cantidad: it.cantidad, precio: it.precio, base: !it.presentacion })));
         aplicarDescuento();
     }
 

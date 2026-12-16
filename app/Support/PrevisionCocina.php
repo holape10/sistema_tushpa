@@ -25,13 +25,13 @@ class PrevisionCocina
     {
         $fechas = collect(range(1, self::SEMANAS))->map(fn ($s) => $fecha->subWeeks($s)->toDateString())->all();
 
-        // Lo vendido de cada plato (Preparados) en esos mismos días de la semana, sin anuladas ni notas de crédito
+        // Lo vendido de cada plato (Preparados, la jarra cuenta como sus vasos) en esos mismos días de la semana, sin anuladas ni notas de crédito
         $ventas = DB::table('cpe_detalle as d')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'd.IdCpe_cabecera')
             ->join('productos as p', 'p.IdProducto', '=', 'd.IdProducto')
             ->where('c.id_empresa_negocio', $sucursal)->whereNull('c.ccabaj')->where('c.tdocod', '!=', '07')
             ->whereIn('c.ccafem', $fechas)->where('p.promocion', 2)
             ->groupBy('d.IdProducto', 'c.ccafem')
-            ->get(['d.IdProducto', 'c.ccafem', DB::raw('SUM(d.cdecan) as cantidad')]);
+            ->get(['d.IdProducto', 'c.ccafem', DB::raw('SUM(d.cdecan * COALESCE(NULLIF(d.cpe_det_factor, 0), 1)) as cantidad')]);
         $diasConVentas = DB::table('cpe_cabecera')->where('id_empresa_negocio', $sucursal)->whereNull('ccabaj')
             ->whereIn('ccafem', $fechas)->distinct()->count('ccafem');
 

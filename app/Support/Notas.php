@@ -292,14 +292,19 @@ class Notas
         if (! $det->IdProducto) {
             return;
         }
-        $proporcion = (float) $det->cdecan > 0 ? $cantidad / (float) $det->cdecan : 0;
+        // Del almacén salió cantidad x factor (SACO x 50, JARRA = 4 vasos)
+        $base = $cantidad * ((float) ($det->cpe_det_factor ?? 1) ?: 1);
+        // El mismo plato puede ir en varias líneas (un vaso y una jarra): su kardex las junta, así que se devuelve la parte de esta
+        $vendido = (float) DB::table('cpe_detalle')->where('IdCpe_cabecera', $cab->IdCpe_cabecera)->where('IdProducto', $det->IdProducto)
+            ->sum(DB::raw('cdecan * COALESCE(NULLIF(cpe_det_factor, 0), 1)'));
+        $proporcion = $vendido > 0 ? min(1, $base / $vendido) : 0;
         $salidas = DB::table('movimientos_productos')->where('IdCpe_cabecera', $cab->IdCpe_cabecera)->where('mov_tip', 'E')
             ->where(fn ($w) => $w->where('IdProducto', $det->IdProducto)->orWhere('IdProducto_rel', $det->IdProducto))
             ->orderBy('mov_pro_id')->get();
 
         // Un producto simple puede haber salido de varios lotes: se devuelve primero al último lote del que salió
         $simple = $salidas->where('IdProducto', $det->IdProducto)->whereNull('IdProducto_rel');
-        $falta = $cantidad;
+        $falta = $base;
         foreach ($simple->reverse() as $s) {
             if ($falta <= 0) {
                 break;

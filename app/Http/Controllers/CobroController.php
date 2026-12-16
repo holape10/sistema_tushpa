@@ -300,8 +300,10 @@ class CobroController extends Controller
         if ($request->boolean('enviar_cocina')) {
             try {
                 $nombres = DB::table('productos')->whereIn('IdProducto', collect($datos['items'])->pluck('id')->filter())->pluck('pronom', 'IdProducto');
+                $presentaciones = ProductoPresentacion::whereIn('id_presentacion', collect($datos['items'])->pluck('presentacion')->filter())->pluck('nombre', 'id_presentacion');
                 $lineas = collect($datos['items'])->filter(fn ($i) => ! empty($i['id']))->map(fn ($i) => [
-                    'IdProducto' => (int) $i['id'], 'nombre' => $nombres[$i['id']] ?? '', 'cantidad' => (float) $i['cantidad'],
+                    'IdProducto' => (int) $i['id'], 'cantidad' => (float) $i['cantidad'],
+                    'nombre' => ($nombres[$i['id']] ?? '').(isset($presentaciones[$i['presentacion'] ?? 0]) ? ' - '.$presentaciones[$i['presentacion']] : ''),
                     'observacion' => $i['observacion'] ?? null,
                 ])->values()->all();
                 $destino = 'PUNTO DE VENTA';

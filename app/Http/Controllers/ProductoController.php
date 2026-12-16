@@ -290,7 +290,7 @@ class ProductoController extends Controller
     }
 
     /**
-     * Presentaciones (solo productos que se venden tal cual) y precios dinámicos (todo lo que se vende).
+     * Presentaciones (productos que se venden tal cual y preparados: vaso, media jarra, jarra) y precios dinámicos (todo lo que se vende).
      * Las presentaciones se actualizan por id y las quitadas quedan inactivas, porque una proforma puede usarlas.
      */
     private function guardarExtras(Request $request, Producto $producto): void
@@ -307,7 +307,7 @@ class ProductoController extends Controller
         }
 
         $vigentes = [];
-        if ($tipo === 0) {
+        if (in_array($tipo, Producto::CON_PRESENTACIONES, true)) {
             $unidades = UnidadMedida::pluck('umenom', 'umecod');
             $conPrecios = Schema::hasColumn('producto_presentacion', 'precio2');
             // Vacío o 0 = no tiene (se usa el de la unidad x factor)
@@ -389,7 +389,7 @@ class ProductoController extends Controller
         if ($error = $this->errorDigemidRepetido($request, null)) {
             return back()->withInput()->withErrors(['codigo_digemid' => $error]);
         }
-        if ($error = $this->errorCodigos($request, null, (int) $request->promocion === 0)) {
+        if ($error = $this->errorCodigos($request, null, in_array((int) $request->promocion, Producto::CON_PRESENTACIONES, true))) {
             return back()->withInput()->withErrors(['codigo_barra' => $error]);
         }
 
@@ -531,7 +531,7 @@ class ProductoController extends Controller
         if ($error = $this->errorDigemidRepetido($request, $producto)) {
             return back()->withInput()->withErrors(['codigo_digemid' => $error]);
         }
-        if ($error = $this->errorCodigos($request, $producto, $tipo === 0)) {
+        if ($error = $this->errorCodigos($request, $producto, in_array($tipo, Producto::CON_PRESENTACIONES, true))) {
             return back()->withInput()->withErrors(['codigo_barra' => $error]);
         }
 

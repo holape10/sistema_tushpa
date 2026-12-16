@@ -15,7 +15,7 @@
 
     async function registrarDirecta(body, contado, restaurar) {
         const datos = Object.assign({}, body, {
-            items: carrito.map(it => ({ id: it.id, cantidad: it.cantidad, precio: it.precio, observacion: it.observacion || null,
+            items: carrito.map(it => ({ id: it.id, presentacion: it.presentacion || null, cantidad: it.cantidad, precio: it.precio, observacion: it.observacion || null,
                 ...(it.cortesia ? { cortesia: 1, motivo_cortesia: it.motivo } : {}) })),
             enviar_cocina: el('enviar_cocina').checked ? 1 : 0,
         });
@@ -62,10 +62,8 @@
         document.addEventListener('click', e => {
             const card = e.target.closest('.product-item-kiosko');
             if (card) {
-                const id = Number(card.dataset.id);
-                const ya = carrito.find(it => it.id === id && !it.cortesia);
-                if (ya) ya.cantidad++; else carrito.push({ id, nombre: card.dataset.nombre, precio: parseFloat(card.dataset.precio), cantidad: 1, observacion: '' });
-                pintarCarrito();
+                if (card.dataset.presentaciones) elegirPresentacion(card);
+                else agregarAlCarrito(Number(card.dataset.id), card.dataset.nombre, parseFloat(card.dataset.precio));
                 return;
             }
             const cat = e.target.closest('.cat-btn');

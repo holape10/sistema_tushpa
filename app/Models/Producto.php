@@ -21,6 +21,9 @@ class Producto extends Model
     /** Servicio (mano de obra, transporte, alquiler…): se vende y factura como un producto, pero no lleva stock ni kardex */
     public const SERVICIO = 9;
 
+    /** Tipos que se venden en varias presentaciones: productos (SACO x 50) y preparados (vaso, jarra: la receta x factor) */
+    public const CON_PRESENTACIONES = [0, 2];
+
     /** Tipos que no aparecen en las pantallas de venta: insumos y opciones */
     public const NO_VENDIBLES = [4, self::OPCION];
 
