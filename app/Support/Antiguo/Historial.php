@@ -433,6 +433,17 @@ class Historial
         }
     }
 
+    /** Nombre de otra sucursal que ya tiene comprobantes con esa serie (null si ninguna) */
+    private function sucursalConSerie(string $tdocod, string $serie): ?string
+    {
+        $id = DB::table('cpe_cabecera')->where('tdocod', $tdocod)->where('serdoc', $serie)
+            ->whereIn('id_empresa_negocio', DB::table('empresa_negocios')->where('IdEmpresa', $this->user->IdEmpresa)
+                ->where('id_empresa_negocio', '!=', $this->user->id_empresa_negocio)->select('id_empresa_negocio'))
+            ->value('id_empresa_negocio');
+
+        return $id ? (string) DB::table('empresa_negocios')->where('id_empresa_negocio', $id)->value('nombre_comercial') : null;
+    }
+
     /**
      * Los correlativos continúan después del último número importado. Si la sucursal aún no emitió con su serie
      * configurada, adopta la serie del sistema antiguo (así F001 sigue en 318 y no vuelve a 1).
@@ -460,6 +471,12 @@ class Historial
             // La serie que la sucursal usaba en el sistema antiguo (así cada sucursal sigue con la suya: F001, F002…)
             [$campoSerie, $campoNumero] = self::SERIES_ANTIGUAS[$c['serie']] ?? [null, null];
             $serieAntigua = $legado && $campoSerie ? strtoupper(trim((string) ($legado->$campoSerie ?? ''))) : '';
+            // Otra sucursal ya tiene comprobantes con esa serie: adoptarla repetiría números ante SUNAT
+            if ($deVenta && $serieAntigua !== '' && $serieAntigua !== $serieActual && ($otra = $this->sucursalConSerie($tdocod, $serieAntigua))) {
+                $this->aviso("{$c['nombre']}: el sistema antiguo usaba la serie {$serieAntigua}, que ya es de la sucursal {$otra}; se mantiene {$serieActual}.");
+
+                continue;
+            }
             if ($serieAntigua !== '' && preg_match($c['regex'], $serieAntigua)) {
                 if ($usada && $serieAntigua !== $serieActual) {
                     $this->aviso("{$c['nombre']}: el sistema antiguo usaba la serie {$serieAntigua} y aquí ya se emitió con {$serieActual}; se mantiene {$serieActual}.");
@@ -494,6 +511,11 @@ class Historial
             $mayor = $candidatas->sortByDesc('n')->first();
             if ($usada) {
                 $this->aviso("{$c['nombre']}: el sistema antiguo usaba la serie {$mayor->serdoc} y aquí ya se emitió con {$serieActual}; se mantiene {$serieActual}.");
+
+                continue;
+            }
+            if ($otra = $this->sucursalConSerie($tdocod, (string) $mayor->serdoc)) {
+                $this->aviso("{$c['nombre']}: la serie {$mayor->serdoc} ya es de la sucursal {$otra}; se mantiene {$serieActual}.");
 
                 continue;
             }

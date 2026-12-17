@@ -60,4 +60,20 @@ class StockSucursalesTest extends FlujoTestCase
 
         $this->getJson(route('pv.stock_sucursales', $ajeno))->assertNotFound();
     }
+
+    public function test_si_vende_solo_con_stock_el_buscador_no_muestra_lo_agotado(): void
+    {
+        $hay = $this->producto('SANDALIA COVA 28', 15, 4);
+        $agotado = $this->producto('SANDALIA COVA 37', 15, 0);
+        $combo = $this->producto('SANDALIA COVA DUO', 28, 0);
+        DB::table('productos')->where('IdProducto', $combo->IdProducto)->update(['promocion' => 6]);
+        $buscar = fn (array $con) => array_column($this->getJson(route('pos.productos', $con))->assertOk()->json(), 'id');
+
+        $this->assertCount(3, $buscar(['q' => 'sandalia']), 'Si vende sin stock se ve todo, como siempre.');
+
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['control_stock' => 'productos']);
+        $this->assertEqualsCanonicalizing([$hay->IdProducto, $combo->IdProducto], $buscar(['q' => 'sandalia']));
+        $this->assertSame([$agotado->IdProducto], $buscar(['codigo' => $agotado->procod]), 'Con el lector llega, para avisar que no hay.');
+        $this->get(route('pv.index'))->assertOk()->assertSee('soloConStock: true', false);
+    }
 }

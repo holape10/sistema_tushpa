@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\Schema;
 class CatalogoVenta
 {
     /**
+     * En una sucursal que vende solo con stock no salen los productos sin stock (los platos y combos sí: no llevan stock propio);
+     * por código exacto sí llega, para que la caja diga que no hay en vez de "no existe".
+     *
      * Con $codigo busca el código exacto: código interno, código de barras del producto o de una presentación
      * (en ese caso la presentación llega preseleccionada). Con $q busca por nombre o código.
      */
@@ -36,7 +39,8 @@ class CatalogoVenta
             ->when($codigo !== '', fn ($w) => $w->where(fn ($x) => $x->where('productos.procod', $codigo)
                 ->orWhere('productos.codigo_barra', $codigo)
                 ->when($presentacion, fn ($y) => $y->orWhere('productos.IdProducto', $presentacion->IdProducto))))
-            ->when($codigo === '', function ($w) use ($q) {
+            ->when($codigo === '', function ($w) use ($q, $sucursal) {
+                self::soloConStock($w, (int) $sucursal);
                 // Cada palabra debe aparecer en el nombre (sirve para la voz: "inca kola 500")
                 // Botica: también por principio activo ("paracetamol" trae todas las marcas que lo tienen)
                 $botica = Farmacia::disponible();
@@ -99,9 +103,20 @@ class CatalogoVenta
             return [];
         }
         $productos = self::porIds($user, $ids);
+        if (ControlStock::nivel($sucursal) !== 'libre') {
+            $productos = $productos->reject(fn ($p) => $p['stock'] !== null && $p['stock'] <= 0);
+        }
 
         // En el orden de más a menos vendido (los que ya no existen o se desactivaron no salen)
         return collect($ids)->map(fn ($id) => $productos[$id] ?? null)->filter()->values()->all();
+    }
+
+    /** Deja fuera los productos sin stock si la sucursal vende solo con stock */
+    private static function soloConStock($consulta, int $sucursal): void
+    {
+        if (ControlStock::nivel($sucursal) !== 'libre') {
+            $consulta->where(fn ($w) => $w->where('productos.promocion', '<>', 0)->orWhere('producto_stock.stock', '>', 0));
+        }
     }
 
     /** El stock que se muestra al vender es el del almacén de esta caja (o el predeterminado) */

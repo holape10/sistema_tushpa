@@ -17,6 +17,8 @@
             comprobantes: @json($comprobantes),
             tdocodPred: @json($negocio->tdocod_pred ?? '13'),
             soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
+            // Sucursal que vende solo con stock: lo que no tiene no entra a la venta
+            soloConStock: @json(($negocio->control_stock ?? 'libre') !== 'libre'),
             estadopagos: @json($estadopagos),
             medios: @json($mediospagos),
             documentos: @json($documentos),
@@ -116,7 +118,7 @@
                 </button>
             </template>
             <p x-show="!resultados.length && !buscando" class="px-4 py-6 text-center text-sm text-slate-400">
-                No se encontró “<span x-text="busqueda"></span>”.
+                No se encontró “<span x-text="busqueda"></span>”<span x-show="cfg.soloConStock"> con stock</span>.
             </p>
         </div>
     </div>

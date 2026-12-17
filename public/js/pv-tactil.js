@@ -61,7 +61,7 @@ document.addEventListener('alpine:init', () => {
         // ---------- Calculados ----------
         get visibles() {
             const palabras = norm(this.busqueda).split(/\s+/).filter(Boolean);
-            return this.catalogo.filter(p => (this.cat === null || palabras.length || p.cat === this.cat)
+            return this.catalogo.filter(p => !this.agotado(p) && (this.cat === null || palabras.length || p.cat === this.cat)
                 && palabras.every(w => p._q.includes(w)));
         },
         get total() { return r2(this.carrito.reduce((s, it) => s + this.totalDe(it), 0)); },
@@ -100,6 +100,8 @@ document.addEventListener('alpine:init', () => {
         num(n) { return (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
         nombreComprobante(c) { return NOMBRES[c] || c; },
         colorCat(c) { return colores[c] || '#cbd5e1'; },
+        /** Sucursal que vende solo con stock: lo que no tiene no se muestra ni entra al pedido */
+        agotado(p) { return CFG.soloConStock && p.stock !== null && p.stock <= 0; },
         cantidadEn(id) { return this.carrito.filter(it => it.id === id).reduce((s, it) => s + it.cant, 0); },
 
         // ---------- Pedido ----------
@@ -126,6 +128,7 @@ document.addEventListener('alpine:init', () => {
         },
         /** Tocar un producto: en celular se pone la cantidad (y el precio) de una vez; en PC se agrega directo */
         tocar(p, pres) {
+            if (this.agotado(p)) { this.sonido(false); this.aviso(p.nombre + ': sin stock.', 'error'); return; }
             if (pres === undefined && CFG.soloPresentaciones && p.pres.length === 1) pres = p.pres[0];
             if (pres === undefined && p.pres.length) { this.elegir = p; return; }
             if (!window.matchMedia('(max-width: 767px)').matches) { this.agregar(p, pres ?? null); return; }

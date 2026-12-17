@@ -134,7 +134,7 @@ class ImportarAntiguoController extends Controller
 
         return view('empresas.importar.index', [
             'paso' => 2, 'bd' => $bd, 'resumen' => $imp->resumen(), 'sucursales' => $sucursales, 'suc' => $suc,
-            'nuevas' => $nuevas, 'temporal' => str_starts_with($bd, 'antiguo_'),
+            'nuevas' => $nuevas, 'importadas' => $this->yaImportadas(), 'temporal' => str_starts_with($bd, 'antiguo_'),
             'mismoRuc' => $imp->mismoRuc(Auth::user(), $suc),
         ]);
     }
@@ -200,6 +200,13 @@ class ImportarAntiguoController extends Controller
         return view('empresas.importar.index', ['paso' => 3, 'bd' => (string) ($datos['bd'] ?? ''), 'resultado' => $datos['resultado'] ?? [],
             'nuevas' => $this->sucursalesNuevas(), 'nombresAntiguas' => collect($datos['nombres'] ?? []),
             'temporal' => str_starts_with((string) ($datos['bd'] ?? ''), 'antiguo_')]);
+    }
+
+    /** @return list<int> sucursales que ya tienen el historial del sistema antiguo */
+    private function yaImportadas(): array
+    {
+        return DB::table('cpe_cabecera')->where('ped_tip', 'ANTIGUO')->whereIn('id_empresa_negocio', array_keys($this->sucursalesNuevas()))
+            ->distinct()->pluck('id_empresa_negocio')->map(fn ($id) => (int) $id)->all();
     }
 
     /** @return array<int, string> id => nombre de las sucursales de la empresa (la del usuario primero) */

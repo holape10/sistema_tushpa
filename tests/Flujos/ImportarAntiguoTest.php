@@ -2,6 +2,7 @@
 
 namespace Tests\Flujos;
 
+use App\Http\Controllers\SucursalController;
 use App\Models\Empresa;
 use App\Models\Producto;
 use App\Support\Antiguo\Importador;
@@ -9,6 +10,7 @@ use App\Support\Colas;
 use App\Support\MenusUsuarios;
 use App\Support\Procesos;
 use App\Support\Seguridad\Dispositivos;
+use App\Support\SucursalNueva;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 
@@ -540,5 +542,32 @@ class ImportarAntiguoTest extends FlujoTestCase
         } finally {
             Dispositivos::$enPruebas = false;
         }
+    }
+
+    /** Importaron todo con una sola sucursal y después crearon la otra copiando los productos: se importa solo la que falta */
+    public function test_la_sucursal_creada_despues_recibe_lo_suyo_sin_duplicar_ni_repetir_series(): void
+    {
+        $this->get(route('importar.revisar', ['bd' => $this->base]))->assertOk()->assertSee('El sistema antiguo tiene 2 sucursales y aquí hay 1');
+        $this->importar();
+        $principal = fn () => [DB::table('cpe_cabecera')->where('id_empresa_negocio', $this->sucursal)->count(),
+            DB::table('productos')->where('id_empresa_negocio', $this->sucursal)->count(), (float) $this->importado('CEMENTO SOL')->propun];
+        $antes = $principal();
+        $negocio = DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->first();
+        $series = ['FseEmpresa' => 'F009', 'BseEmpresa' => 'B009'];
+        foreach (SucursalController::SERIES as $c) {
+            $series[$c['serie']] ??= 'X009';
+        }
+        $otra = (int) SucursalNueva::crear($this->usuario, ['nombre_comercial' => 'SEGUNDO PISO', 'direccion' => 'JR. 2', 'ubigeo' => '160101'] + $series, $this->sucursal)->id_empresa_negocio;
+        $copiados = DB::table('productos')->where('id_empresa_negocio', $otra)->count();
+        // En el sistema antiguo las dos tenían puesta la misma serie de boletas
+        DB::connection(Importador::CONEXION)->table('empresa_negocios')->where('id_empresa_negocio', 22)->update(['BseEmpresa' => $negocio->BseEmpresa, 'BnuEmpresa' => '100']);
+
+        $this->get(route('importar.revisar', ['bd' => $this->base]))->assertOk()->assertSee('(ya importada)')->assertSee('déjala en «No importar»', false);
+        $r = Importador::porSucursales($this->usuario, [22 => $otra], ['secciones' => array_keys(Importador::SECCIONES), 'dia0' => 'domingo']);
+
+        $this->assertSame($antes, $principal(), 'La que ya estaba importada no cambia.');
+        $this->assertSame($copiados, DB::table('productos')->where('id_empresa_negocio', $otra)->count(), 'Los productos copiados se reconocen: '.implode(' | ', $r[22]['avisos']));
+        $this->assertSame('B009', DB::table('empresa_negocios')->where('id_empresa_negocio', $otra)->value('BseEmpresa'), 'No repite la serie de la principal.');
+        $this->assertSame(0, DB::table('cpe_cabecera')->where('id_empresa_negocio', $otra)->whereIn('serdoc', ['B002', 'F002'])->count());
     }
 }

@@ -196,6 +196,11 @@ document.addEventListener('alpine:init', () => {
         // ---------- Carrito ----------
         /** @param pres undefined = si tiene presentaciones se pregunta; null = unidad base; objeto = esa presentación */
         agregar(p, cantidad = null, pres) {
+            if (CFG.soloConStock && p.stock !== null && p.stock !== undefined && p.stock <= 0) {
+                this.sonido(false);
+                this.aviso(p.nombre + ': sin stock.', 'error');
+                return;
+            }
             const cant = cantidad ?? this.cantidadPendiente ?? 1;
             this.cantidadPendiente = 1;
 

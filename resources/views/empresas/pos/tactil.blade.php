@@ -31,6 +31,7 @@
             comprobantes: @json($comprobantes),
             tdocodPred: @json($negocio->tdocod_pred ?? '13'),
             soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
+            soloConStock: @json(($negocio->control_stock ?? 'libre') !== 'libre'),
             // Redondeo automático del total de cada línea a 10 céntimos: '' (no), CERCANO o ABAJO
             redondeo: @json((string) ($negocio->redondeo_linea ?? '')),
             contado: @json($contado),

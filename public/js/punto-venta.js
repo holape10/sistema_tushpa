@@ -546,6 +546,11 @@ document.addEventListener('alpine:init', () => {
          */
         agregar(p, editar = true, pres, cantidad = 1, precioElegido = null) {
             if (this.edicion?.soloCabecera) { this.aviso('En esta venta los productos no cambian (es de mesa o tiene descuento o cortesía).', 'error'); return; }
+            if (CFG.soloConStock && !this.edicion && p.stock !== null && p.stock !== undefined && p.stock <= 0) {
+                this.sonido(false);
+                this.aviso(p.nombre + ': sin stock.', 'error');
+                return;
+            }
             if (pres === undefined) {
                 if (this.hayQueElegir(p)) { this.abrirElegir(p, editar); return; }
                 pres = null;

@@ -136,7 +136,7 @@
                             </span>
                         </button>
                     </template>
-                    <p x-show="!resultados.length && !buscando" class="px-5 py-6 text-center text-slate-400">No se encontró “<span x-text="busqueda"></span>”.</p>
+                    <p x-show="!resultados.length && !buscando" class="px-5 py-6 text-center text-slate-400">No se encontró “<span x-text="busqueda"></span>”<span x-show="cfg.soloConStock"> con stock</span>.</p>
                 </div>
             </div>
 
@@ -924,6 +924,8 @@
         comprobantes: @json($comprobantes),
         tdocodPred: @json($negocio->tdocod_pred ?? '13'),
         soloPresentaciones: @json((bool) ($negocio->solo_presentaciones ?? false)),
+        // Sucursal que vende solo con stock: lo que no tiene no entra a la venta
+        soloConStock: @json(($negocio->control_stock ?? 'libre') !== 'libre'),
         // Redondeo automático del total de cada línea a 10 céntimos: '' (no), CERCANO o ABAJO
         redondeo: @json((string) ($negocio->redondeo_linea ?? '')),
         // Columna "Bonif.": la línea marcada va gratis (operación gratuita ante SUNAT)

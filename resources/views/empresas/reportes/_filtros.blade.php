@@ -42,6 +42,13 @@
             @foreach ($tipos as $c => $n)<option value="{{ $c }}" @selected(request('tipo') === $c)>{{ $n }}</option>@endforeach
         </select></label>
 @endif
+@if (in_array('fecha_por', $usa, true))
+    <label class="text-sm">Fecha de
+        <select name="fecha_por" class="block rounded-lg border-gray-300 text-sm">
+            <option value="">Emisión</option>
+            <option value="ingreso" @selected(request('fecha_por') === 'ingreso')>Ingreso de mercadería</option>
+        </select></label>
+@endif
 @if (in_array('estado', $usa, true))
     <label class="text-sm">Estado
         <select name="estado" class="block rounded-lg border-gray-300 text-sm">

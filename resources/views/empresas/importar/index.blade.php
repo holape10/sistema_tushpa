@@ -98,16 +98,28 @@
                 <p class="text-xs text-gray-500 mt-1 mb-3">Se importan todas a la vez: primero productos, clientes y usuarios de todas; luego el historial de cada una
                     (así cada venta queda con su vendedor aunque sea de otra sucursal). Si falta una sucursal, créala antes en <a href="{{ route('sucursales.index') }}" class="text-indigo-600 font-semibold">Sucursales</a>.</p>
                 @error('mapa')<p class="mb-2 text-sm font-semibold text-rose-600">{{ $message }}</p>@enderror
-                @php $propuestas = array_keys($nuevas); @endphp
+                @php
+                    $propuestas = array_keys($nuevas);
+                    // Sucursales creadas después de importar: solo se proponen las que faltan
+                    $faltan = $importadas && array_diff($propuestas, $importadas);
+                @endphp
+                @if (count($sucursales) > count($nuevas))
+                    <p class="mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 text-sm font-semibold">⚠️ El sistema antiguo tiene {{ count($sucursales) }} sucursales y aquí hay {{ count($nuevas) }}.
+                        Crea las que faltan en <a href="{{ route('sucursales.index') }}" class="underline">Sucursales</a> antes de importar.</p>
+                @elseif ($faltan)
+                    <p class="mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 text-sm font-semibold">Ya importaste {{ implode(', ', array_map(fn ($id) => $nuevas[$id], $importadas)) }}:
+                        déjala en «No importar» y revisa las demás.</p>
+                @endif
                 <div class="space-y-2">
                     @foreach ($sucursales as $i => $s)
+                        @php $propuesta = $faltan && in_array($propuestas[$i] ?? null, $importadas, true) ? null : ($propuestas[$i] ?? null); @endphp
                         <div class="grid sm:grid-cols-2 gap-2 items-center rounded-xl bg-gray-50 px-4 py-3">
                             <p class="text-sm text-gray-700"><span class="text-xs text-gray-400">Sistema antiguo:</span>
                                 <strong>{{ $s['nombre'] }}</strong>{{ $s['ruc'] ? ' · RUC '.$s['ruc'] : '' }}</p>
                             <select name="mapa[{{ $s['id'] }}]" class="h-11 rounded-xl border-gray-300 text-sm">
                                 <option value="">— No importar —</option>
                                 @foreach ($nuevas as $id => $nombre)
-                                    <option value="{{ $id }}" @selected(old('mapa.'.$s['id'], $propuestas[$i] ?? null) == $id)>→ {{ $nombre }}</option>
+                                    <option value="{{ $id }}" @selected(old('mapa.'.$s['id'], $propuesta) == $id)>→ {{ $nombre }}{{ in_array($id, $importadas, true) ? ' (ya importada)' : '' }}</option>
                                 @endforeach
                             </select>
                         </div>

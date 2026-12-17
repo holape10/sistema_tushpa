@@ -26,6 +26,7 @@ class Reportes
         'ventas-detallado' => ['Ventas Detallado', 'Ventas', 'Cada comprobante con los productos que llevó: código, unidad, cantidad, precio y total.', 'fa-list-ul'],
         'ventas-producto' => ['Ventas por Producto', 'Ventas', 'Cantidades e importes por producto.', 'fa-box'],
         'ventas-producto-detalle' => ['Ventas por Producto Detallado', 'Ventas', 'Cada venta de cada producto con su fecha, comprobante y cliente (busca un producto o una categoría).', 'fa-boxes-packing'],
+        'ventas-ingreso' => ['Ventas por Ingreso de Mercadería', 'Ventas', 'De lo que te ingresó en esas fechas: cuánto se vendió desde que llegó y cuánto queda.', 'fa-truck-ramp-box'],
         'productos-ranking' => ['Productos (+/-) Vendidos', 'Ventas', 'Los más y los menos vendidos (incluye los que no se vendieron).', 'fa-ranking-star'],
         'rentabilidad' => ['Rentabilidad', 'Ventas', 'Ventas, costo, utilidad y margen.', 'fa-chart-line'],
         // Formatos oficiales: tienen su propia pantalla (ReporteController::registroSunat), no pasan por generar()
@@ -64,6 +65,7 @@ class Reportes
             'ventas-detallado' => self::detallado($f),
             'ventas-producto' => self::porProducto($f),
             'ventas-producto-detalle' => self::productoDetallado($f),
+            'ventas-ingreso' => self::porIngreso($f),
             'productos-ranking' => self::ranking($f),
             'rentabilidad' => self::rentabilidad($f),
             'compras' => self::compras($f),
@@ -74,7 +76,7 @@ class Reportes
         [$r['titulo'], $r['grupo'], $r['descripcion'], $r['icono']] = self::CATALOGO[$clave];
         $r['totales'] ??= self::sumar($r['columnas'], $r['filas']);
         // Filtros comunes de todos los reportes de ventas
-        if ($r['grupo'] === 'Ventas') {
+        if ($r['grupo'] === 'Ventas' && $clave !== 'ventas-ingreso') {
             $r['usa'] = array_values(array_unique(array_merge(['vendedor', 'tipo', 'medio', 'cliente', 'jornada'], $r['usa'] ?? [])));
         }
 
@@ -396,6 +398,56 @@ class Reportes
             'filas' => $filas, 'usa' => ['categoria'], 'grafico' => ['etiqueta' => 'producto', 'valor' => 'total']];
     }
 
+    /**
+     * Las fechas son de INGRESO de la mercadería (la de la compra, no la de emisión de su factura): lo que llegó en esos
+     * días y lo que se vendió de cada producto desde que llegó hasta hoy. Cantidades en la unidad del producto.
+     */
+    private static function porIngreso(array $f): array
+    {
+        $texto = trim((string) ($f['producto'] ?? ''));
+        $compras = DB::table('compras_detalle as d')->join('compras_cabecera as c', 'c.com_cab_id', '=', 'd.com_cab_id')
+            ->join('productos as p', 'p.IdProducto', '=', 'd.pro_id')->leftJoin('categorias as cat', 'cat.cat_id', '=', 'p.cat_id')
+            ->leftJoin('proveedor as pr', 'pr.prov_id', '=', 'c.prov_id')
+            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween(DB::raw(self::INGRESO), [$f['desde'], $f['hasta']])
+            ->where('c.est_compra', 'Registrado')->where(fn ($w) => $w->whereNull('c.en_transito')->orWhere('c.en_transito', 0))
+            ->when(! empty($f['categoria']), fn ($w) => $w->where('p.cat_id', $f['categoria']))
+            ->when($texto !== '', fn ($w) => $w->where(fn ($x) => $x->where('p.procod', $texto)->orWhere('p.pronom', 'like', '%'.$texto.'%')
+                ->orWhere('pr.prov_raz', 'like', '%'.$texto.'%')))
+            ->groupBy('p.IdProducto', 'p.procod', 'p.pronom', 'cat.cat_nom')
+            ->select('p.IdProducto', 'p.procod', 'p.pronom', 'cat.cat_nom', DB::raw('MIN('.self::INGRESO.') as ingreso'),
+                DB::raw('SUM(d.cantidad * COALESCE(NULLIF(d.factor, 0), 1)) as entro'), DB::raw("GROUP_CONCAT(DISTINCT pr.prov_raz SEPARATOR ', ') as proveedor"))
+            ->orderBy('ingreso')->orderBy('p.pronom')->get();
+
+        // Lo vendido de cada producto por día, para contar solo desde que llegó el suyo
+        $ventas = collect();
+        $stock = collect();
+        foreach ($compras->pluck('IdProducto')->chunk(1000) as $ids) {
+            $ventas = $ventas->concat(DB::table('cpe_detalle as d')->join('cpe_cabecera as c', 'c.IdCpe_cabecera', '=', 'd.IdCpe_cabecera')
+                ->whereIn('d.IdProducto', $ids)->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereNull('c.ccabaj')->where('c.ccafem', '>=', $f['desde'])
+                ->groupBy('d.IdProducto', 'c.ccafem')
+                ->selectRaw('d.IdProducto, c.ccafem, SUM('.self::SIGNO_CANT.' * d.cdecan * COALESCE(NULLIF(d.cpe_det_factor, 0), 1)) as cantidad, SUM('.self::SIGNO.' * d.cdevve) as total')
+                ->get());
+            $stock = $stock->union(DB::table('producto_stock')->whereIn('IdProducto', $ids)->groupBy('IdProducto')->selectRaw('IdProducto, SUM(stock) as stock')->pluck('stock', 'IdProducto'));
+        }
+        $ventas = $ventas->groupBy('IdProducto');
+        $filas = $compras->map(function ($p) use ($ventas, $stock) {
+            $suyas = ($ventas[$p->IdProducto] ?? collect())->where('ccafem', '>=', $p->ingreso);
+            $vendido = (float) $suyas->sum('cantidad');
+            $queda = (float) ($stock[$p->IdProducto] ?? 0);
+            $habia = $vendido + max(0, $queda);
+
+            return ['ingreso' => $p->ingreso, 'codigo' => $p->procod, 'producto' => $p->pronom, 'categoria' => $p->cat_nom ?? '—', 'proveedor' => $p->proveedor ?? '—',
+                'entro' => (float) $p->entro, 'vendido' => $vendido, 'total' => (float) $suyas->sum('total'), 'queda' => $queda,
+                'avance' => $habia > 0 ? max(0, $vendido) / $habia * 100 : 0];
+        })->all();
+
+        return ['columnas' => ['ingreso' => ['Ingresó', 'date'], 'codigo' => ['Código', 'text'], 'producto' => ['Producto', 'text'], 'categoria' => ['Categoría', 'text'],
+            'proveedor' => ['Proveedor', 'text'], 'entro' => ['Entró', 'num'], 'vendido' => ['Vendido desde que llegó', 'num'], 'total' => ['Vendido S/', 'money'],
+            'queda' => ['Stock hoy', 'num'], 'avance' => ['% vendido', 'pct']],
+            'filas' => $filas, 'usa' => ['categoria', 'producto'], 'grafico' => ['etiqueta' => 'producto', 'valor' => 'total'],
+            'nota' => 'Las fechas son de ingreso de la mercadería (Compras), no de la venta ni de la emisión de la factura.'];
+    }
+
     private static function ranking(array $f): array
     {
         $orden = ($f['orden'] ?? 'mas') === 'menos' ? 'asc' : 'desc';
@@ -449,26 +501,35 @@ class Reportes
 
     // ================================================================== COMPRAS
 
+    /** Fecha en que entró la mercadería; las compras que no la tienen usan la de emisión */
+    private const INGRESO = 'COALESCE(c.com_fec_ing, c.com_fec)';
+
+    /** Las compras se buscan por la fecha de emisión del comprobante o por la de ingreso de la mercadería */
+    private static function fechaCompra(array $f): string
+    {
+        return ($f['fecha_por'] ?? '') === 'ingreso' ? self::INGRESO : 'c.com_fec';
+    }
+
     private static function compras(array $f): array
     {
         $rows = DB::table('compras_cabecera as c')->leftJoin('proveedor as p', 'p.prov_id', '=', 'c.prov_id')
-            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween('c.com_fec', [$f['desde'], $f['hasta']])
+            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween(DB::raw(self::fechaCompra($f)), [$f['desde'], $f['hasta']])
             ->when(($f['estado'] ?? 'vigentes') === 'vigentes', fn ($w) => $w->where('c.est_compra', 'Registrado'))
             ->when(($f['estado'] ?? '') === 'anuladas', fn ($w) => $w->where('c.est_compra', 'Anulado'))
-            ->orderBy('c.com_fec')->select('c.*', 'p.prov_ruc', 'p.prov_raz')->get();
+            ->orderByRaw(self::fechaCompra($f))->select('c.*', 'p.prov_ruc', 'p.prov_raz')->get();
         $filas = $rows->map(function ($c) {
             $tc = $c->mon_id === 'USD' ? (float) $c->tip_cam : 1;
 
-            return ['fecha' => $c->com_fec, 'tipo' => self::TIPOS[$c->tdocod] ?? $c->tdocod, 'numero' => $c->com_doc_ser.'-'.$c->com_doc_num,
+            return ['fecha' => $c->com_fec, 'ingreso' => $c->com_fec_ing, 'tipo' => self::TIPOS[$c->tdocod] ?? $c->tdocod, 'numero' => $c->com_doc_ser.'-'.$c->com_doc_num,
                 'ruc' => $c->prov_ruc, 'proveedor' => $c->prov_raz, 'moneda' => $c->mon_id, 'subtotal' => round((float) $c->subtot_com * $tc, 2),
                 'igv' => round((float) $c->igv_com * $tc, 2), 'total' => round((float) $c->total_com * $tc, 2), 'condicion' => (float) $c->tot_cre > 0 ? 'CRÉDITO' : 'CONTADO',
                 'saldo' => round((float) $c->saldofactura * $tc, 2), 'estado' => $c->est_compra];
         })->all();
 
-        return ['columnas' => ['fecha' => ['Fecha', 'date'], 'tipo' => ['Tipo', 'text'], 'numero' => ['Número', 'text'], 'ruc' => ['RUC', 'text'],
+        return ['columnas' => ['fecha' => ['Emisión', 'date'], 'ingreso' => ['Ingreso', 'date'], 'tipo' => ['Tipo', 'text'], 'numero' => ['Número', 'text'], 'ruc' => ['RUC', 'text'],
             'proveedor' => ['Proveedor', 'text'], 'moneda' => ['Mon.', 'text'], 'subtotal' => ['Subtotal S/', 'money'], 'igv' => ['IGV S/', 'money'],
             'total' => ['Total S/', 'money'], 'condicion' => ['Condición', 'text'], 'saldo' => ['Por pagar S/', 'money'], 'estado' => ['Estado', 'text']],
-            'filas' => $filas, 'usa' => ['estado'], 'resumen' => [['Compras', count($filas)], ['Total comprado', array_sum(array_column($filas, 'total')), 'money'],
+            'filas' => $filas, 'usa' => ['fecha_por', 'estado'], 'resumen' => [['Compras', count($filas)], ['Total comprado', array_sum(array_column($filas, 'total')), 'money'],
                 ['Por pagar', array_sum(array_column($filas, 'saldo')), 'money']]];
     }
 
@@ -476,7 +537,7 @@ class Reportes
     {
         $tc = "CASE WHEN c.mon_id = 'USD' THEN c.tip_cam ELSE 1 END";
         $rows = DB::table('compras_cabecera as c')->leftJoin('proveedor as p', 'p.prov_id', '=', 'c.prov_id')
-            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween('c.com_fec', [$f['desde'], $f['hasta']])->where('c.est_compra', 'Registrado')
+            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween(DB::raw(self::fechaCompra($f)), [$f['desde'], $f['hasta']])->where('c.est_compra', 'Registrado')
             ->groupBy('c.prov_id', 'p.prov_ruc', 'p.prov_raz')
             ->select('p.prov_ruc', 'p.prov_raz', DB::raw('COUNT(*) as docs'), DB::raw("SUM(c.total_com * $tc) as total"), DB::raw("SUM(c.igv_com * $tc) as igv"),
                 DB::raw("SUM(c.saldofactura * $tc) as saldo"), DB::raw('MAX(c.com_fec) as ultima'))
@@ -487,7 +548,7 @@ class Reportes
 
         return ['columnas' => ['ruc' => ['RUC', 'text'], 'proveedor' => ['Proveedor', 'text'], 'docs' => ['Compras', 'num'], 'igv' => ['IGV S/', 'money'],
             'total' => ['Total S/', 'money'], 'saldo' => ['Por pagar S/', 'money'], 'participacion' => ['% del total', 'pct'], 'ultima' => ['Última compra', 'date']],
-            'filas' => $filas, 'grafico' => ['etiqueta' => 'proveedor', 'valor' => 'total']];
+            'filas' => $filas, 'usa' => ['fecha_por'], 'grafico' => ['etiqueta' => 'proveedor', 'valor' => 'total']];
     }
 
     private static function comprasProducto(array $f): array
@@ -495,7 +556,7 @@ class Reportes
         $tc = "CASE WHEN c.mon_id = 'USD' THEN c.tip_cam ELSE 1 END";
         $rows = DB::table('compras_detalle as d')->join('compras_cabecera as c', 'c.com_cab_id', '=', 'd.com_cab_id')
             ->leftJoin('productos as p', 'p.IdProducto', '=', 'd.pro_id')
-            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween('c.com_fec', [$f['desde'], $f['hasta']])->where('c.est_compra', 'Registrado')
+            ->whereIn('c.id_empresa_negocio', $f['sucursales'])->whereBetween(DB::raw(self::fechaCompra($f)), [$f['desde'], $f['hasta']])->where('c.est_compra', 'Registrado')
             ->groupBy('d.pro_id', 'p.procod', 'p.pronom', 'd.ume_cod')
             ->select('p.procod', 'p.pronom', 'd.ume_cod', DB::raw('SUM(d.cantidad) as cantidad'), DB::raw("SUM(d.total * $tc) as total"),
                 DB::raw('COUNT(DISTINCT c.com_cab_id) as compras'), DB::raw('MIN(d.precio_costo) as minimo'), DB::raw('MAX(d.precio_costo) as maximo'),
@@ -507,7 +568,7 @@ class Reportes
 
         return ['columnas' => ['codigo' => ['Código', 'text'], 'producto' => ['Producto', 'text'], 'unidad' => ['Und.', 'text'], 'cantidad' => ['Cantidad', 'num'],
             'promedio' => ['Costo prom.', 'money'], 'minimo' => ['Costo mín.', 'money'], 'maximo' => ['Costo máx.', 'money'], 'total' => ['Total S/', 'money'],
-            'compras' => ['Compras', 'num'], 'ultima' => ['Última compra', 'date']], 'filas' => $filas, 'grafico' => ['etiqueta' => 'producto', 'valor' => 'total']];
+            'compras' => ['Compras', 'num'], 'ultima' => ['Última compra', 'date']], 'filas' => $filas, 'usa' => ['fecha_por'], 'grafico' => ['etiqueta' => 'producto', 'valor' => 'total']];
     }
 
     /**
