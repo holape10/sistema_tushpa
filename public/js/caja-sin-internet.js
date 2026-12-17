@@ -309,6 +309,22 @@
         return { total, gravada: base, igv: gravado ? r2(total - base) : 0, exonerada: gravado ? 0 : total };
     }
 
+    /**
+     * Comisión de los medios de pago (tarjeta), igual que VentaDirecta::aplicarRecargos: cada una se suma a su pago y va como una
+     * línea del comprobante. Los montos llegan sin comisión.
+     */
+    function recargos(pagos, medios) {
+        const items = [];
+        const cobrados = pagos.map((x) => {
+            const medio = medios.find((m) => m.id === Number(x.medio)), porcentaje = Number(medio?.comision || 0);
+            const recargo = r2(Number(x.monto || 0) * porcentaje / 100);
+            if (!(recargo > 0)) return x;
+            items.push({ id: null, descripcion: `RECARGO PAGO CON ${medio.nombre.toUpperCase()} (${porcentaje}%)`, cantidad: 1, precio: recargo, presentacion: null });
+            return { ...x, monto: r2(Number(x.monto) + recargo) };
+        });
+        return { pagos: cobrados, items, total: r2(items.reduce((s, i) => s + i.precio, 0)) };
+    }
+
     // ------------------------------------------------------------------ monto en letras (leyenda 1000 de SUNAT)
 
     const UNI = ['', 'UNO', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE',
@@ -526,7 +542,7 @@
 
     window.CajaOffline = {
         pcLocal, activarSola, paquete, actualizarPaquete, bloqueo, marcarSuspendida, renovar, limite, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
-        mesas, guardarMesa, borrarMesa, totales, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
+        mesas, guardarMesa, borrarMesa, totales, recargos, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
         agenteDisponible, agenteEstado, imprimir, mantener, TIPOS,
     };
 })();

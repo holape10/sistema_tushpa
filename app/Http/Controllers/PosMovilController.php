@@ -84,7 +84,7 @@ class PosMovilController extends Controller
         $request->validate(VentaDirecta::REGLAS, VentaDirecta::MENSAJES, VentaDirecta::NOMBRES);
 
         try {
-            $cabId = VentaDirecta::registrar(Auth::user(), $request->all(), 'POS');
+            $cabId = VentaDirecta::registrar(Auth::user(), $request->all(), 'POS', recargos: true);
         } catch (\RuntimeException $e) {
             return response()->json(['estado' => 'error', 'mensaje' => $e->getMessage()]);
         } catch (\Throwable $e) {

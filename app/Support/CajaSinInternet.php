@@ -161,7 +161,7 @@ class CajaSinInternet
             'series' => self::series($suc, $pc),
             'contado' => (int) DB::table('credito_dias')->where('id_empresa_negocio', $suc)->where('cre_dia_tip', 'CONTADO')->value('cre_dia_id'),
             'medios' => DB::table('medios_pagos')->where('id_empresa_negocio', $suc)->orderByDesc('predeterminado')->orderBy('nom_med_pag')
-                ->get(['id_med_pag', 'nom_med_pag'])->map(fn ($m) => ['id' => (int) $m->id_med_pag, 'nombre' => $m->nom_med_pag])->values(),
+                ->get(['id_med_pag', 'nom_med_pag', 'comision'])->map(fn ($m) => ['id' => (int) $m->id_med_pag, 'nombre' => $m->nom_med_pag, 'comision' => (float) ($m->comision ?? 0)])->values(),
             'categorias' => DB::table('categorias')->where('id_empresa_negocio', $suc)->orderBy('cat_nom')
                 ->get(['cat_id', 'cat_nom', 'color', 'impresora', 'impresora2'])
                 ->map(fn ($c) => ['id' => (int) $c->cat_id, 'nombre' => $c->cat_nom, 'color' => $c->color, 'impresoras' => array_values(array_unique(array_filter([(int) $c->impresora, (int) $c->impresora2])))])->values(),

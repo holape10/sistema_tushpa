@@ -209,4 +209,23 @@ class CajaYSunatTest extends FlujoTestCase
         $this->assertNotContains($ids['vencida'], $porEnviar);
         $this->assertNotContains($ids['hoy'], $porEnviar);   // la de hoy todavía tiene tiempo: la manda la caja
     }
+
+    /** El recargo lo calcula la caja (ya salió impreso): el sistema lo recibe como una línea y con el pago completo */
+    public function test_la_caja_sin_internet_cobra_la_comision_de_la_tarjeta(): void
+    {
+        $tarjeta = DB::table('medios_pagos')->insertGetId(['nom_med_pag' => 'TARJETA', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal, 'predeterminado' => '0', 'comision' => 4]);
+        $this->assertEquals(4.0, collect(CajaSinInternet::paquete($this->usuario, 'CAJA01')['medios'])->firstWhere('id', $tarjeta)['comision']);
+
+        $llave = $this->producto('LLAVE TERMICA', 45, 10);
+        $venta = $this->ventaSinInternet(CajaSinInternet::series($this->sucursal, 'CAJA01')['03'], 1, 45, $llave->IdProducto);
+        $venta['items'][] = ['id' => null, 'descripcion' => 'RECARGO PAGO CON TARJETA (4%)', 'cantidad' => 1, 'precio' => 1.80, 'presentacion' => null];
+        $venta = ['total' => 46.80, 'paga' => 0, 'pagos' => [['medio' => $tarjeta, 'monto' => 46.80]]] + $venta;
+
+        $r = CajaSinInternet::registrar($this->usuario, 'CAJA01', $venta);
+
+        $this->assertTrue($r['ok'], (string) $r['mensaje']);
+        $this->assertEquals(46.80, (float) $this->cabecera($r['id'])->ccaitv, 'El mismo total que salió impreso: la comisión no se suma dos veces.');
+        $this->assertEquals(46.80, (float) DB::table('venta_medio_pago')->where('IdCpe_cabecera', $r['id'])->value('monto'));
+    }
 }

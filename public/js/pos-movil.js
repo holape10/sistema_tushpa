@@ -125,7 +125,15 @@ document.addEventListener('alpine:init', () => {
             if (!efectivo) return true;
             return this.dividir ? Number(this.montosMedios[efectivo.id_med_pag]) > 0 : this.medioUnico == efectivo.id_med_pag;
         },
-        get billetes() { return [10, 20, 50, 100, 200].filter(b => b > this.total).slice(0, 4); },
+        // Comisión del medio de pago (tarjeta): se suma al total; el servidor la vuelve a calcular
+        comisionDe(m, monto) { return redondear((Number(monto) || 0) * (Number(m?.comision) || 0) / 100); },
+        get comision() {
+            if (!this.esContado) return 0;
+            if (!this.dividir) return this.comisionDe(CFG.medios.find(m => m.id_med_pag == this.medioUnico), this.total);
+            return redondear(CFG.medios.reduce((s, m) => s + this.comisionDe(m, this.montosMedios[m.id_med_pag]), 0));
+        },
+        get totalCobrar() { return redondear(this.total + this.comision); },
+        get billetes() { return [10, 20, 50, 100, 200].filter(b => b > this.totalCobrar).slice(0, 4); },
 
         // ---------- Formato ----------
         soles(n) { return 'S/ ' + (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
@@ -546,7 +554,7 @@ document.addEventListener('alpine:init', () => {
                 return 'La factura necesita un RUC válido.';
             }
             // SUNAT: boletas desde S/ 700 deben identificar al cliente
-            if (this.tdocod === '03' && this.total >= 700 && num === PORTADOR.num) {
+            if (this.tdocod === '03' && this.totalCobrar >= 700 && num === PORTADOR.num) {
                 return 'Para boletas desde S/ 700 debes identificar al cliente (DNI).';
             }
             if (!this.esContado) {
@@ -568,8 +576,8 @@ document.addEventListener('alpine:init', () => {
             if (error) { this.sonido(false); this.aviso(error, 'error'); return; }
 
             const paga = Number(this.paga) || 0;
-            if (this.esContado && this.efectivoEnJuego && paga > 0 && paga < this.total
-                && !confirm(`El cliente paga ${this.soles(paga)} y el total es ${this.soles(this.total)}. ¿Continuar igual?`)) return;
+            if (this.esContado && this.efectivoEnJuego && paga > 0 && paga < this.totalCobrar
+                && !confirm(`El cliente paga ${this.soles(paga)} y el total es ${this.soles(this.totalCobrar)}. ¿Continuar igual?`)) return;
 
             let ids = [], montos = [];
             if (this.esContado) {

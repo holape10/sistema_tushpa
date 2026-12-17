@@ -8,12 +8,13 @@
     <div class="bg-white rounded-2xl shadow-sm overflow-x-auto">
         <table class="w-full text-sm">
             <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
-                <tr><th class="px-4 py-3 text-left">Nombre</th><th class="px-4 py-3 text-center">Predeterminado</th><th class="px-4 py-3 text-right">Acciones</th></tr>
+                <tr><th class="px-4 py-3 text-left">Nombre</th><th class="px-4 py-3 text-center">Comisión</th><th class="px-4 py-3 text-center">Predeterminado</th><th class="px-4 py-3 text-right">Acciones</th></tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($mediosPagos as $m)
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-3 font-medium text-gray-700">{{ $m->nom_med_pag }}</td>
+                        <td class="px-4 py-3 text-center text-gray-600">{{ $m->comision > 0 ? (float) $m->comision.'%' : '—' }}</td>
                         <td class="px-4 py-3 text-center">{{ $m->predeterminado == '1' ? '✅' : '' }}</td>
                         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                             <a href="{{ route('mediospagos.edit', $m->id_med_pag) }}" class="text-indigo-600 hover:underline">Editar</a>
@@ -23,7 +24,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="3" class="px-4 py-6 text-center text-gray-400">Sin medios de pago</td></tr>
+                    <tr><td colspan="4" class="px-4 py-6 text-center text-gray-400">Sin medios de pago</td></tr>
                 @endforelse
             </tbody>
         </table>

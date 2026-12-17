@@ -19,6 +19,9 @@ class MedioPagoController extends Controller
     /** Carpeta pública de los QR de cobro (se muestran al cliente en la caja) */
     private const CARPETA_QR = 'imagenes/qr';
 
+    /** Comisión en %: se suma al total de la venta cuando se cobra con ese medio (tarjeta, por ejemplo) */
+    private const REGLA_COMISION = 'nullable|numeric|min:0|max:50';
+
     private const REGLA_QR = 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096';
 
     /** Guarda la imagen del QR (con un nombre propio, nunca el del navegador) y borra la anterior */
@@ -59,11 +62,13 @@ class MedioPagoController extends Controller
     public function store(Request $request)
     {
         $this->autorizar();
-        $request->validate(['nom_med_pag' => 'required|string|max:255', 'qr' => self::REGLA_QR], [], ['nom_med_pag' => 'Nombre', 'qr' => 'QR']);
+        $request->validate(['nom_med_pag' => 'required|string|max:255', 'comision' => self::REGLA_COMISION, 'qr' => self::REGLA_QR], [],
+            ['nom_med_pag' => 'Nombre', 'comision' => 'Comisión', 'qr' => 'QR']);
 
         $nuevo = MedioPago::create([
             'nom_med_pag' => $request->nom_med_pag,
             'tipo_medio' => $request->tipo_medio,
+            'comision' => (float) $request->comision ?: null,
             'predeterminado' => $request->predeterminado ? '1' : '0',
             'IdEmpresa' => Auth::user()->IdEmpresa,
             'id_empresa_negocio' => Auth::user()->id_empresa_negocio,
@@ -85,12 +90,14 @@ class MedioPagoController extends Controller
     public function update(Request $request, MedioPago $medioPago)
     {
         $this->autorizar($medioPago);
-        $request->validate(['nom_med_pag' => 'required|string|max:255', 'qr' => self::REGLA_QR], [], ['nom_med_pag' => 'Nombre', 'qr' => 'QR']);
-        $antes = $medioPago->only(['nom_med_pag', 'tipo_medio', 'qr']);
-        $medioPago->update($request->only(['nom_med_pag', 'tipo_medio']));
+        $request->validate(['nom_med_pag' => 'required|string|max:255', 'comision' => self::REGLA_COMISION, 'qr' => self::REGLA_QR], [],
+            ['nom_med_pag' => 'Nombre', 'comision' => 'Comisión', 'qr' => 'QR']);
+        $antes = $medioPago->only(['nom_med_pag', 'tipo_medio', 'comision', 'qr']);
+        $medioPago->update($request->only(['nom_med_pag', 'tipo_medio'])
+            + ($request->has('comision') ? ['comision' => (float) $request->comision ?: null] : []));
         $this->guardarQr($request, $medioPago);
-        Bitacora::siCambio('config.medio_pago', 'Editó el medio de pago '.$medioPago->nom_med_pag, $antes, $medioPago->only(['nom_med_pag', 'tipo_medio', 'qr']),
-            ['nom_med_pag' => 'Nombre', 'tipo_medio' => 'Tipo', 'qr' => 'QR de cobro'], ['referencia' => ['medio_pago', $medioPago->id_med_pag]]);
+        Bitacora::siCambio('config.medio_pago', 'Editó el medio de pago '.$medioPago->nom_med_pag, $antes, $medioPago->only(['nom_med_pag', 'tipo_medio', 'comision', 'qr']),
+            ['nom_med_pag' => 'Nombre', 'tipo_medio' => 'Tipo', 'comision' => 'Comisión %', 'qr' => 'QR de cobro'], ['referencia' => ['medio_pago', $medioPago->id_med_pag]]);
 
         return redirect()->route('mediospagos.index')->with('success', 'Medio de pago actualizado.');
     }

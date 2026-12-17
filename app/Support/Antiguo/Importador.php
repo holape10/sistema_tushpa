@@ -1146,6 +1146,11 @@ class Importador
                 ->when($rucAntiguo && $this->col('medios_pagos', 'IdEmpresa'), fn ($q) => $q->where(fn ($w) => $w->where('IdEmpresa', $rucAntiguo)->orWhereNull('IdEmpresa')));
             foreach ($q->get() as $m) {
                 $nom = mb_substr(self::clave($m->nom_med_pag), 0, 255);
+                // El medio ya existe aquí (TARJETA, por ejemplo): toma la comisión que cobraba, si no tiene una puesta
+                if (isset($existentes[$nom]) && (float) self::v($m, 'comision', 0) > 0) {
+                    DB::table('medios_pagos')->where('id_empresa_negocio', $nuevaSuc)->whereRaw('UPPER(TRIM(nom_med_pag)) = ?', [$nom])
+                        ->where(fn ($w) => $w->whereNull('comision')->orWhere('comision', 0))->update(['comision' => self::v($m, 'comision')]);
+                }
                 if ($nom === '' || isset($existentes[$nom])) {
                     $this->sumar('medios', 'omitidos');
 

@@ -296,13 +296,13 @@
                     <template x-for="m in cfg.medios" :key="m.id_med_pag">
                         <button type="button" @click="medioUnico = m.id_med_pag"
                                 :class="medioUnico == m.id_med_pag ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'"
-                                class="px-4 h-10 rounded-xl border text-sm font-bold transition" x-text="m.nom_med_pag"></button>
+                                class="px-4 h-10 rounded-xl border text-sm font-bold transition" x-text="m.nom_med_pag + (m.comision > 0 ? ' +' + Number(m.comision) + '%' : '')"></button>
                     </template>
                 </div>
                 <div x-show="dividir" x-cloak class="space-y-1.5">
                     <template x-for="m in cfg.medios" :key="m.id_med_pag">
                         <label class="flex items-center gap-2">
-                            <span class="flex-1 text-sm font-semibold text-slate-600" x-text="m.nom_med_pag"></span>
+                            <span class="flex-1 text-sm font-semibold text-slate-600" x-text="m.nom_med_pag + (m.comision > 0 ? ' +' + Number(m.comision) + '%' : '')"></span>
                             <button type="button" @click="completarMedio(m.id_med_pag)" class="text-[11px] font-semibold text-indigo-600 px-2" title="Completar con lo que falta">Resto</button>
                             <input type="number" inputmode="decimal" min="0" step="0.10" x-model.number="montosMedios[m.id_med_pag]" placeholder="0.00"
                                    class="w-28 h-10 rounded-xl border-slate-200 text-right font-semibold focus:ring-indigo-400 focus:border-indigo-400">
@@ -321,14 +321,14 @@
                            class="flex-1 min-w-0 h-12 rounded-xl border-2 border-emerald-400 text-right text-xl font-bold text-emerald-700 focus:ring-emerald-300 focus:border-emerald-500">
                 </div>
                 <div class="flex gap-1.5 mt-2 overflow-x-auto pb-0.5">
-                    <button type="button" @click="paga = total" class="px-3 h-9 rounded-lg bg-white border border-slate-200 text-sm font-semibold whitespace-nowrap">Exacto</button>
+                    <button type="button" @click="paga = totalCobrar" class="px-3 h-9 rounded-lg bg-white border border-slate-200 text-sm font-semibold whitespace-nowrap">Exacto</button>
                     <template x-for="b in billetes" :key="b">
                         <button type="button" @click="paga = b" class="px-3 h-9 rounded-lg bg-white border border-slate-200 text-sm font-semibold" x-text="b"></button>
                     </template>
                 </div>
                 <div class="flex justify-between items-center mt-2" x-show="paga > 0" x-cloak>
-                    <span class="text-sm font-semibold text-slate-500" x-text="paga >= total ? 'Vuelto' : 'Falta'"></span>
-                    <span class="text-xl font-extrabold" :class="paga >= total ? 'text-emerald-600' : 'text-rose-600'" x-text="soles(Math.abs(paga - total))"></span>
+                    <span class="text-sm font-semibold text-slate-500" x-text="paga >= totalCobrar ? 'Vuelto' : 'Falta'"></span>
+                    <span class="text-xl font-extrabold" :class="paga >= totalCobrar ? 'text-emerald-600' : 'text-rose-600'" x-text="soles(Math.abs(paga - totalCobrar))"></span>
                 </div>
             </div>
 
@@ -340,9 +340,12 @@
 
         {{-- Total + botón --}}
         <div class="border-t border-slate-100 px-4 pt-3 pb-4" style="padding-bottom: max(1rem, env(safe-area-inset-bottom))">
+            <div x-show="comision > 0" x-cloak class="flex justify-between text-sm font-semibold text-rose-600 mb-1">
+                <span>Recargo del medio de pago</span><span x-text="soles(comision)"></span>
+            </div>
             <div class="flex items-end justify-between mb-3">
                 <span class="text-sm font-bold text-slate-500 uppercase">Total a pagar</span>
-                <span class="text-3xl font-extrabold text-indigo-700" x-text="soles(total)"></span>
+                <span class="text-3xl font-extrabold text-indigo-700" x-text="soles(totalCobrar)"></span>
             </div>
             <div data-fidelizacion data-doc="cliente.num" data-total="total"></div>
             <button type="button" @click="guardarProforma()" :disabled="procesando || !carrito.length"
@@ -351,7 +354,7 @@
             <button type="button" @click="cobrar()" :disabled="procesando || !carrito.length"
                     class="w-full h-14 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-[.98] text-white text-lg font-extrabold tracking-wide shadow-lg shadow-emerald-500/30 transition disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2">
                 <span x-show="procesando" x-cloak class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                <span x-text="procesando ? 'PROCESANDO…' : 'COBRAR ' + soles(total)"></span>
+                <span x-text="procesando ? 'PROCESANDO…' : 'COBRAR ' + soles(totalCobrar)"></span>
             </button>
         </div>
     </aside>

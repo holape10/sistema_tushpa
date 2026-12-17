@@ -8,6 +8,12 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
             <input type="text" name="nom_med_pag" value="{{ $medioPago->nom_med_pag }}" required class="w-full rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
         </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Comisión % <span class="font-normal text-gray-400">(opcional: tarjeta)</span></label>
+            <input type="number" name="comision" value="{{ old('comision', $medioPago->comision > 0 ? (float) $medioPago->comision : '') }}" min="0" max="50" step="0.01" placeholder="0"
+                class="w-32 rounded-lg border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+            <p class="mt-1 text-xs text-gray-400">Se suma al total cuando el cliente paga con este medio en el Punto Venta.</p>
+        </div>
         {{-- QR de cobro (Yape, Plin…): sale en el Punto Venta al elegir este medio, para que el cliente lo escanee --}}
         <div x-data="{ vista: @js(isset($medioPago) && $medioPago->qr ? asset($medioPago->qr) : null) }">
             <label class="block text-sm font-medium text-gray-700 mb-1">QR de cobro <span class="font-normal text-gray-400">(opcional: Yape, Plin, etc.)</span></label>

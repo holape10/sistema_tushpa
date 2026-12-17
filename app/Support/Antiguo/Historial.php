@@ -242,6 +242,40 @@ class Historial
 
     // ------------------------------------------------------------------ ventas
 
+    /**
+     * Comisión cobrada por pagar con tarjeta: el sistema antiguo la sumaba al total del comprobante, sin una línea ni en el
+     * pago. Se agrega su línea (como en el Punto Venta) para que el detalle cuadre con el total. Solo si de verdad explica la
+     * diferencia: en otros sistemas esa columna es la comisión del vendedor.
+     *
+     * @param  array<int, object>  $cabeceras  por su id antiguo
+     * @param  list<array<string, mixed>>  $filas  detalle nuevo (se le agregan las líneas)
+     * @param  array<int, int>  $nuevos  id antiguo => nuevo
+     * @return array<int, float> id antiguo => comisión
+     */
+    private function comisiones(array $cabeceras, array &$filas, array $nuevos): array
+    {
+        $conComision = array_filter($cabeceras, fn ($c) => (float) ($c->comision ?? 0) > 0 && (float) $c->ccaitv > 0);
+        if (! $conComision) {
+            return [];
+        }
+        $porVenta = collect($filas)->groupBy('IdCpe_cabecera');
+        $comisiones = [];
+        foreach ($conComision as $idAntiguo => $c) {
+            $lineas = $porVenta[$nuevos[$idAntiguo]] ?? collect();
+            $comision = round((float) $c->comision, 2);
+            if ($lineas->isEmpty() || abs((float) $lineas->sum('cdevve') + $comision - (float) $c->ccaitv) > 0.02) {
+                continue;
+            }
+            $igv = round($comision * (float) ($c->ccaigv ?? 0) / (float) $c->ccaitv, 2);
+            $filas[] = ['IdCpe_cabecera' => $nuevos[$idAntiguo], 'cdedes' => 'RECARGO PAGO CON TARJETA', 'cdecan' => 1, 'umecod' => 'NIU',
+                'cdevun' => $comision - $igv, 'cdepuni' => $comision, 'cdepve' => $comision - $igv, 'cdeigv' => $igv, 'cdevve' => $comision,
+                'tigcod' => $lineas->first()['tigcod'] ?? '20'];
+            $comisiones[$idAntiguo] = $comision;
+        }
+
+        return $comisiones;
+    }
+
     private function ventas(): void
     {
         $user = $this->user;
@@ -252,6 +286,7 @@ class Historial
         $medios = $this->mapaPorNombre('medios_pagos', 'id_med_pag', 'nom_med_pag', DB::table('medios_pagos')->where('id_empresa_negocio', $suc));
         // Pago con un medio que no existe aquí: queda con el medio predeterminado (se avisa)
         $medioPred = DB::table('medios_pagos')->where('id_empresa_negocio', $suc)->orderByDesc('predeterminado')->value('id_med_pag');
+        $conComision = ($this->hay)('medios_pagos') ? ($this->src)('medios_pagos')->get()->filter(fn ($m) => (float) ($m->comision ?? 0) > 0)->keyBy('id_med_pag')->all() : [];
         $sinMedio = 0;
         $creditos = $this->mapaPorNombre('credito_dias', 'cre_dia_id', 'cre_dia_nom', DB::table('credito_dias')->where('id_empresa_negocio', $suc));
         $existentes = DB::table('cpe_cabecera')->where('id_empresa_negocio', $suc)
@@ -282,7 +317,7 @@ class Historial
                 .mb_strtolower((string) $this->estadoSunat($filas[0])).' de S/ '.number_format((float) $filas[0]->ccaitv, 2).'.');
         }
         ($this->filtro)(($this->src)('cpe_cabecera'), 'cpe_cabecera')->whereIn('tdocod', self::VENTAS)->orderBy('IdCpe_cabecera')
-            ->chunk(self::LOTE, function ($lote) use ($user, $suc, $almacen, $clientes, $medios, $medioPred, &$sinMedio, $creditos, &$existentes, &$sinDetalle, &$referencias, &$pagoSupuesto, $descartados) {
+            ->chunk(self::LOTE, function ($lote) use ($user, $suc, $almacen, $clientes, $medios, $medioPred, &$sinMedio, $creditos, $conComision, &$existentes, &$sinDetalle, &$referencias, &$pagoSupuesto, $descartados) {
                 $nuevos = [];
                 $cabeceras = [];
                 foreach ($lote as $c) {
@@ -353,6 +388,7 @@ class Historial
                         $conDetalle[$d->IdCpe_cabecera] = true;
                     }
                 }
+                $comisiones = $this->comisiones($cabeceras, $filas, $nuevos);
                 $this->insertar('cpe_detalle', $filas);
                 $this->resumen['detalle'] += count($filas);
                 // Daba bonificaciones: se le activan en el Punto de venta para que siga igual
@@ -374,8 +410,14 @@ class Historial
                         if (! $medio) {
                             continue;
                         }
+                        // El sistema antiguo guardaba el pago sin la comisión de la tarjeta: aquí va lo que pagó el cliente
+                        $comision = 0.0;
+                        if (isset($comisiones[$m->IdCpe_cabecera]) && isset($conComision[$m->id_med_pag ?? 0])) {
+                            $comision = $comisiones[$m->IdCpe_cabecera];
+                            unset($comisiones[$m->IdCpe_cabecera]);
+                        }
                         $vmp[] = $this->copiar('venta_medio_pago', $m, [
-                            'IdCpe_cabecera' => $nuevos[$m->IdCpe_cabecera], 'id_med_pag' => $medio, 'id_empresa_negocio' => $suc,
+                            'monto' => round((float) $m->monto + $comision, 2), 'IdCpe_cabecera' => $nuevos[$m->IdCpe_cabecera], 'id_med_pag' => $medio, 'id_empresa_negocio' => $suc,
                             'id_turno' => $this->turnoDe($cabeceras[$m->IdCpe_cabecera]),
                         ], ['ven_med_pag_id']);
                         $pagadas[$m->IdCpe_cabecera] = true;

@@ -241,6 +241,15 @@
                 },
 
                 get pvPagado() { return this.cobro ? r2(this.cobro.pagos.reduce((s, x) => s + Number(x.monto || 0), 0)) : 0; },
+                /** Comisión del medio de pago (tarjeta): solo en el Punto de Venta, como con internet (en mesas y hotel no se cobra) */
+                recargosDe(pagos) { return C.recargos(this.vista === 'pv' && !this.mesa ? pagos : [], this.p.medios); },
+                get recargo() {
+                    if (!this.cobro) return 0;
+                    const falta = this.pvRestante > 0.009 ? [{ medio: this.pvMedio, monto: this.pvRestante }] : [];
+                    return this.recargosDe([...this.cobro.pagos, ...falta]).total;
+                },
+                get totalCobrar() { return r2(this.total + this.recargo); },
+                etiquetaMedio(m) { return m.nombre + (m.comision > 0 ? ' (+' + m.comision + '%)' : ''); },
                 get pvRestante() { return r2(this.total - this.pvPagado); },
 
                 pvAgregarMedio() {
@@ -403,7 +412,7 @@
                 },
 
                 async confirmarCobro(imprimir = true) {
-                    const c = this.cobro, total = this.total;
+                    const c = this.cobro, base = this.total, recargos = this.recargosDe(c.pagos.filter((x) => Number(x.monto) > 0)), total = r2(base + recargos.total);
                     const doc = c.clinum.trim() === '00000000' ? '' : c.clinum.trim();
                     let cliente = { tdicod: '1', clinum: '00000000', clinom: 'VENTA AL PORTADOR', clidir: '' };
                     if (c.tdocod === '01') {
@@ -418,7 +427,7 @@
                     } else if (c.tdocod === '03' && total > 700) {
                         this.avisar('Boletas de más de S/ 700 necesitan DNI y nombre del cliente (SUNAT).', 'error'); return;
                     }
-                    if (Math.abs(this.sumaPagos - total) > 0.009) { this.avisar(`Los pagos suman S/ ${this.sumaPagos.toFixed(2)} y el total es S/ ${total.toFixed(2)}.`, 'error'); return; }
+                    if (Math.abs(this.sumaPagos - base) > 0.009) { this.avisar(`Los pagos suman S/ ${this.sumaPagos.toFixed(2)} y el total es S/ ${base.toFixed(2)}.`, 'error'); return; }
 
                     this.procesando = true;
                     try {
@@ -428,8 +437,8 @@
                             origen: this.mesa?.hotel ? 'HOTEL' : this.p.empresa.origen, mesa: this.mesa && !this.mesa.hotel ? this.mesa.id : null,
                             mesa_nombre: this.mesa?.nombre || null, mozo: this.mesa?.mozo || null, pedido: this.mesa?.ped_id || null, ...cliente,
                             observaciones: c.observaciones.trim().slice(0, 90) || null, total, paga: Number(c.paga || 0),
-                            items: this.lista.map((i) => ({ id: i.id, descripcion: String(i.nombre).trim().toUpperCase(), cantidad: i.cantidad, precio: i.precio, presentacion: i.presentacion })),
-                            pagos: c.pagos.filter((x) => Number(x.monto) > 0).map((x) => ({ medio: Number(x.medio), monto: r2(x.monto), operacion: x.operacion || null,
+                            items: this.lista.map((i) => ({ id: i.id, descripcion: String(i.nombre).trim().toUpperCase(), cantidad: i.cantidad, precio: i.precio, presentacion: i.presentacion })).concat(recargos.items),
+                            pagos: (recargos.items.length ? recargos.pagos : c.pagos.filter((x) => Number(x.monto) > 0)).map((x) => ({ medio: Number(x.medio), monto: r2(x.monto), operacion: x.operacion || null,
                                 nombre: this.p.medios.find((m) => m.id === Number(x.medio))?.nombre })),
                         };
                         await C.guardarVenta(venta);
@@ -676,7 +685,7 @@
                                         <label class="flex-1 min-w-[160px]">
                                             <span class="text-xs font-bold text-slate-500 uppercase">Medio de pago</span>
                                             <select x-model.number="pvMedio" class="mt-1 w-full h-11 rounded-xl border-slate-200 font-semibold">
-                                                <template x-for="m in p.medios" :key="m.id"><option :value="m.id" x-text="m.nombre" :selected="m.id === pvMedio"></option></template>
+                                                <template x-for="m in p.medios" :key="m.id"><option :value="m.id" x-text="etiquetaMedio(m)" :selected="m.id === pvMedio"></option></template>
                                             </select>
                                         </label>
                                         <label class="w-40">
@@ -754,7 +763,8 @@
                                     <div class="grid grid-cols-3 gap-3">
                                         <div>
                                             <p class="text-xs font-semibold text-slate-500">Total</p>
-                                            <p class="text-2xl font-extrabold text-indigo-700" x-text="total.toFixed(2)"></p>
+                                            <p class="text-2xl font-extrabold text-indigo-700" x-text="totalCobrar.toFixed(2)"></p>
+                                            <p x-show="recargo > 0" class="text-xs font-semibold text-rose-600" x-text="'Recargo ' + recargo.toFixed(2)"></p>
                                         </div>
                                         <label>
                                             <span class="text-xs font-semibold text-slate-500">Paga con</span>
@@ -763,7 +773,7 @@
                                         </label>
                                         <div>
                                             <p class="text-xs font-semibold text-slate-500">Vuelto</p>
-                                            <p class="text-2xl font-extrabold" :class="cobro.paga > 0 && cobro.paga < total ? 'text-rose-600' : 'text-emerald-600'" x-text="cobro.paga > 0 ? (cobro.paga - total).toFixed(2) : '0.00'"></p>
+                                            <p class="text-2xl font-extrabold" :class="cobro.paga > 0 && cobro.paga < totalCobrar ? 'text-rose-600' : 'text-emerald-600'" x-text="cobro.paga > 0 ? (cobro.paga - totalCobrar).toFixed(2) : '0.00'"></p>
                                         </div>
                                     </div>
                                     <div class="grid grid-cols-3 gap-2 mt-4">

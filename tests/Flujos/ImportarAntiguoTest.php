@@ -570,4 +570,27 @@ class ImportarAntiguoTest extends FlujoTestCase
         $this->assertSame('B009', DB::table('empresa_negocios')->where('id_empresa_negocio', $otra)->value('BseEmpresa'), 'No repite la serie de la principal.');
         $this->assertSame(0, DB::table('cpe_cabecera')->where('id_empresa_negocio', $otra)->whereIn('serdoc', ['B002', 'F002'])->count());
     }
+
+    public function test_la_comision_de_la_tarjeta_llega_con_su_medio_y_sus_ventas_cuadran(): void
+    {
+        $a = DB::connection(Importador::CONEXION);
+        $a->statement('ALTER TABLE medios_pagos ADD comision DECIMAL(10,2) NULL');
+        $a->statement('ALTER TABLE cpe_cabecera ADD comision DECIMAL(10,2) NULL');
+        $a->statement('ALTER TABLE cpe_detalle ADD cdevve DECIMAL(10,2) NULL');
+        $a->table('medios_pagos')->insert(['id_med_pag' => 13, 'nom_med_pag' => 'TARJETA', 'comision' => 4]);
+        // La factura de S/ 30 se pagó con tarjeta: el total subió a 31.20 y el pago quedó guardado sin la comisión
+        $a->table('cpe_cabecera')->where('IdCpe_cabecera', 1003)->update(['ccaitv' => 31.20, 'comision' => 1.20]);
+        $a->table('cpe_detalle')->where('IdCpe_cabecera', 1003)->update(['cdevve' => 30]);
+        $a->table('venta_medio_pago')->insert(['IdCpe_cabecera' => 1003, 'id_med_pag' => 13, 'monto' => 30]);
+        // En la empresa nueva ya existe TARJETA, sin comisión
+        $tarjeta = DB::table('medios_pagos')->insertGetId(['nom_med_pag' => 'TARJETA', 'IdEmpresa' => $this->usuario->IdEmpresa,
+            'id_empresa_negocio' => $this->sucursal, 'predeterminado' => '0']);
+
+        $this->importar();
+
+        $this->assertEquals(4.0, (float) DB::table('medios_pagos')->where('id_med_pag', $tarjeta)->value('comision'));
+        $factura = DB::table('cpe_cabecera')->where('serdoc', 'F002')->where('numdoc', 20)->value('IdCpe_cabecera');
+        $this->assertEquals(31.20, (float) DB::table('venta_medio_pago')->where('IdCpe_cabecera', $factura)->value('monto'));
+        $this->assertEquals(31.20, (float) DB::table('cpe_detalle')->where('IdCpe_cabecera', $factura)->sum('cdevve'));
+    }
 }
