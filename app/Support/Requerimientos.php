@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Producto;
 use App\Models\User;
+use App\Support\Sedes\Envio;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -251,7 +252,8 @@ class Requerimientos
         return DB::table('requerimientos_detalle as d')->join('productos as p', 'p.IdProducto', '=', 'd.IdProducto')
             ->leftJoin('categorias as c', 'c.cat_id', '=', 'p.cat_id')->where('d.requerimiento_id', $id)
             ->orderBy('c.cat_nom')->orderBy('p.pronom')
-            ->get(['d.*', 'p.pronom', 'p.procod', 'p.umecod', 'p.costo as costo_actual', 'c.cat_nom']);
+            ->get(['d.*', 'p.pronom', 'p.procod', 'p.codigo_barra', 'p.umecod', 'p.ume_equivalente', 'p.factor_equivalente',
+                'p.costo as costo_actual', 'c.cat_nom']);
     }
 
     /**
@@ -341,33 +343,25 @@ class Requerimientos
     }
 
     /**
-     * Pedido a otra sede: el producto equivalente en el catálogo de la sede que envía (por código; si no, por nombre).
+     * Pedido a otra sede: el producto equivalente en el catálogo de la sede que envía.
      *
      * @return array<int, ?object> por IdProducto de la sede que pidió
      */
     public static function emparejar(int $sucursalOrigen, Collection $lineas): array
     {
-        $productos = DB::table('productos')->where('id_empresa_negocio', $sucursalOrigen)->where('proest', 'Activo')
-            ->whereIn('promocion', Compras::TIPOS_CON_STOCK)->get(['IdProducto', 'procod', 'pronom', 'umecod', 'costo']);
-        $porCodigo = $productos->filter(fn ($p) => trim((string) $p->procod) !== '')->keyBy(fn ($p) => mb_strtoupper(trim($p->procod)));
-        $porNombre = $productos->keyBy(fn ($p) => mb_strtoupper(trim($p->pronom)));
-        $pares = [];
-        foreach ($lineas as $l) {
-            $codigo = mb_strtoupper(trim((string) ($l->procod ?? '')));
-            $pares[$l->IdProducto] = ($codigo !== '' ? $porCodigo->get($codigo) : null) ?? $porNombre->get(mb_strtoupper(trim($l->pronom)));
-        }
-
-        return $pares;
+        return Envio::emparejar($sucursalOrigen, $lineas);
     }
 
     /**
      * La sede central despacha lo pedido desde uno de sus almacenes: sale de su stock ahora y queda en camino.
      *
-     * @param  array<int|string, mixed>  $enviados  cantidad por id de línea (0 = no hay)
+     * @param  array<int|string, mixed>  $enviados  cantidad por id de línea, en la unidad de la sede que pidió (0 = no hay)
+     * @param  array<int|string, mixed>  $factores  por id de línea: cuánto es una unidad de esta sede en la de la que pidió
+     * @param  array<int|string, mixed>  $series  por id de línea: las series que van
      */
-    public static function despachar(User $user, int $id, int $almacenOrigen, array $enviados): object
+    public static function despachar(User $user, int $id, int $almacenOrigen, array $enviados, array $factores = [], array $series = []): object
     {
-        return DB::transaction(function () use ($user, $id, $almacenOrigen, $enviados) {
+        return DB::transaction(function () use ($user, $id, $almacenOrigen, $enviados, $factores, $series) {
             $r = self::deSucursal($user, $id, true);
             if ((int) $r->sucursal_origen !== (int) $user->id_empresa_negocio || $r->estado !== 'PENDIENTE') {
                 throw new \RuntimeException('Este requerimiento no está por despachar desde tu sede.');
@@ -385,15 +379,16 @@ class Requerimientos
                 if ($cantidad > 0 && ! $par) {
                     throw new \RuntimeException("{$l->pronom} no existe en tu catálogo (ni con el mismo código ni con el mismo nombre): créalo o envíalo en 0.");
                 }
+                $envio = ['enviado' => 0];
                 if ($cantidad > 0) {
-                    Kardex::registrar((int) $par->IdProducto, $almacenOrigen, $cantidad, 'E', [
-                        'exigir_stock' => true, 'cod_tip_ope' => '11', 'costo' => (float) $par->costo, 'numero' => self::codigo($r),
+                    $envio = Envio::sacar($par, $l, $almacenOrigen, null, $cantidad, $factores[$l->id] ?? null, Series::lista($series[$l->id] ?? []), (int) $r->id, [
+                        'numero' => self::codigo($r),
                         'descripcion' => 'ENVÍO A SEDE '.mb_strtoupper((string) $destino).' '.self::codigo($r), 'fecha_mov' => now()->toDateString(),
                         'id_empresa_negocio' => $user->id_empresa_negocio, 'id_almacen_origen' => $almacenOrigen, 'id_almacen_destino' => $r->id_almacen,
                     ]);
                     $total++;
                 }
-                DB::table('requerimientos_detalle')->where('id', $l->id)->update(['IdProducto_origen' => $par->IdProducto ?? null, 'enviado' => $cantidad]);
+                DB::table('requerimientos_detalle')->where('id', $l->id)->update(['IdProducto_origen' => $par->IdProducto ?? null] + $envio);
             }
             if (! $total) {
                 throw new \RuntimeException('Pon la cantidad que envías de al menos un producto.');
@@ -409,10 +404,11 @@ class Requerimientos
      * Llegó lo despachado: entra al almacén de la sede que pidió lo que realmente llegó (lo que falte queda anotado).
      *
      * @param  array<int|string, mixed>  $recibidos  cantidad por id de línea; si no viene, lo enviado
+     * @param  array<int|string, mixed>  $series  por id de línea: las series que llegaron; si no viene, todas
      */
-    public static function recibir(User $user, int $id, array $recibidos): object
+    public static function recibir(User $user, int $id, array $recibidos, array $series = []): object
     {
-        return DB::transaction(function () use ($user, $id, $recibidos) {
+        return DB::transaction(function () use ($user, $id, $recibidos, $series) {
             $r = self::deSucursal($user, $id, true);
             if ((int) $r->id_empresa_negocio !== (int) $user->id_empresa_negocio || $r->estado !== 'EN CAMINO') {
                 throw new \RuntimeException('Este requerimiento no está en camino a tu sede.');
@@ -420,9 +416,15 @@ class Requerimientos
             $origen = DB::table('empresa_negocios')->where('id_empresa_negocio', $r->sucursal_origen)->value('nombre_comercial');
             foreach (self::detalle($r->id)->where('enviado', '>', 0) as $l) {
                 $cantidad = round(max(min((float) ($recibidos[$l->id] ?? $l->enviado), (float) $l->enviado), 0), 3);
-                $costo = (float) (DB::table('productos')->where('IdProducto', $l->IdProducto_origen)->value('costo') ?? $l->costo_actual);
-                Kardex::registrar((int) $l->IdProducto, (int) $r->id_almacen, $cantidad, 'I', [
-                    'cod_tip_ope' => '21', 'costo' => $costo, 'numero' => self::codigo($r), 'fecha_mov' => now()->toDateString(),
+                $viajan = Envio::seriesDe($l);
+                $llegaron = $viajan && array_key_exists($l->id, $series) ? array_values(array_intersect($viajan, Series::lista($series[$l->id] ?? []))) : null;
+                if ($llegaron !== null && count($viajan) === (int) round((float) $l->enviado)) {
+                    $cantidad = (float) count($llegaron);   // todo va con serie: llegó lo que se marcó
+                } elseif ($viajan && $llegaron === null && $cantidad + 0.0001 < (float) $l->enviado) {
+                    throw new \RuntimeException("{$l->pronom}: marca las series que llegaron.");
+                }
+                Envio::meter($r, $l, $cantidad, $llegaron, [
+                    'cod_tip_ope' => '21', 'numero' => self::codigo($r), 'fecha_mov' => now()->toDateString(),
                     'descripcion' => 'LLEGÓ DE SEDE '.mb_strtoupper((string) $origen).' '.self::codigo($r),
                     'id_empresa_negocio' => $r->id_empresa_negocio, 'id_almacen_origen' => $r->id_almacen_origen, 'id_almacen_destino' => $r->id_almacen,
                 ]);
@@ -477,7 +479,8 @@ class Requerimientos
      * ahora, viaja en camino y la otra sede lo recibe. Lo que la otra sede no tiene en su catálogo se le crea copiado
      * (código, nombre, unidad, tipo, costo y categoría) para que pueda entrar a su stock. Devuelve el id.
      *
-     * @param  array<int, array{id: int, cantidad: mixed}>  $items  productos de ESTA sede
+     * @param  array<int, array{id: int, cantidad: mixed, factor?: mixed, series?: mixed}>  $items  productos de ESTA sede y en su
+     *                                                                                              unidad (factor: cuánto es una en la otra)
      */
     public static function enviarASede(User $user, int $destino, int $almacenOrigen, array $items, ?string $observaciones = null): int
     {
@@ -500,9 +503,10 @@ class Requerimientos
         if ($productos->count() !== $cantidades->count()) {
             throw new \RuntimeException('Hay productos que no son de esta sede o no manejan stock.');
         }
+        $extras = collect($items)->keyBy(fn ($i) => (int) ($i['id'] ?? 0));
         $nombreDestino = DB::table('empresa_negocios')->where('id_empresa_negocio', $destino)->value('nombre_comercial');
 
-        $id = DB::transaction(function () use ($user, $destino, $almacenOrigen, $almacenDestino, $cantidades, $productos, $observaciones, $nombreDestino) {
+        $id = DB::transaction(function () use ($user, $destino, $almacenOrigen, $almacenDestino, $cantidades, $productos, $extras, $observaciones, $nombreDestino) {
             $numero = (int) DB::table('requerimientos')->where('id_empresa_negocio', $destino)->lockForUpdate()->max('numero') + 1;
             $id = DB::table('requerimientos')->insertGetId([
                 'numero' => $numero, 'id_empresa_negocio' => $destino, 'id_almacen' => $almacenDestino->id_almacen, 'fecha_para' => now()->toDateString(),
@@ -511,19 +515,20 @@ class Requerimientos
                 'observaciones' => trim('Envío directo. '.($observaciones ?? '')) ?: null, 'created_at' => now(), 'updated_at' => now(),
             ]);
             $r = DB::table('requerimientos')->find($id);
-            $enDestino = self::emparejarEn($destino, $productos);
+            $enDestino = Envio::emparejar($destino, $productos, false);
             foreach ($cantidades as $productoId => $cantidad) {
                 $origen = $productos[$productoId];
-                [$copia, $creado] = $enDestino[$productoId] ?? [self::copiarProducto($origen, $destino), true];
-                Kardex::registrar((int) $origen->IdProducto, $almacenOrigen, $cantidad, 'E', [
-                    'exigir_stock' => true, 'cod_tip_ope' => '11', 'costo' => (float) $origen->costo, 'numero' => self::codigo($r),
-                    'descripcion' => 'ENVÍO A SEDE '.mb_strtoupper((string) $nombreDestino).' '.self::codigo($r), 'fecha_mov' => now()->toDateString(),
-                    'id_empresa_negocio' => $user->id_empresa_negocio, 'id_almacen_origen' => $almacenOrigen, 'id_almacen_destino' => $almacenDestino->id_almacen,
-                ]);
+                $par = $enDestino[$productoId] ?? null;
+                $envio = Envio::sacar($origen, $par ?? $origen, $almacenOrigen, $cantidad, 0, $extras[$productoId]['factor'] ?? null,
+                    Series::lista($extras[$productoId]['series'] ?? []), $id, [
+                        'numero' => self::codigo($r),
+                        'descripcion' => 'ENVÍO A SEDE '.mb_strtoupper((string) $nombreDestino).' '.self::codigo($r), 'fecha_mov' => now()->toDateString(),
+                        'id_empresa_negocio' => $user->id_empresa_negocio, 'id_almacen_origen' => $almacenOrigen, 'id_almacen_destino' => $almacenDestino->id_almacen,
+                    ]);
                 DB::table('requerimientos_detalle')->insert([
-                    'requerimiento_id' => $id, 'IdProducto' => $copia, 'IdProducto_origen' => $origen->IdProducto, 'cantidad' => $cantidad, 'enviado' => $cantidad,
-                    'nota' => $creado ? 'Producto nuevo en tu sede: revisa su precio de venta y su categoría' : null,
-                ]);
+                    'requerimiento_id' => $id, 'IdProducto' => $par->IdProducto ?? self::copiarProducto($origen, $destino), 'IdProducto_origen' => $origen->IdProducto,
+                    'cantidad' => $envio['enviado'], 'nota' => $par ? null : 'Producto nuevo en tu sede: revisa su precio de venta y su categoría',
+                ] + $envio);
             }
 
             return $id;
@@ -531,28 +536,6 @@ class Requerimientos
         self::avisar($id);
 
         return $id;
-    }
-
-    /**
-     * Los productos equivalentes en el catálogo de otra sede (por código; si no, por nombre).
-     *
-     * @return array<int, array{0: int, 1: bool}> IdProducto de origen => [IdProducto en la otra sede, false]
-     */
-    private static function emparejarEn(int $sede, Collection $productos): array
-    {
-        $catalogo = DB::table('productos')->where('id_empresa_negocio', $sede)->whereIn('promocion', Compras::TIPOS_CON_STOCK)->get(['IdProducto', 'procod', 'pronom']);
-        $porCodigo = $catalogo->filter(fn ($p) => trim((string) $p->procod) !== '')->keyBy(fn ($p) => mb_strtoupper(trim($p->procod)));
-        $porNombre = $catalogo->keyBy(fn ($p) => mb_strtoupper(trim($p->pronom)));
-        $pares = [];
-        foreach ($productos as $p) {
-            $codigo = mb_strtoupper(trim((string) $p->procod));
-            $par = ($codigo !== '' ? $porCodigo->get($codigo) : null) ?? $porNombre->get(mb_strtoupper(trim($p->pronom)));
-            if ($par) {
-                $pares[$p->IdProducto] = [(int) $par->IdProducto, false];
-            }
-        }
-
-        return $pares;
     }
 
     /** Crea en otra sede una copia del producto (con su categoría y subcategoría, que también se crean si no existen) */
@@ -577,6 +560,7 @@ class Requerimientos
             'umecod' => $origen->umecod ?: 'NIU', 'ume_equivalente' => $origen->ume_equivalente, 'factor_equivalente' => $origen->factor_equivalente,
             'costo' => $origen->costo ?: 0, 'propun' => $origen->propun ?: 0, 'promocion' => $origen->promocion, 'cat_id' => $catId, 'subcat_id' => $subId,
             'tip_pro_id' => $cat->tip_pro_id ?? ($catOrigen->tip_pro_id ?? null), 'stock_min' => 0, 'control_lote' => $origen->control_lote,
+            'control_serie' => $origen->control_serie ?: 0, 'garantia_meses' => $origen->garantia_meses ?: 0,
             'unspsc' => $origen->unspsc, 'tipo_existencia' => $origen->tipo_existencia, 'proest' => 'Activo',
             'IdEmpresa' => $origen->IdEmpresa, 'id_empresa_negocio' => $sede,
         ])->IdProducto;

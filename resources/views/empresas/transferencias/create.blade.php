@@ -4,7 +4,7 @@
     @include('empresas.partials.alert')
 
     @php
-        $lista = $productos->map(fn($p) => ['id' => $p->IdProducto, 'cod' => $p->procod, 'nom' => $p->pronom, 'ume' => $p->umecod])->values();
+        $lista = $productos->map(fn($p) => ['id' => $p->IdProducto, 'cod' => $p->procod, 'nom' => $p->pronom, 'ume' => $p->umecod, 'todas' => $series[$p->IdProducto] ?? []])->values();
         $origenInicial = old('part_alm', $almacenes->first()->id_almacen);
         $destinoInicial = old('des_alm', $almacenes->firstWhere('id_almacen', '!=', $origenInicial)?->id_almacen);
     @endphp
@@ -59,7 +59,15 @@
                     <template x-for="(it, i) in items" :key="it.id">
                         <tr class="border-t border-gray-100" :class="it.cantidad > stock(origen, it.id) ? 'bg-red-50' : ''">
                             <td class="px-3 py-2"><span class="font-medium text-gray-700" x-text="it.nom"></span> <span class="text-xs text-gray-400" x-text="it.ume"></span>
-                                <input type="hidden" :name="`items[${i}][IdProducto]`" :value="it.id"></td>
+                                <input type="hidden" :name="`items[${i}][IdProducto]`" :value="it.id">
+                                <template x-if="it.todas.length">
+                                    <div class="mt-1 flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                                        <template x-for="s in it.todas" :key="s">
+                                            <label class="inline-flex items-center gap-1 rounded-lg ring-1 ring-gray-200 px-2 py-0.5 text-xs font-mono cursor-pointer">
+                                                <input type="checkbox" :name="`items[${i}][series][]`" :value="s" x-model="it.series" class="rounded text-indigo-600"> <span x-text="s"></span></label>
+                                        </template>
+                                    </div>
+                                </template></td>
                             <td class="px-3 py-2 text-right" :class="it.cantidad > stock(origen, it.id) ? 'text-red-600 font-semibold' : ''" x-text="num(stock(origen, it.id))"></td>
                             <td class="px-3 py-2 text-right text-gray-500" x-text="num(stock(destino, it.id))"></td>
                             <td class="px-3 py-2"><input type="number" step="any" min="0.01" required :name="`items[${i}][cantidad]`" x-model.number="it.cantidad" class="w-full rounded-lg border-gray-300 text-sm text-right"></td>
@@ -88,13 +96,13 @@
                     if (!p) { alert('Elige un producto de la lista.'); return; }
                     const ya = this.items.find(x => x.id === p.id);
                     if (ya) ya.cantidad = (parseFloat(ya.cantidad) || 0) + 1;
-                    else this.items.push({ ...p, cantidad: 1 });
+                    else this.items.push({ ...p, cantidad: 1, series: [] });
                     this.buscar = '';
                 },
                 agregarTodo() {
                     this.productos.forEach(p => {
                         const s = this.stock(this.origen, p.id);
-                        if (s > 0 && !this.items.some(x => x.id === p.id)) this.items.push({ ...p, cantidad: s });
+                        if (s > 0 && !this.items.some(x => x.id === p.id)) this.items.push({ ...p, cantidad: s, series: p.todas.length === s ? [...p.todas] : [] });
                     });
                     if (!this.items.length) alert('El almacén de origen no tiene productos con stock.');
                 },
@@ -102,7 +110,9 @@
                     if (this.origen === this.destino) { e.preventDefault(); alert('El origen y el destino deben ser almacenes distintos.'); return; }
                     if (!this.items.length) { e.preventDefault(); alert('Agrega al menos un producto.'); return; }
                     const falta = this.items.find(x => x.cantidad > this.stock(this.origen, x.id));
-                    if (falta) { e.preventDefault(); alert('Stock insuficiente en el origen para: ' + falta.nom); }
+                    if (falta) { e.preventDefault(); alert('Stock insuficiente en el origen para: ' + falta.nom); return; }
+                    const serie = this.items.find(x => x.todas.length >= x.cantidad && x.series.length !== Number(x.cantidad));
+                    if (serie) { e.preventDefault(); alert(serie.nom + ': marca las ' + serie.cantidad + ' series que van.'); }
                 },
             };
         }

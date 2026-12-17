@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\PanelDueno;
 use App\Support\Reportes;
 use App\Support\ResumenTelegram;
+use App\Support\RevisaEsto;
 use App\Support\TelegramCitas;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +52,17 @@ class PanelDuenoController extends Controller
         }
 
         return $hasta < $desde ? [$hasta, $desde] : [$desde, $hasta];
+    }
+
+    /** Lo raro de un día, junto y por persona (lo mismo que llega por Telegram) */
+    public function revisa(Request $request): View
+    {
+        $suc = $this->sucursal();
+        $request->validate(['fecha' => 'nullable|date|before_or_equal:today']);
+        $fecha = Carbon::parse($request->get('fecha') ?: now()->subDay())->startOfDay();
+
+        return view('empresas.dueno.revisa', ['fecha' => $fecha, 'cosas' => RevisaEsto::de($suc, $fecha), 'noche' => PanelDueno::corte($suc) > 0,
+            'negocio' => DB::table('empresa_negocios')->where('id_empresa_negocio', $suc)->value('nombre_comercial')]);
     }
 
     public function index(Request $request): View

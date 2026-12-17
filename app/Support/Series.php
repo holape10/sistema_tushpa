@@ -5,11 +5,13 @@ namespace App\Support;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Números de serie por unidad (electrodomésticos, celulares: serie del fabricante o IMEI).
  * Un producto con control de serie se compra (o ingresa) indicando la serie de cada unidad y se vende eligiendo cuáles
- * salen; así se sabe a quién se vendió cada equipo y hasta cuándo tiene garantía. Estados: DISPONIBLE, VENDIDO, BAJA.
+ * salen; así se sabe a quién se vendió cada equipo y hasta cuándo tiene garantía. Estados: DISPONIBLE, VENDIDO, BAJA
+ * y EN CAMINO (va hacia otra sede o almacén y aún no la reciben).
  * Se usa dentro de las mismas transacciones que el kardex.
  */
 class Series
@@ -103,6 +105,100 @@ class Series
             }
         }
         DB::table('producto_series')->whereIn('id', $filas->values())->update(['estado' => 'BAJA', 'mov_cab_id' => $movCabId, 'updated_at' => now()]);
+    }
+
+    /** ¿La base ya guarda en qué envío viaja cada serie? */
+    private static function conEnvios(): bool
+    {
+        return Schema::hasColumn('producto_series', 'envio_ref');
+    }
+
+    /**
+     * Salen hacia otra sede o almacén: quedan EN CAMINO (no se pueden vender) hasta que las reciban. Si están registradas
+     * las series de todo lo que sale, hay que elegir cuáles van; si no (stock de antes sin series), pasa sin ellas.
+     *
+     * @param  list<string>  $series
+     * @return list<string> las que viajan
+     */
+    public static function enviar(object $producto, array $series, float $unidades, string $ref): array
+    {
+        if (empty($producto->control_serie) || ! self::conEnvios()) {
+            return [];
+        }
+        $disponibles = DB::table('producto_series')->where('IdProducto', $producto->IdProducto)->where('estado', 'DISPONIBLE')->lockForUpdate()->pluck('id', 'serie');
+        if (! $series && $disponibles->count() < $unidades) {
+            return [];
+        }
+        if ($disponibles->count() >= $unidades) {
+            self::cuadrar($producto, $series, $unidades);
+        } elseif (count(array_unique($series)) !== count($series)) {
+            throw new \RuntimeException("{$producto->pronom}: hay una serie repetida.");
+        }
+        foreach ($series as $s) {
+            if (! isset($disponibles[$s])) {
+                throw new \RuntimeException("La serie {$s} de {$producto->pronom} no está disponible.");
+            }
+        }
+        DB::table('producto_series')->whereIn('id', array_map(fn ($s) => $disponibles[$s], $series))
+            ->update(['estado' => 'EN CAMINO', 'envio_ref' => $ref, 'updated_at' => now()]);
+
+        return $series;
+    }
+
+    /**
+     * Llegaron: pasan al producto y al almacén que las recibe, y ya se pueden vender ahí.
+     *
+     * @param  list<string>|null  $series  null = todas las del envío
+     */
+    public static function recibir(string $ref, int $productoOrigen, ?array $series, int $productoDestino, int $idAlmacen, int $sucursal): void
+    {
+        if (! self::conEnvios()) {
+            return;
+        }
+        $viajan = DB::table('producto_series')->where('envio_ref', $ref)->where('IdProducto', $productoOrigen)->where('estado', 'EN CAMINO')
+            ->when($series !== null, fn ($q) => $q->whereIn('serie', $series))->lockForUpdate()->pluck('serie', 'id');
+        $repetida = $productoDestino === $productoOrigen ? null
+            : DB::table('producto_series')->where('IdProducto', $productoDestino)->whereIn('serie', $viajan->values())->value('serie');
+        if ($repetida) {
+            throw new \RuntimeException("La serie {$repetida} ya está registrada en tu sede.");
+        }
+        DB::table('producto_series')->whereIn('id', $viajan->keys())->update(['estado' => 'DISPONIBLE', 'IdProducto' => $productoDestino,
+            'id_almacen' => $idAlmacen, 'id_empresa_negocio' => $sucursal, 'updated_at' => now()]);
+    }
+
+    /** No llegaron o se anuló el envío: vuelven a estar disponibles donde estaban */
+    public static function devolver(string $ref, int $producto): void
+    {
+        self::cerrarViaje($ref, $producto, 'DISPONIBLE');
+    }
+
+    /** Se perdieron en el camino */
+    public static function perder(string $ref, int $producto): void
+    {
+        self::cerrarViaje($ref, $producto, 'BAJA');
+    }
+
+    private static function cerrarViaje(string $ref, int $producto, string $estado): void
+    {
+        if (self::conEnvios()) {
+            DB::table('producto_series')->where('envio_ref', $ref)->where('IdProducto', $producto)->where('estado', 'EN CAMINO')
+                ->update(['estado' => $estado, 'updated_at' => now()]);
+        }
+    }
+
+    /** Se anula una transferencia ya recibida: las que siguen disponibles regresan al almacén del que salieron */
+    public static function regresar(string $ref, int $idAlmacen): void
+    {
+        if (self::conEnvios()) {
+            DB::table('producto_series')->where('envio_ref', $ref)->where('estado', 'DISPONIBLE')->update(['id_almacen' => $idAlmacen, 'updated_at' => now()]);
+        }
+    }
+
+    /** @return Collection<int, Collection<int, string>> IdProducto => series de ese envío o transferencia */
+    public static function deEnvio(string $ref): Collection
+    {
+        return self::conEnvios() ? DB::table('producto_series')->where('envio_ref', $ref)->orderBy('serie')->get(['IdProducto', 'serie'])
+            ->groupBy('IdProducto')->map(fn ($g) => $g->pluck('serie')->values()) : collect();
     }
 
     /**

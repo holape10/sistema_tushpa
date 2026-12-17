@@ -2,7 +2,7 @@
 @section('title', 'Números de serie')
 @section('content')
     @php
-        $colores = ['DISPONIBLE' => 'bg-emerald-100 text-emerald-700', 'VENDIDO' => 'bg-sky-100 text-sky-700', 'BAJA' => 'bg-gray-200 text-gray-600'];
+        $colores = ['DISPONIBLE' => 'bg-emerald-100 text-emerald-700', 'EN CAMINO' => 'bg-amber-100 text-amber-800', 'VENDIDO' => 'bg-sky-100 text-sky-700', 'BAJA' => 'bg-gray-200 text-gray-600'];
     @endphp
 
     <div class="flex flex-wrap items-center gap-3 mb-4">
@@ -17,7 +17,7 @@
             <input name="q" value="{{ $q }}" autofocus placeholder="Escanea o escribe la serie…" class="block w-full rounded-lg border-gray-300 text-sm uppercase">
         </label>
         <div class="flex flex-wrap gap-2 text-sm">
-            @foreach (['' => 'Todas', 'DISPONIBLE' => 'Disponibles', 'VENDIDO' => 'Vendidas', 'BAJA' => 'De baja'] as $valor => $texto)
+            @foreach (['' => 'Todas', 'DISPONIBLE' => 'Disponibles', 'EN CAMINO' => 'En camino', 'VENDIDO' => 'Vendidas', 'BAJA' => 'De baja'] as $valor => $texto)
                 <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border cursor-pointer {{ (string) $estado === $valor ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600' }}">
                     <input type="radio" name="estado" value="{{ $valor }}" @checked((string) $estado === $valor) class="hidden" onchange="this.form.submit()">
                     {{ $texto }} @if ($valor)<span class="opacity-70">({{ $totales[$valor] ?? 0 }})</span>@endif

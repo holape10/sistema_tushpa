@@ -53,8 +53,10 @@ class RepartoMercaderia
                 continue;
             }
             foreach (self::productos((int) $s->id_empresa_negocio, (int) $almacen->id_almacen) as $p) {
-                $codigo = mb_strtoupper(trim((string) $p->procod));
-                $nombre = mb_strtoupper(trim((string) $p->pronom));
+                // Solo se juntan los que van en la misma unidad: 5 cajas no son 5 unidades
+                $unidad = '|'.($p->umecod ?: 'NIU');
+                $codigo = trim((string) $p->procod) !== '' ? mb_strtoupper(trim((string) $p->procod)).$unidad : '';
+                $nombre = mb_strtoupper(trim((string) $p->pronom)).$unidad;
                 $clave = ($codigo !== '' ? ($porCodigo[$codigo] ?? null) : null) ?? 'N:'.$nombre;
                 if ($codigo !== '') {
                     $porCodigo[$codigo] ??= $clave;
@@ -114,6 +116,9 @@ class RepartoMercaderia
             ->leftJoinSub($vendido, 'v', 'v.IdProducto', '=', 'p.IdProducto')
             ->where('p.id_empresa_negocio', $sede)->where('p.proest', 'Activo')->whereIn('p.promocion', Compras::TIPOS_CON_STOCK)
             ->where(fn ($q) => $q->where('s.stock', '>', 0)->orWhere('v.vendido', '>', 0))
+            // Con números de serie hay que elegir cuáles van: esos se mandan desde "Enviar a otra sede"
+            ->whereNotExists(fn ($q) => $q->from('producto_series as ps')->whereColumn('ps.IdProducto', 'p.IdProducto')
+                ->where('ps.estado', 'DISPONIBLE')->where('p.control_serie', 1))
             ->get(['p.IdProducto', 'p.procod', 'p.pronom', 'p.umecod', 'p.costo', DB::raw('COALESCE(s.stock, 0) as stock'), DB::raw('COALESCE(v.vendido, 0) as vendido')])
             ->each(function ($p) {
                 $p->stock = (float) $p->stock;

@@ -15,6 +15,7 @@
             </form>
         @endif
         @if ($transferencia->estado !== 'ANULADO' && auth()->user()->esAdminOCaja())
+            <a href="{{ route('guias.crear', ['transferencia' => $transferencia->mov_cab_id]) }}" class="px-4 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-sm font-semibold hover:bg-indigo-100">Guía de remisión</a>
             <form method="POST" action="{{ route('transferencias.anular', $transferencia->mov_cab_id) }}"
                   onsubmit="return confirm('Los productos regresarán del almacén de destino al de origen. ¿Anular la transferencia?')">
                 @csrf
@@ -47,7 +48,8 @@
                 @foreach ($items as $i)
                     <tr>
                         <td class="px-4 py-2 text-gray-500">{{ $i->procod }}</td>
-                        <td class="px-4 py-2 font-medium text-gray-700">{{ $i->pronom }}@if ($i->mov_lote)<span class="block text-xs font-normal text-teal-700">Lote {{ $i->mov_lote }}{{ $i->mov_vencimiento ? ' · vence ' . \Carbon\Carbon::parse($i->mov_vencimiento)->format('d/m/Y') : '' }}</span>@endif</td>
+                        <td class="px-4 py-2 font-medium text-gray-700">{{ $i->pronom }}@if ($i->mov_lote)<span class="block text-xs font-normal text-teal-700">Lote {{ $i->mov_lote }}{{ $i->mov_vencimiento ? ' · vence ' . \Carbon\Carbon::parse($i->mov_vencimiento)->format('d/m/Y') : '' }}</span>@endif
+                            @if ($series->has($i->IdProducto))<span class="block text-xs font-normal font-mono text-indigo-700">{{ $series[$i->IdProducto]->implode(', ') }}</span>@endif</td>
                         <td class="px-4 py-2 text-gray-500">{{ $i->umecod }}</td>
                         <td class="px-4 py-2 text-right">{{ rtrim(rtrim(number_format($i->cantidad, 3), '0'), '.') }}</td>
                         <td class="px-4 py-2 text-right">{{ number_format($i->costo, 2) }}</td>

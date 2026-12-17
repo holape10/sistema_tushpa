@@ -438,6 +438,7 @@
     {{-- ===================================================== Alertas --}}
     @if ($ver === 'alertas')
         <p class="text-sm text-gray-600">Lo que el sistema encontró raro del {{ \Carbon\Carbon::parse($desde)->format('d/m') }} al {{ \Carbon\Carbon::parse($hasta)->format('d/m/Y') }}. No todo es un problema, pero todo merece una mirada.</p>
+        <a href="{{ route('dueno.revisa') }}" class="inline-flex items-center rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 px-4 py-2.5 text-sm font-black">🔎 Revisa esto: lo raro de ayer, por persona →</a>
         <section class="space-y-2">
             @forelse ($alertas as $a)
                 @php $estilo = ['alta' => 'border-rose-500 bg-rose-50', 'media' => 'border-amber-400 bg-amber-50', 'info' => 'border-sky-400 bg-sky-50'][$a->nivel]; @endphp

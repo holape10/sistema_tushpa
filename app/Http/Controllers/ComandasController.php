@@ -28,6 +28,7 @@ use App\Support\PlanoMesas;
 use App\Support\Porciones;
 use App\Support\Precios;
 use App\Support\PromocionesVenta;
+use App\Support\RevisaEsto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -122,6 +123,8 @@ class ComandasController extends Controller
 
         $total = round($items->sum(fn ($i) => $i->cantidad * $i->precio), 2);
         $pagado = round($items->sum(fn ($i) => $i->pagado * $i->precio), 2);
+
+        RevisaEsto::anotarPrecuenta((int) $pedido->ped_id, (int) $pedido->id_empresa_negocio, $total);
 
         return view('empresas.comandas.precuenta', [
             'pedido' => $pedido, 'items' => $items, 'total' => $total, 'pagado' => $pagado, 'promos' => PromocionesVenta::delPedido((int) $pedido->ped_id),

@@ -26,7 +26,9 @@ use App\Support\PadronRuc;
 use App\Support\PanelDueno;
 use App\Support\Procesos;
 use App\Support\Promociones;
+use App\Support\RevisaEsto;
 use App\Support\Sedes\CatalogoCentral;
+use App\Support\Sedes\Envio;
 use App\Support\Sedes\TorreControl;
 use App\Support\Sunat\BuzonSol;
 use App\Support\Sunat\Comunicados;
@@ -686,6 +688,26 @@ Schedule::command('sunat:buzon')->cron('30 7,13,19 * * *')->withoutOverlapping(1
 Schedule::command('dueno:resumen')->dailyAt('23:00')->withoutOverlapping(30);
 Schedule::command('dueno:resumen --noche')->dailyAt('12:05')->withoutOverlapping(30);
 
+// "Revisa esto" por Telegram: lo raro del día anterior (los de noche, cuando cierra la noche). Solo si hubo algo
+Artisan::command('dueno:revisa {--noche : Negocios que atienden de noche} {--ruc= : Solo esta empresa}', function () {
+    $clientes = Tenancy::activa()
+        ? Cliente::where('estado', 'ACTIVO')->when($this->option('ruc'), fn ($q, $ruc) => $q->where('ruc', $ruc))->get()
+        : collect([null]);
+    $tarea = fn () => RevisaEsto::avisar(now()->subDay(), (bool) $this->option('noche'));
+    foreach ($clientes as $cliente) {
+        try {
+            $n = $cliente ? Tenancy::en($cliente->base_datos, $tarea) : $tarea();
+            if ($n) {
+                $this->info(($cliente?->ruc ?? 'local').": {$n} aviso(s)");
+            }
+        } catch (Throwable $e) {
+            $this->error(($cliente?->ruc ?? 'local').': '.$e->getMessage());
+        }
+    }
+})->purpose('Avisa por Telegram lo raro del día anterior a los administradores que lo prendieron');
+Schedule::command('dueno:revisa')->dailyAt('09:00')->withoutOverlapping(60);
+Schedule::command('dueno:revisa --noche')->dailyAt('12:20')->withoutOverlapping(60);
+
 Artisan::command('cobros:optimizar-qr', function () {
     if (! Tenancy::activa() || ! Schema::connection('central')->hasTable('superadmin_cobros')) {
         return;
@@ -931,12 +953,12 @@ Artisan::command('sedes:vigilar {--ruc= : Solo esta empresa}', function () {
     $clientes = Tenancy::activa()
         ? Cliente::where('estado', 'ACTIVO')->when($this->option('ruc'), fn ($q, $ruc) => $q->where('ruc', $ruc))->get()
         : collect([null]);
-    $tarea = fn () => [CatalogoCentral::aplicarProgramados(), TorreControl::vigilar()];
+    $tarea = fn () => [CatalogoCentral::aplicarProgramados(), TorreControl::vigilar(), Envio::avisarDemorados()];
     foreach ($clientes as $cliente) {
         try {
-            [$precios, $avisos] = $cliente ? Tenancy::en($cliente->base_datos, $tarea) : $tarea();
-            if ($precios || $avisos) {
-                $this->info(($cliente?->ruc ?? 'local').": {$precios} precio(s), {$avisos} aviso(s)");
+            [$precios, $avisos, $demorados] = $cliente ? Tenancy::en($cliente->base_datos, $tarea) : $tarea();
+            if ($precios || $avisos || $demorados) {
+                $this->info(($cliente?->ruc ?? 'local').": {$precios} precio(s), {$avisos} aviso(s), {$demorados} envío(s) sin recibir");
             }
         } catch (Throwable $e) {
             $this->error(($cliente?->ruc ?? 'local').': '.$e->getMessage());

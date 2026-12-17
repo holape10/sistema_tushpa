@@ -18,6 +18,7 @@ use App\Support\Proformas;
 use App\Support\PromocionesVenta;
 use App\Support\Propinas;
 use App\Support\QrPago;
+use App\Support\RevisaEsto;
 use App\Support\Sunat\CodigoQr;
 use App\Support\Sunat\NumeroLetras;
 use App\Support\Transportes;
@@ -1193,6 +1194,7 @@ class Impresion
         $p->texto('*** NO VÁLIDO COMO COMPROBANTE ***')->texto('Solicite su boleta o factura')->avanzar(3)->cortar();
 
         self::encolar($imp, $p->bytes(), 'PRECUENTA', 'Pedido '.$pedido->ped_id);
+        RevisaEsto::anotarPrecuenta((int) $pedido->ped_id, (int) $pedido->id_empresa_negocio, $total);
 
         return true;
     }

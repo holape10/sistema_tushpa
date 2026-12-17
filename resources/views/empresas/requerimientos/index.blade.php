@@ -41,6 +41,8 @@
                 <span class="flex-1 min-w-48 text-sm text-gray-700">Para el <b>{{ \Carbon\Carbon::parse($r->fecha_para)->locale('es')->isoFormat('ddd D MMM') }}</b>
                     · {{ $r->lineas }} producto(s) · {{ $r->almacen }} · pidió {{ $r->pidio }}
                     <span class="text-gray-400">{{ \Carbon\Carbon::parse($r->created_at)->format('d/m H:i') }}</span></span>
+                @php $dias = $r->estado === 'EN CAMINO' && $r->despachado_at ? (int) \Carbon\Carbon::parse($r->despachado_at)->diffInDays(now()) : 0; @endphp
+                @if ($dias >= \App\Support\Sedes\Envio::DIAS_DEMORA)<span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">⏳ hace {{ $dias }} días</span>@endif
                 <span class="px-2.5 py-1 rounded-full text-xs font-bold ring-1 {{ $chip[$color] }}">{{ $nombreEstado }}</span>
             </a>
         @empty

@@ -78,4 +78,29 @@ class TransferenciasTest extends FlujoTestCase
 
         $this->assertSame([50.0, 0.0], [$this->stockEn($arroz, $this->almacen), $this->stockEn($arroz, $this->tienda)]);
     }
+
+    public function test_las_series_cambian_de_almacen_y_en_transito_no_se_pueden_vender(): void
+    {
+        $tele = $this->producto('TELEVISOR', 900, 2);
+        $tele->update(['control_serie' => 1]);
+        foreach (['S1', 'S2'] as $s) {
+            DB::table('producto_series')->insert(['IdProducto' => $tele->IdProducto, 'id_almacen' => $this->almacen, 'id_empresa_negocio' => $this->sucursal,
+                'serie' => $s, 'estado' => 'DISPONIBLE']);
+        }
+        $serie = fn (string $s) => array_values((array) DB::table('producto_series')->where('IdProducto', $tele->IdProducto)->where('serie', $s)->first(['estado', 'id_almacen']));
+        $datos = fn (array $series) => ['part_alm' => $this->almacen, 'des_alm' => $this->tienda, 'fecha' => '2026-10-28', 'modo' => 'transito',
+            'items' => [['IdProducto' => $tele->IdProducto, 'cantidad' => 1, 'series' => $series]]];
+
+        $this->post(route('transferencias.store'), $datos([]))->assertSessionHasErrors('items');
+        $this->post(route('transferencias.store'), $datos(['S2']))->assertSessionHasNoErrors();
+        $id = (int) DB::table('movimientos_cabecera')->where('mov_tip', 'T')->where('id_empresa_negocio', $this->sucursal)->max('mov_cab_id');
+        $this->assertSame([['EN CAMINO', $this->almacen], ['DISPONIBLE', $this->almacen]], [$serie('S2'), $serie('S1')]);
+
+        $this->post(route('transferencias.recibir', $id), ['fecha' => '2026-10-29'])->assertSessionHas('success');
+        $this->assertSame(['DISPONIBLE', $this->tienda], $serie('S2'));
+        $this->get(route('transferencias.show', $id))->assertOk()->assertSee('S2');
+
+        $this->post(route('transferencias.anular', $id))->assertSessionHas('success');
+        $this->assertSame(['DISPONIBLE', $this->almacen], $serie('S2'));
+    }
 }

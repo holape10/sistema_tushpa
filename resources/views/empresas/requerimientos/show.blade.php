@@ -40,17 +40,37 @@
                     <a href="{{ route('requerimientos.imprimir', [$r->id, 'compra' => 'ticket']) }}" target="_blank" title="Lo comprado (guárdalo antes)" class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold">🧾 Comprado · Ticket</a>
                     <a href="{{ route('requerimientos.imprimir', [$r->id, 'compra' => 'a4']) }}" target="_blank" title="Lo comprado (guárdalo antes)" class="h-10 px-4 inline-flex items-center rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold">📄 Comprado · A4</a>
                 @endunless
-                @if ($pendiente)
+                @if ($guia)
+                    <a href="{{ route('guias.crear', ['requerimiento' => $r->id]) }}" class="h-10 px-4 inline-flex items-center rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-bold">🚛 Guía de remisión</a>
+                @endif
+                @if ($pendiente || $anulaEnvio)
                     <button type="button" @click="anular = !anular" class="h-10 px-4 rounded-xl bg-white ring-1 ring-rose-200 text-rose-700 text-sm font-bold hover:bg-rose-50">Anular</button>
                 @endif
             </div>
         </div>
-        <form x-show="anular" x-cloak method="POST" action="{{ route('requerimientos.anular', $r->id) }}" class="flex flex-wrap gap-2">
+        <form x-show="anular" x-cloak method="POST" action="{{ route($anulaEnvio ? 'requerimientos.anular_envio' : 'requerimientos.anular', $r->id) }}" class="flex flex-wrap gap-2">
             @csrf
-            <input name="motivo" required maxlength="255" placeholder="¿Por qué se anula?" class="flex-1 min-w-56 h-10 rounded-xl border-gray-300 text-sm">
+            <input name="motivo" required maxlength="255" placeholder="{{ $anulaEnvio ? '¿Por qué? Todo vuelve a tu almacén' : '¿Por qué se anula?' }}" class="flex-1 min-w-56 h-10 rounded-xl border-gray-300 text-sm">
             <button class="h-10 px-4 rounded-xl bg-rose-600 text-white text-sm font-bold">Confirmar anulación</button>
         </form>
     </div>
+
+    @php $faltan = $esOrigen ? $lineas->filter(fn ($l) => \App\Support\Sedes\Envio::porResolver($l)) : collect(); @endphp
+    @if ($faltan->isNotEmpty())
+        <div class="bg-amber-50 ring-1 ring-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+            <p class="font-extrabold text-amber-900">⚠️ No llegó todo. ¿Qué pasó con esto?</p>
+            @foreach ($faltan as $l)
+                <div class="flex flex-wrap items-center gap-2 bg-white rounded-xl px-4 py-3">
+                    <p class="flex-1 min-w-48 font-bold text-gray-800">{{ $l->pronom }}: <span class="text-rose-700">faltan {{ $num(\App\Support\Sedes\Envio::faltante($l)) }} {{ $unidad($l->umecod) }}</span></p>
+                    <form method="POST" action="{{ route('requerimientos.faltante', [$r->id, $l->id]) }}" class="flex flex-wrap gap-2">
+                        @csrf
+                        <button name="paso" value="volvio" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">↩️ Volvió a mi almacén</button>
+                        <button name="paso" value="perdido" onclick="return confirm('Quedará como merma. ¿Confirmas que se perdió?')" class="h-10 px-4 rounded-xl bg-white ring-1 ring-rose-200 text-rose-700 text-sm font-bold hover:bg-rose-50">🗑️ Se perdió</button>
+                    </form>
+                </div>
+            @endforeach
+        </div>
+    @endif
 
     @if ($despacha)
         {{-- La sede central: qué envía de su almacén --}}
@@ -66,16 +86,23 @@
             </div>
             <div class="divide-y divide-gray-100">
                 @foreach ($lineas as $l)
-                    @php $par = $pares[$l->IdProducto] ?? null; $hay = $par ? (float) ($stockOrigen[$par->IdProducto] ?? 0) : 0; @endphp
-                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-3 px-4 sm:px-5 py-3">
+                    @php $par = $pares[$l->IdProducto] ?? null; $hay = $par ? (float) ($stockOrigen[$par->IdProducto] ?? 0) : 0;
+                        $otraUnidad = $par && ($par->umecod ?: 'NIU') !== ($l->umecod ?: 'NIU'); $factor = $factores[$l->id] ?? null;
+                        $series = $par && $par->control_serie ? ($seriesOrigen[$par->IdProducto] ?? collect()) : collect(); @endphp
+                    <div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3">
                         <div class="flex-1 min-w-48">
                             <p class="font-bold text-gray-800">{{ $l->pronom }}: <span class="text-indigo-700">{{ $num($l->cantidad) }} {{ $unidad($l->umecod) }}</span></p>
                             <p class="text-xs {{ $par ? 'text-gray-500' : 'text-rose-600 font-semibold' }}">
-                                {{ $par ? 'Tienes '.$num($hay).' de '.$par->pronom : 'No está en tu catálogo (ni por código ni por nombre): créalo o envía 0' }}{{ $l->nota ? ' · '.$l->nota : '' }}</p>
+                                {{ $par ? 'Tienes '.$num($hay).' '.$unidad($par->umecod).' de '.$par->pronom : 'No está en tu catálogo (ni por código ni por nombre): créalo o envía 0' }}{{ $l->nota ? ' · '.$l->nota : '' }}</p>
                         </div>
-                        <label class="text-xs text-gray-500">Envío
-                            <input type="number" step="0.001" min="0" name="enviados[{{ $l->id }}]" value="{{ $par ? $num(min((float) $l->cantidad, max($hay, 0))) : 0 }}" @disabled(! $par)
+                        @if ($otraUnidad)
+                            <label class="text-xs text-amber-700 font-semibold">1 {{ $unidad($par->umecod) }} = ¿cuánto en {{ $unidad($l->umecod) }}?
+                                <input type="number" step="any" min="0.000001" name="factores[{{ $l->id }}]" value="{{ old('factores.'.$l->id, $factor) }}" class="block w-32 h-10 rounded-xl border-amber-300 bg-amber-50 text-right font-bold"></label>
+                        @endif
+                        <label class="text-xs text-gray-500">Envío ({{ $unidad($l->umecod) }})
+                            <input type="number" step="0.001" min="0" name="enviados[{{ $l->id }}]" value="{{ old('enviados.'.$l->id, $par ? $num($otraUnidad && ! $factor ? ($hay > 0 ? $l->cantidad : 0) : min((float) $l->cantidad, max($hay, 0) * ($factor ?? 1))) : 0) }}" @disabled(! $par)
                                    class="block w-28 h-10 rounded-xl border-gray-300 text-right font-bold disabled:bg-gray-100"></label>
+                        @include('empresas.requerimientos._series', ['nombre' => 'series['.$l->id.'][]', 'lista' => $series, 'marcadas' => old('series.'.$l->id, []), 'titulo' => 'Series que van'])
                     </div>
                 @endforeach
             </div>
@@ -88,10 +115,16 @@
             <p class="p-4 sm:p-5 text-sm text-gray-600 border-b border-gray-100">📦 La sede <b>{{ $sedeEnvia }}</b> lo despachó. Revisa lo que llegó (si llegó menos, corrígelo) y confirma: entra a tu stock.</p>
             <div class="divide-y divide-gray-100">
                 @foreach ($lineas->where('enviado', '>', 0) as $l)
-                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-3 px-4 sm:px-5 py-3">
-                        <p class="flex-1 min-w-48 font-bold text-gray-800">{{ $l->pronom }} <span class="text-sm font-normal text-gray-500">· enviaron {{ $num($l->enviado) }} {{ $unidad($l->umecod) }}</span></p>
-                        <label class="text-xs text-gray-500">Llegó
-                            <input type="number" step="0.001" min="0" max="{{ (float) $l->enviado }}" name="recibidos[{{ $l->id }}]" value="{{ $num($l->enviado) }}" class="block w-28 h-10 rounded-xl border-gray-300 text-right font-bold"></label>
+                    @php $series = collect(\App\Support\Sedes\Envio::seriesDe($l)); $todoConSerie = $series->isNotEmpty() && $series->count() === (int) round((float) $l->enviado); @endphp
+                    <div class="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3">
+                        <p class="flex-1 min-w-48 font-bold text-gray-800">{{ $l->pronom }} <span class="text-sm font-normal text-gray-500">· enviaron {{ $num($l->enviado) }} {{ $unidad($l->umecod) }}</span>
+                            @foreach (collect(json_decode($l->lotes ?? '[]', true))->filter(fn ($p) => ! empty($p['lote'])) as $p)
+                                <span class="block text-xs font-normal text-teal-700">Lote {{ $p['lote'] }}{{ ! empty($p['vencimiento']) ? ' · vence '.\Carbon\Carbon::parse($p['vencimiento'])->format('d/m/Y') : '' }}</span>
+                            @endforeach</p>
+                        @unless ($todoConSerie)<label class="text-xs text-gray-500">Llegó
+                            <input type="number" step="0.001" min="0" max="{{ (float) $l->enviado }}" name="recibidos[{{ $l->id }}]" value="{{ $num($l->enviado) }}" class="block w-28 h-10 rounded-xl border-gray-300 text-right font-bold"></label>@endunless
+                        @if ($series->isNotEmpty())<input type="hidden" name="series[{{ $l->id }}][]" value="">@endif
+                        @include('empresas.requerimientos._series', ['nombre' => 'series['.$l->id.'][]', 'lista' => $series, 'marcadas' => $series->all(), 'titulo' => 'Series que llegaron'])
                     </div>
                 @endforeach
             </div>
@@ -126,7 +159,9 @@
                                     <label class="text-xs text-gray-500" x-show="ok">Precio unit. S/
                                         <input type="number" step="0.01" min="0" name="lineas[{{ $l->id }}][precio]" value="{{ $l->precio !== null ? (float) $l->precio : '' }}" placeholder="{{ number_format((float) $l->costo_actual, 2, '.', '') }}" :disabled="!ok" class="block w-28 h-10 rounded-xl border-gray-300 text-right"></label>
                                 @elseif ($l->recibido !== null)
-                                    <span class="text-sm font-semibold {{ (float) $l->recibido + 0.0001 >= (float) $l->enviado ? 'text-emerald-700' : 'text-amber-700' }}">llegó {{ $num($l->recibido) }} de {{ $num($l->enviado) }}</span>
+                                    <span class="text-sm font-semibold {{ (float) $l->recibido + 0.0001 >= (float) $l->enviado ? 'text-emerald-700' : 'text-amber-700' }}">llegó {{ $num($l->recibido) }} de {{ $num($l->enviado) }}
+                                        @if ($l->falta_estado ?? null)<span class="block text-xs">{{ $l->falta_estado === 'VOLVIO' ? '↩️ lo que faltó volvió' : '🗑️ lo que faltó se perdió' }}</span>
+                                        @elseif (\App\Support\Sedes\Envio::porResolver($l))<span class="block text-xs">falta que {{ $sedeEnvia }} diga qué pasó</span>@endif</span>
                                 @elseif ($l->enviado !== null)
                                     <span class="text-sm font-semibold text-sky-700">{{ (float) $l->enviado > 0 ? '🚚 enviado '.$num($l->enviado) : 'no había' }}</span>
                                 @elseif ($l->comprado !== null)

@@ -6,7 +6,10 @@ use App\Models\Almacen;
 use App\Models\Producto;
 use App\Support\Bitacora;
 use App\Support\Compras;
+use App\Support\Recetas;
 use App\Support\Requerimientos;
+use App\Support\Sedes\Envio;
+use App\Support\Series;
 use App\Support\TelegramCitas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -236,13 +239,20 @@ class RequerimientoController extends Controller
         $despacha = $r->estado === 'PENDIENTE' && (int) $r->sucursal_origen === (int) $user->id_empresa_negocio;
         $almacenes = $despacha ? Almacen::where('id_empresa_negocio', $user->id_empresa_negocio)->orderByDesc('predeterminado')->get(['id_almacen', 'descripcion']) : collect();
         $datos = $this->datos($r);
+        $pares = $despacha ? Requerimientos::emparejar((int) $r->sucursal_origen, $datos['lineas']) : [];
+        $esOrigen = (int) $r->sucursal_origen === (int) $user->id_empresa_negocio;
 
         return view('empresas.requerimientos.show', $datos + [
+            'esOrigen' => $esOrigen, 'anulaEnvio' => $esOrigen && $r->estado === 'EN CAMINO',
+            'guia' => $esOrigen && in_array($r->estado, ['EN CAMINO', 'RECIBIDO'], true) && $user->esAdminOCaja(),
+            // Cuánto es una unidad de esta sede en la de la que pidió (null = hay que escribirlo)
+            'factores' => $datos['lineas']->filter(fn ($l) => ! empty($pares[$l->IdProducto]))->mapWithKeys(fn ($l) => [$l->id => Envio::factor($pares[$l->IdProducto], $l)]),
+            'seriesOrigen' => Series::disponibles(collect($pares)->filter(fn ($p) => $p && $p->control_serie)->pluck('IdProducto')->all()),
             'editable' => $this->noEditable($r) === null,
             'atiende' => Requerimientos::atiende($user) && (int) $r->id_empresa_negocio === (int) $user->id_empresa_negocio && ! $r->sucursal_origen,
             'despacha' => $despacha, 'almacenes' => $almacenes,
             'recibe' => $r->estado === 'EN CAMINO' && (int) $r->id_empresa_negocio === (int) $user->id_empresa_negocio,
-            'pares' => $despacha ? Requerimientos::emparejar((int) $r->sucursal_origen, $datos['lineas']) : [],
+            'pares' => $pares,
             'stockOrigen' => $despacha && $almacenes->isNotEmpty() ? DB::table('producto_stock')->where('id_almacen', $almacenes->first()->id_almacen)->pluck('stock', 'IdProducto') : collect(),
         ]);
     }
@@ -291,7 +301,8 @@ class RequerimientoController extends Controller
 
         if ($request->isMethod('post')) {
             $d = $request->validate(['destino' => 'required|integer', 'id_almacen_origen' => 'required|integer', 'observaciones' => 'nullable|string|max:400',
-                'items' => 'required|array|max:500', 'items.*.id' => 'required|integer', 'items.*.cantidad' => 'nullable|numeric|min:0|max:9999999'],
+                'items' => 'required|array|max:500', 'items.*.id' => 'required|integer', 'items.*.cantidad' => 'nullable|numeric|min:0|max:9999999',
+                'items.*.factor' => 'nullable|numeric|gt:0|max:999999', 'items.*.series' => 'nullable|array', 'items.*.series.*' => 'string|max:80'],
                 ['items.required' => 'Pon la cantidad que envías de al menos un producto.']);
             try {
                 $id = Requerimientos::enviarASede($user, (int) $d['destino'], (int) $d['id_almacen_origen'], $d['items'], $d['observaciones'] ?? null);
@@ -309,24 +320,45 @@ class RequerimientoController extends Controller
 
         $almacen = $almacenes->firstWhere('id_almacen', (int) $request->query('almacen')) ?? $almacenes->first();
 
-        return view('empresas.requerimientos.enviar', [
-            'sedes' => $sedes, 'almacenes' => $almacenes, 'almacen' => $almacen,
-            'productos' => DB::table('productos as p')->leftJoin('producto_stock as s', fn ($j) => $j->on('s.IdProducto', '=', 'p.IdProducto')->where('s.id_almacen', $almacen->id_almacen))
-                ->leftJoin('categorias as c', 'c.cat_id', '=', 'p.cat_id')
-                ->where('p.id_empresa_negocio', $user->id_empresa_negocio)->where('p.proest', 'Activo')->whereIn('p.promocion', Compras::TIPOS_CON_STOCK)
-                ->orderBy('c.cat_nom')->orderBy('p.pronom')->get(['p.IdProducto', 'p.pronom', 'p.umecod', 'c.cat_nom', DB::raw('COALESCE(s.stock, 0) as stock')]),
-        ]);
+        $productos = DB::table('productos as p')->leftJoin('producto_stock as s', fn ($j) => $j->on('s.IdProducto', '=', 'p.IdProducto')->where('s.id_almacen', $almacen->id_almacen))
+            ->leftJoin('categorias as c', 'c.cat_id', '=', 'p.cat_id')
+            ->where('p.id_empresa_negocio', $user->id_empresa_negocio)->where('p.proest', 'Activo')->whereIn('p.promocion', Compras::TIPOS_CON_STOCK)
+            ->orderBy('c.cat_nom')->orderBy('p.pronom')->get(['p.IdProducto', 'p.procod', 'p.codigo_barra', 'p.pronom', 'p.umecod', 'p.ume_equivalente',
+                'p.factor_equivalente', 'p.control_serie', 'c.cat_nom', DB::raw('COALESCE(s.stock, 0) as stock')]);
+
+        return view('empresas.requerimientos.enviar', ['sedes' => $sedes, 'almacenes' => $almacenes, 'almacen' => $almacen, 'productos' => $productos,
+            'diferencias' => $sedes->mapWithKeys(fn ($s) => [(int) $s->id_empresa_negocio => $this->diferencias((int) $s->id_empresa_negocio, $productos)]),
+            'series' => Series::disponibles($productos->where('control_serie', 1)->pluck('IdProducto')->all())]);
+    }
+
+    /**
+     * Lo que en la otra sede va distinto: en otra unidad (con cuánto equivale, si se sabe) o con otro nombre.
+     *
+     * @return array<int, array{nombre: ?string, unidad: ?string, factor: ?float}> por IdProducto de esta sede
+     */
+    private function diferencias(int $sede, Collection $productos): array
+    {
+        $pares = Envio::emparejar($sede, $productos, false);
+
+        return $productos->filter(fn ($p) => $pares[(int) $p->IdProducto] ?? null)->mapWithKeys(function ($p) use ($pares) {
+            $par = $pares[(int) $p->IdProducto];
+            $otraUnidad = ($par->umecod ?: 'NIU') !== ($p->umecod ?: 'NIU');
+
+            return [(int) $p->IdProducto => ['nombre' => mb_strtoupper(trim($par->pronom)) !== mb_strtoupper(trim($p->pronom)) ? $par->pronom : null,
+                'unidad' => $otraUnidad ? Recetas::nombreUnidad($par->umecod ?: 'NIU') : null, 'factor' => $otraUnidad ? Envio::factor($p, $par) : null]];
+        })->filter(fn ($d) => $d['nombre'] || $d['unidad'])->all();
     }
 
     /** La sede central envía lo pedido por otra sede */
     public function despachar(Request $request, int $id): RedirectResponse
     {
         $this->autorizar();
-        $d = $request->validate(['id_almacen_origen' => 'required|integer', 'enviados' => 'required|array', 'enviados.*' => 'nullable|numeric|min:0|max:9999999']);
+        $d = $request->validate(['id_almacen_origen' => 'required|integer', 'enviados' => 'required|array', 'enviados.*' => 'nullable|numeric|min:0|max:9999999',
+            'factores' => 'nullable|array', 'factores.*' => 'nullable|numeric|gt:0|max:999999', 'series' => 'nullable|array', 'series.*' => 'array', 'series.*.*' => 'string|max:80']);
         try {
-            $r = Requerimientos::despachar(Auth::user(), $id, (int) $d['id_almacen_origen'], $d['enviados']);
+            $r = Requerimientos::despachar(Auth::user(), $id, (int) $d['id_almacen_origen'], $d['enviados'], $d['factores'] ?? [], $d['series'] ?? []);
         } catch (\RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
         Bitacora::registrar('almacen.requerimiento_despacho', 'Despachó el requerimiento '.Requerimientos::codigo($r).' a otra sede', null, ['referencia' => ['requerimiento', $id]]);
 
@@ -337,9 +369,10 @@ class RequerimientoController extends Controller
     public function recibir(Request $request, int $id): RedirectResponse
     {
         $this->autorizar();
-        $d = $request->validate(['recibidos' => 'nullable|array', 'recibidos.*' => 'nullable|numeric|min:0|max:9999999']);
+        $d = $request->validate(['recibidos' => 'nullable|array', 'recibidos.*' => 'nullable|numeric|min:0|max:9999999',
+            'series' => 'nullable|array', 'series.*' => 'array', 'series.*.*' => 'nullable|string|max:80']);
         try {
-            $r = Requerimientos::recibir(Auth::user(), $id, array_filter($d['recibidos'] ?? [], fn ($v) => $v !== null && $v !== ''));
+            $r = Requerimientos::recibir(Auth::user(), $id, array_filter($d['recibidos'] ?? [], fn ($v) => $v !== null && $v !== ''), $d['series'] ?? []);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -350,6 +383,39 @@ class RequerimientoController extends Controller
             ['referencia' => ['requerimiento', $id], 'alerta' => $faltantes->isNotEmpty(), 'datos' => ['faltantes' => $faltantes->all()]]);
 
         return back()->with('success', '✔ Recibido: ya está en tu stock.'.($faltantes->isNotEmpty() ? ' Faltó: '.$faltantes->implode('; ').'.' : ''));
+    }
+
+    /** La sede que envió se equivocó: lo que está en camino vuelve a su almacén */
+    public function anularEnvio(Request $request, int $id): RedirectResponse
+    {
+        $this->autorizar();
+        $d = $request->validate(['motivo' => 'required|string|max:255']);
+        try {
+            $r = Envio::anular(Auth::user(), $id, $d['motivo']);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        Bitacora::registrar('almacen.envio_anular', 'Anuló el envío '.Requerimientos::codigo($r).' a otra sede: '.$d['motivo'], null,
+            ['referencia' => ['requerimiento', $id], 'alerta' => true]);
+
+        return back()->with('success', 'Envío anulado: los productos volvieron a tu almacén.');
+    }
+
+    /** Lo que no llegó: la sede que envió dice si volvió a su almacén o se perdió */
+    public function faltante(Request $request, int $id, int $linea): RedirectResponse
+    {
+        $this->autorizar();
+        $volvio = $request->validate(['paso' => 'required|in:volvio,perdido'])['paso'] === 'volvio';
+        try {
+            $f = Envio::resolverFaltante(Auth::user(), $id, $linea, $volvio);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        $que = rtrim(rtrim(number_format($f->cantidad, 3, '.', ''), '0'), '.').' '.Recetas::nombreUnidad($f->unidad).' de '.$f->producto;
+        Bitacora::registrar('almacen.envio_faltante', "{$f->codigo}: {$que} que no llegó ".($volvio ? 'volvió al almacén' : 'se dio por perdido (merma)'), null,
+            ['referencia' => ['requerimiento', $id], 'alerta' => true]);
+
+        return back()->with('success', $volvio ? "{$que}: volvió a tu stock." : "{$que}: quedó como merma.");
     }
 
     /** Producción del día: qué platos se van a preparar y qué insumos faltan para eso */

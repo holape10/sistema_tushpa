@@ -17,7 +17,7 @@ class SerieController extends Controller
     {
         $sucursal = Auth::user()->id_empresa_negocio;
         $q = trim((string) $request->get('q'));
-        $estado = in_array($request->get('estado'), ['DISPONIBLE', 'VENDIDO', 'BAJA'], true) ? $request->get('estado') : null;
+        $estado = in_array($request->get('estado'), ['DISPONIBLE', 'EN CAMINO', 'VENDIDO', 'BAJA'], true) ? $request->get('estado') : null;
 
         $series = DB::table('producto_series as s')
             ->join('productos as p', 'p.IdProducto', '=', 's.IdProducto')

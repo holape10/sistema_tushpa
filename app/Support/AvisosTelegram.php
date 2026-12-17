@@ -23,6 +23,7 @@ class AvisosTelegram
     public const TIPOS = [
         'telegram_resumen' => ['📊 Resumen de ventas del día', 'Lo vendido y en qué medios, lo más vendido, lo que se acaba, lo que te deben y los separados. A la hora que elijas.'],
         'telegram_alertas' => ['🚨 Alertas al momento', 'Si anulan una venta, dan descuentos o cortesías, falta plata en caja o quitan un plato de cocina.'],
+        'telegram_revisa' => ['🔎 Revisa esto', 'Lo raro del día anterior, junto y por persona: cuentas que bajaron después de la precuenta, quien anula o descuenta mucho más que los demás, faltantes que se repiten. Solo si hubo algo.'],
         'telegram_precios' => ['🏷️ Cambios de precios', 'Cada vez que alguien cambia un precio (a mano, por Excel o por el costo nuevo de una compra), con el antes y el después.'],
         'telegram_cambios' => ['📝 Movimientos importantes', 'Lo que la bitácora marca como importante: ventas editadas, compras corregidas, usuarios y permisos, ventas cobradas más barato…'],
         'telegram_pedidos' => ['🛒 Pedidos de almacén', 'Cada pedido nuevo o cambiado de cocina o del almacén (Requerimientos).'],

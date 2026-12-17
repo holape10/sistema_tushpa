@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Support\Buscar;
 use App\Support\ConsultaPeru;
 use App\Support\Proformas;
+use App\Support\Requerimientos;
+use App\Support\Sedes\Envio;
 use App\Support\Sunat\GuiaRemision;
 use App\Support\Sunat\TransporteGuias;
 use App\Support\Ubigeo;
@@ -109,6 +111,11 @@ class GuiaController extends Controller
             }
         }
 
+        // Desde un envío a otra sede o una transferencia entre almacenes: traslado entre locales de la misma empresa
+        if ($traslado = $this->traslado((int) $request->get('requerimiento'), (int) $request->get('transferencia'), $suc)) {
+            [$guia, $items] = [array_merge($guia, $traslado['guia']), $traslado['items']];
+        }
+
         // Copiar una guía (casi siempre una rechazada: su número ya no sirve en SUNAT) a una nueva, con todo ya escrito
         if ($copiaId = (int) $request->get('copiar')) {
             $origen = DB::table('gre_cabecera')->where('gre_id', $copiaId)->where('id_empresa_negocio', $suc->id_empresa_negocio)->first();
@@ -170,6 +177,50 @@ class GuiaController extends Controller
             'conductores' => TransporteGuias::hay() ? DB::table('gre_conductores')->where('id_empresa_negocio', $suc->id_empresa_negocio)->orderBy('nombres')->get(['num', 'nombres', 'apellidos']) : collect(),
             'vehiculos' => TransporteGuias::hay() ? DB::table('gre_vehiculos')->where('id_empresa_negocio', $suc->id_empresa_negocio)->orderBy('placa')->get(['placa', 'marca', 'modelo']) : collect(),
         ]);
+    }
+
+    /**
+     * Partida, llegada y productos de un envío entre sedes o de una transferencia entre almacenes (motivo 04 de SUNAT: el
+     * destinatario es la misma empresa). Null si no se pidió ninguno.
+     *
+     * @return array{guia: array<string, mixed>, items: list<array<string, mixed>>}|null
+     */
+    private function traslado(int $requerimientoId, int $transferenciaId, object $suc): ?array
+    {
+        if ($requerimientoId) {
+            $r = DB::table('requerimientos')->where('id', $requerimientoId)->where('sucursal_origen', $suc->id_empresa_negocio)
+                ->whereIn('estado', ['EN CAMINO', 'RECIBIDO'])->first();
+            abort_unless($r, 404);
+            [$de, $a, $codigo] = [$r->id_almacen_origen, $r->id_almacen, Requerimientos::codigo($r)];
+            // En la unidad de esta sede, que es como salió del almacén
+            $lineas = DB::table('requerimientos_detalle as d')->join('productos as p', 'p.IdProducto', '=', 'd.IdProducto_origen')
+                ->where('d.requerimiento_id', $r->id)->where('d.enviado', '>', 0)->orderBy('d.id')->get(['d.*', 'p.procod', 'p.pronom', 'p.umecod'])
+                ->each(fn ($l) => $l->salio = round((float) $l->enviado / Envio::factorDe($l), 3));
+        } elseif ($transferenciaId) {
+            $t = DB::table('movimientos_cabecera')->where('mov_cab_id', $transferenciaId)->where('mov_tip', 'T')
+                ->where('id_empresa_negocio', $suc->id_empresa_negocio)->where('estado', '!=', 'ANULADO')->first();
+            abort_unless($t, 404);
+            [$de, $a, $codigo] = [$t->part_alm, $t->des_alm, 'TRF-'.$t->mov_cab_id];
+            $lineas = DB::table('movimientos_productos as m')->join('productos as p', 'p.IdProducto', '=', 'm.IdProducto')
+                ->where('m.mov_cab_id', $t->mov_cab_id)->where('m.mov_tip', 'E')->where('m.id_almacen', $t->part_alm)
+                ->groupBy('p.IdProducto', 'p.procod', 'p.pronom', 'p.umecod')
+                ->get(['p.IdProducto as IdProducto_origen', 'p.procod', 'p.pronom', 'p.umecod', DB::raw('SUM(m.cantidad) as salio')]);
+        } else {
+            return null;
+        }
+        // La dirección del almacén o, si no la tiene, la de su sede
+        $lugar = fn (?int $almacen) => DB::table('almacenes as a')->join('empresa_negocios as s', 's.id_empresa_negocio', '=', 'a.id_empresa_negocio')
+            ->where('a.id_almacen', $almacen)->first([DB::raw("IF(COALESCE(a.ubigeo, '') REGEXP '^[0-9]{6}$' AND CHAR_LENGTH(COALESCE(a.direccion, '')) >= 5, 1, 0) as propia"),
+                'a.ubigeo', 'a.direccion', 'a.codigo', 's.ubigeo as sede_ubigeo', 's.direccion as sede_direccion', 's.codigofiscal']);
+        $punto = fn (string $cual, ?object $l) => $l ? [
+            $cual.'_ubigeo' => (string) ($l->propia ? $l->ubigeo : $l->sede_ubigeo), $cual.'_direccion' => (string) ($l->propia ? $l->direccion : $l->sede_direccion),
+            $cual.'_codlocal' => preg_match('/^\d{1,4}$/', $local = (string) ($l->codigo ?: $l->codigofiscal)) ? $local : '',
+        ] : [];
+
+        return ['guia' => ['motivo' => '04', 'dest_tdicod' => '6', 'dest_num' => (string) $suc->IdEmpresa, 'observacion' => 'TRASLADO '.$codigo,
+            'dest_nom' => (string) DB::table('empresa')->where('IdEmpresa', $suc->IdEmpresa)->value('NomEmpresa')] + $punto('partida', $lugar($de)) + $punto('llegada', $lugar($a)),
+            'items' => $lineas->map(fn ($l) => ['IdProducto' => $l->IdProducto_origen, 'codigo' => $l->procod, 'descripcion' => $l->pronom,
+                'umecod' => $l->umecod ?: 'NIU', 'cantidad' => (float) $l->salio])->values()->all()];
     }
 
     /** Distritos por nombre ("iquitos", "miraflores lima") o por código */

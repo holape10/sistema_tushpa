@@ -910,6 +910,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/requerimientos/{id}/anular', [RequerimientoController::class, 'anular'])->whereNumber('id')->name('requerimientos.anular');
     Route::post('/requerimientos/{id}/despachar', [RequerimientoController::class, 'despachar'])->whereNumber('id')->name('requerimientos.despachar');
     Route::post('/requerimientos/{id}/recibir', [RequerimientoController::class, 'recibir'])->whereNumber('id')->name('requerimientos.recibir');
+    Route::post('/requerimientos/{id}/anular-envio', [RequerimientoController::class, 'anularEnvio'])->whereNumber('id')->name('requerimientos.anular_envio');
+    Route::post('/requerimientos/{id}/faltante/{linea}', [RequerimientoController::class, 'faltante'])->whereNumber(['id', 'linea'])->name('requerimientos.faltante');
     Route::match(['get', 'post'], '/requerimientos/produccion', [RequerimientoController::class, 'produccion'])->name('requerimientos.produccion');
     Route::match(['get', 'post'], '/requerimientos/enviar', [RequerimientoController::class, 'enviar'])->name('requerimientos.enviar');
     Route::get('/ordenes-compra', [OrdenCompraController::class, 'index'])->name('ordenes_compra.index');
@@ -1623,6 +1625,7 @@ Route::get('/bitacora/exportar', [BitacoraController::class, 'exportar'])
 Route::middleware('auth')->prefix('panel-dueno')->name('dueno.')->controller(PanelDuenoController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::get('/resumen-dia', 'resumenDia')->name('resumen_dia');
+    Route::get('/revisa-esto', 'revisa')->name('revisa');
     Route::post('/configuracion', 'configuracion')->name('configuracion');
     // Resumen del día y deudas de clientes por Telegram (el bot de los recordatorios, gratis)
     Route::post('/telegram/verificar', 'telegramVerificar')->middleware('throttle:60,1')->name('telegram.verificar');

@@ -7,6 +7,7 @@ use App\Models\Producto;
 use App\Support\Bitacora;
 use App\Support\Kardex;
 use App\Support\Requerimientos;
+use App\Support\Series;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -97,14 +98,16 @@ class TransferenciaController extends Controller
         }
 
         $productos = Producto::where('id_empresa_negocio', Auth::user()->id_empresa_negocio)->whereIn('promocion', [0, 4])
-            ->orderBy('pronom')->get(['IdProducto', 'procod', 'pronom', 'umecod', 'costo']);
+            ->orderBy('pronom')->get(['IdProducto', 'procod', 'pronom', 'umecod', 'costo', 'control_serie']);
 
         // Stock de cada producto en cada almacén: { id_almacen: { IdProducto: stock } }
         $stocks = DB::table('producto_stock')->whereIn('id_almacen', $almacenes->pluck('id_almacen'))
             ->get(['id_almacen', 'IdProducto', 'stock'])
             ->groupBy('id_almacen')->map(fn ($g) => $g->pluck('stock', 'IdProducto')->map(fn ($s) => (float) $s));
 
-        return view('empresas.transferencias.create', compact('almacenes', 'productos', 'stocks'));
+        $series = Series::disponibles($productos->where('control_serie', 1)->pluck('IdProducto')->all());
+
+        return view('empresas.transferencias.create', compact('almacenes', 'productos', 'stocks', 'series'));
     }
 
     public function store(Request $request)
@@ -119,6 +122,8 @@ class TransferenciaController extends Controller
             'items' => 'required|array|min:1',
             'items.*.IdProducto' => 'required|integer|distinct',
             'items.*.cantidad' => 'required|numeric|min:0.01',
+            'items.*.series' => 'nullable|array',
+            'items.*.series.*' => 'string|max:80',
             'modo' => 'nullable|in:inmediata,transito',
         ], ['des_alm.different' => 'El almacén de destino debe ser distinto al de origen.', 'items.*.IdProducto.distinct' => 'Hay productos repetidos.'],
             ['part_alm' => 'Almacén de origen', 'des_alm' => 'Almacén de destino', 'items' => 'Productos', 'items.*.cantidad' => 'Cantidad']);
@@ -155,8 +160,10 @@ class TransferenciaController extends Controller
                     $prod = $productos[$it['IdProducto']];
                     $cantidad = (float) $it['cantidad'];
                     $partes = $this->sacar($prod, $origen, $destino, $cantidad, (float) $prod->costo, $cabId, $request->fecha, 'TRANSFERENCIA TRF-'.$cabId);
+                    Series::enviar($prod, Series::lista($it['series'] ?? []), $cantidad, 'T'.$cabId);
                     if (! $enTransito) {
                         $this->meter($prod->IdProducto, $destino, $origen, $partes, (float) $prod->costo, $cabId, $request->fecha, 'TRANSFERENCIA TRF-'.$cabId);
+                        Series::recibir('T'.$cabId, (int) $prod->IdProducto, null, (int) $prod->IdProducto, (int) $destino->id_almacen, (int) $destino->id_empresa_negocio);
                     }
                 }
 
@@ -241,6 +248,7 @@ class TransferenciaController extends Controller
                     $this->meter((int) $it->IdProducto, $almacenes[$t->des_alm], $almacenes[$t->part_alm],
                         [['cantidad' => (float) $it->cantidad, 'lote' => $it->mov_lote, 'vencimiento' => $it->mov_vencimiento]], (float) $it->costo,
                         $t->mov_cab_id, $d['fecha'], 'RECEPCIÓN TRF-'.$t->mov_cab_id);
+                    Series::recibir('T'.$t->mov_cab_id, (int) $it->IdProducto, null, (int) $it->IdProducto, (int) $t->des_alm, (int) $almacenes[$t->des_alm]->id_empresa_negocio);
                 }
                 DB::table('movimientos_cabecera')->where('mov_cab_id', $t->mov_cab_id)->update([
                     'estado' => 'REGISTRADO', 'fecha_recep' => $d['fecha'], 'usu_rec' => Auth::id(),
@@ -260,7 +268,7 @@ class TransferenciaController extends Controller
         $transferencia = $this->cabecera($id);
         $items = $this->items($transferencia);
 
-        return view('empresas.transferencias.show', compact('transferencia', 'items'));
+        return view('empresas.transferencias.show', compact('transferencia', 'items') + ['series' => Series::deEnvio('T'.$id)]);
     }
 
     /** Anula devolviendo los productos del destino al origen (queda la huella en el kardex) */
@@ -289,10 +297,14 @@ class TransferenciaController extends Controller
                         $this->meter((int) $it->IdProducto, $almacenes[$t->part_alm], $almacenes[$t->des_alm],
                             [['cantidad' => (float) $it->cantidad, 'lote' => $it->mov_lote, 'vencimiento' => $it->mov_vencimiento]], (float) $it->costo,
                             $t->mov_cab_id, now()->toDateString(), 'ANULACIÓN TRF-'.$t->mov_cab_id);
+                        Series::devolver('T'.$t->mov_cab_id, (int) $it->IdProducto);
                     } else {
                         $this->moverStock($productos[$it->IdProducto], $almacenes[$t->des_alm], $almacenes[$t->part_alm],
                             (float) $it->cantidad, (float) $it->costo, $t->mov_cab_id, now()->toDateString(), 'ANULACIÓN TRF-'.$t->mov_cab_id, $it->mov_lote);
                     }
+                }
+                if ($estado !== self::EN_TRANSITO) {
+                    Series::regresar('T'.$t->mov_cab_id, (int) $t->part_alm);
                 }
                 DB::table('movimientos_cabecera')->where('mov_cab_id', $t->mov_cab_id)->update(['estado' => 'ANULADO']);
             });
