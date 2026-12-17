@@ -5,7 +5,7 @@
  * esos datos, imprime directo con el agente de la PC (http://127.0.0.1:17777) y guarda las ventas en la PC.
  * Al volver el internet las sube solas (cualquier pantalla del sistema abierta lo hace) y ahí se envían a SUNAT.
  *
- * window.CajaOffline: paquete(), actualizarPaquete(), bloqueo(), siguienteNumero(), guardarVenta(), pendientes(), sincronizar(),
+ * window.CajaOffline: paquete(), actualizarPaquete(), bloqueo(), marcarSuspendida(), renovar(), siguienteNumero(), guardarVenta(), pendientes(), sincronizar(),
  *                     mesas(), guardarMesa(), borrarMesa(), imprimir(), agenteDisponible(), ticketVenta(), ticketComanda(),
  *                     ticketPrecuenta(), totales(), numeroLetras(), mantener()
  */
@@ -78,7 +78,7 @@
         const r = await fetch(CFG.paquete + '?pc=' + encodeURIComponent(nombre || pcLocal()), { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
         // Empresa suspendida (falta de pago): queda anotado en la PC para que la caja no abra aunque le quiten el internet
         if (r.headers.get('X-Tushpa-Suspendida')) {
-            await escribir('kv', true, 'suspendida');
+            await marcarSuspendida();
             throw new Error('SUSPENDIDA');
         }
         if (r.status === 401 || r.redirected) throw new Error('SESION');
@@ -86,24 +86,62 @@
         if (!r.ok || !d.ok) throw new Error(d.mensaje || 'No se pudo bajar los datos de la caja.');
         await escribir('kv', d, 'paquete');
         await escribir('kv', Date.now(), 'paquete_fecha');
+        await escribir('kv', Date.now(), 'reloj');
         await escribir('kv', false, 'suspendida');
         try { localStorage.setItem('tushpa_pc', d.pc); } catch (e) { /* sin almacenamiento */ }
         guardarPantalla();
         return d;
     }
 
-    /** Días que la caja puede vender sin conectarse; pasado eso pide internet (nadie trabaja siempre desconectado) */
-    const DIAS_SIN_CONEXION = 3;
+    /**
+     * Hasta cuándo puede vender sin internet: solo el día de su última conexión, para que una empresa suspendida quede
+     * cerrada ese mismo día. El día termina a las 6 a. m. (bares y discotecas pasan la medianoche) y nunca son menos de 4
+     * horas. sw.js usa la misma regla para las copias antiguas.
+     */
+    function limite(fecha) {
+        const fin = new Date(fecha);
+        fin.setHours(6, 0, 0, 0);
+        if (fin.getTime() <= fecha) fin.setDate(fin.getDate() + 1);
+        return Math.max(fin.getTime(), fecha + 4 * 3600000);
+    }
 
     /**
      * ¿La caja sin internet debe quedar cerrada? 'suspendida' (la empresa se bloqueó por falta de pago),
-     * 'sin_conexion' (más de DIAS_SIN_CONEXION días sin conectarse) o null (puede vender).
+     * 'sin_conexion' (ya pasó el día de su última conexión), 'reloj' (atrasaron la fecha de la PC) o null (puede vender).
      */
     async function bloqueo() {
         if (await leer('kv', 'suspendida').catch(() => false)) return 'suspendida';
-        const fecha = await leer('kv', 'paquete_fecha').catch(() => 0);
-        if (fecha && Date.now() - fecha > DIAS_SIN_CONEXION * 86400000) return 'sin_conexion';
+        if (!(await paquete().catch(() => null))) return null; // todavía no tiene con qué vender
+        const fecha = Number(await leer('kv', 'paquete_fecha').catch(() => 0)) || 0;
+        // La hora más avanzada que ya vio esta PC: atrasar la fecha de Windows no devuelve el permiso
+        const visto = Math.max(fecha, Number(await leer('kv', 'reloj').catch(() => 0)) || 0);
+        const ahora = Date.now();
+        if (ahora > visto) await escribir('kv', ahora, 'reloj').catch(() => {});
+        if (!fecha || Math.max(ahora, visto) > limite(fecha)) return 'sin_conexion';
+        if (ahora < visto - 3600000) return 'reloj';
         return null;
+    }
+
+    const MOTIVOS = {
+        suspendida: 'Empresa suspendida: regulariza tu pago para seguir vendiendo.',
+        sin_conexion: 'Conéctate a internet para seguir vendiendo.',
+        reloj: 'La fecha de esta PC está atrasada: corrígela o conéctate a internet.',
+    };
+
+    /**
+     * La empresa está suspendida: se anota en la PC y se borra la pantalla guardada (una copia antigua no revisa el bloqueo).
+     * Las ventas hechas no se tocan. Al reactivarla, abrir el sistema con internet lo deja todo como antes.
+     */
+    async function marcarSuspendida() {
+        if ('caches' in window) await caches.delete('tushpa-caja').catch(() => {});
+        await escribir('kv', true, 'suspendida');
+    }
+
+    /** Con internet, confirma cada 2 minutos que la empresa sigue activa */
+    async function renovar() {
+        if (!pcLocal() || !navigator.onLine) return;
+        const fecha = Number(await leer('kv', 'paquete_fecha').catch(() => 0)) || 0;
+        if (Math.abs(Date.now() - fecha) > 2 * 60000 || await bloqueo()) await actualizarPaquete().catch(() => {});
     }
 
     /** Guarda la pantalla de la caja en la PC (el service worker la sirve desde ahí cuando no hay internet) */
@@ -118,6 +156,9 @@
      * no se vuelve a usar. Arranca después del mayor entre lo que dice el servidor y lo que ya usó esta PC.
      */
     async function siguienteNumero(tdocod) {
+        // También al cobrar: la pantalla pudo quedar abierta desde antes
+        const motivo = await bloqueo();
+        if (motivo) throw new Error(MOTIVOS[motivo]);
         const p = await paquete();
         const serie = p?.series?.[tdocod];
         if (!serie) throw new Error('Esta caja no tiene serie para ese comprobante. Conéctate a internet una vez para bajarla.');
@@ -484,7 +525,7 @@
     }
 
     window.CajaOffline = {
-        pcLocal, activarSola, paquete, actualizarPaquete, bloqueo, DIAS_SIN_CONEXION, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
+        pcLocal, activarSola, paquete, actualizarPaquete, bloqueo, marcarSuspendida, renovar, limite, siguienteNumero, anotarNumero, guardarVenta, ventas, pendientes, sincronizar, reintentar, descartar,
         mesas, guardarMesa, borrarMesa, totales, numeroLetras, Ticket, ticketVenta, ticketComanda, ticketPrecuenta,
         agenteDisponible, agenteEstado, imprimir, mantener, TIPOS,
     };

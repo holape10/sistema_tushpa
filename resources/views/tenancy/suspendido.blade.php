@@ -164,5 +164,9 @@
             setTimeout(() => { b.textContent = 'Copiar'; b.classList.remove('ok'); }, 1800);
         }));
     </script>
+    {{-- La caja sin internet guardada en esta PC se cierra: sin esto seguiría vendiendo al desconectarla --}}
+    <script>if ('caches' in window) caches.delete('tushpa-caja').catch(() => {});</script>
+    <script src="{{ asset('js/caja-sin-internet.js') }}?v={{ filemtime(public_path('js/caja-sin-internet.js')) }}"></script>
+    <script>if (window.CajaOffline && CajaOffline.pcLocal()) CajaOffline.marcarSuspendida().catch(() => {});</script>
 </body>
 </html>

@@ -11,7 +11,7 @@
  * - Caja sin internet: su pantalla se guarda aparte (la guarda la misma página mientras hay internet) y sin conexión
  *   se abre desde la PC.
  */
-const VERSION = 'tushpa-v5';
+const VERSION = 'tushpa-v6';
 const CAJA = 'tushpa-caja';
 const BASE = new URL('./', self.location).pathname;
 const OFFLINE = BASE + 'offline.html';
@@ -40,6 +40,28 @@ async function recortar() {
     const llaves = await cache.keys();
     const sobran = llaves.filter((r) => !r.url.endsWith('offline.html') && !r.url.endsWith('192.png')).slice(0, Math.max(0, llaves.length - MAXIMO));
     await Promise.all(sobran.map((r) => cache.delete(r)));
+}
+
+/**
+ * La caja guardada en la PC. Una copia antigua no revisa por su cuenta que el permiso para vender sin internet es solo por
+ * el día de su última conexión (limite() en caja-sin-internet.js): pasado ese día ya no se abre.
+ */
+async function cajaGuardada(ruta) {
+    // ignoreVary: el servidor manda "Vary: Accept-Encoding" y con eso la copia guardada a veces no se encuentra
+    const copia = await caches.match(ruta, { ignoreSearch: true, ignoreVary: true, cacheName: CAJA });
+    if (!copia) return null;
+    if ((await copia.clone().text()).includes("bloqueo === 'reloj'")) return copia;
+    const guardada = Date.parse(copia.headers.get('date') || '') || 0;
+    const fin = new Date(guardada);
+    fin.setHours(6, 0, 0, 0);
+    if (fin.getTime() <= guardada) fin.setDate(fin.getDate() + 1);
+    return Date.now() > Math.max(fin.getTime(), guardada + 4 * 3600000) ? null : copia;
+}
+
+/** Empresa suspendida: la caja guardada en la PC se borra (las ventas hechas no se tocan) */
+function revisarSuspendida(e, res) {
+    if (res.headers.get('X-Tushpa-Suspendida')) e.waitUntil(caches.delete(CAJA));
+    return res;
 }
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,18 +105,15 @@ self.addEventListener('fetch', (e) => {
                     const copia = res.clone();
                     e.waitUntil(caches.open(CAJA).then((c) => c.put(url.pathname, copia)));
                 }
-                return res;
+                return revisarSuspendida(e, res);
             } catch (error) {
-                // ignoreVary: el servidor manda "Vary: Accept-Encoding" y con eso la copia guardada a veces no se encuentra
-                const opciones = { ignoreSearch: true, ignoreVary: true };
-                return (await caches.match(url.pathname, { ...opciones, cacheName: CAJA })) || (await caches.match(req, opciones))
-                    || (await caches.match(OFFLINE)) || Response.error();
+                return (await cajaGuardada(url.pathname)) || (await caches.match(OFFLINE)) || Response.error();
             }
         })());
         return;
     }
     if (req.mode === 'navigate') {
-        e.respondWith(pantalla(e, req));
+        e.respondWith(pantalla(e, req).then((res) => revisarSuspendida(e, res)));
         return;
     }
 

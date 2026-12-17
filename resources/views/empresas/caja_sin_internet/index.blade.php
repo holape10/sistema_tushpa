@@ -48,7 +48,7 @@
                             else if (!this.p) this.avisar(e.message, 'error');
                         }
                     }
-                    // Empresa suspendida o demasiados días sin conectarse: la caja no abre (las ventas ya hechas siguen guardadas)
+                    // Empresa suspendida o sin conectarse hoy: la caja no abre (las ventas ya hechas siguen guardadas)
                     this.bloqueo = await C.bloqueo();
                     this.cargando = false;
                     // Comercios (sin mesas) abren en la vista de Punto de venta; se recuerda la última que usó
@@ -64,11 +64,11 @@
                     window.addEventListener('online', () => {
                         this.online = true;
                         this.volvio = true;
-                        setTimeout(async () => { const antes = this.pendientes; await this.subir(true); this.subidasAlVolver = Math.max(0, antes - this.pendientes); }, 1500);
+                        setTimeout(async () => { const antes = this.pendientes; await this.subir(true); this.subidasAlVolver = Math.max(0, antes - this.pendientes); await C.renovar(); this.bloqueo = await C.bloqueo(); }, 1500);
                     });
                     window.addEventListener('offline', () => { this.online = false; });
                     window.addEventListener('caja-offline-sincronizada', () => this.refrescar());
-                    setInterval(async () => { await this.revisarAgente(); if (this.online) await this.subir(true); this.bloqueo = await C.bloqueo(); }, 60000);
+                    setInterval(async () => { await this.revisarAgente(); if (this.online) { await this.subir(true); await C.renovar(); } this.bloqueo = await C.bloqueo(); }, 60000);
                 },
 
                 /** El agente de impresión de esta PC: si no responde, por qué (se muestra arriba y al imprimir) */
@@ -544,7 +544,7 @@
     <div x-show="cargando" class="flex-1 flex items-center justify-center text-gray-500">Cargando…</div>
 
     {{-- Esta PC aún no es caja sin internet --}}
-    {{-- Caja cerrada: empresa suspendida o muchos días sin conectarse --}}
+    {{-- Caja cerrada: empresa suspendida, sin conectarse hoy o con la fecha atrasada --}}
     <div x-show="!cargando && bloqueo" class="flex-1 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow p-6 max-w-md w-full space-y-3 text-center">
             <div class="text-5xl">🔒</div>
@@ -557,7 +557,13 @@
             <template x-if="bloqueo === 'sin_conexion'">
                 <div class="space-y-2">
                     <h1 class="text-lg font-bold">Conéctate a internet</h1>
-                    <p class="text-sm text-gray-600">Esta caja lleva más de <span x-text="window.CajaOffline.DIAS_SIN_CONEXION"></span> días sin conectarse. Conéctala para seguir vendiendo.</p>
+                    <p class="text-sm text-gray-600">Esta caja no se ha conectado hoy. Conéctala un momento para seguir vendiendo.</p>
+                </div>
+            </template>
+            <template x-if="bloqueo === 'reloj'">
+                <div class="space-y-2">
+                    <h1 class="text-lg font-bold">Revisa la fecha de la PC</h1>
+                    <p class="text-sm text-gray-600">La fecha de esta PC está atrasada. Corrígela o conéctate a internet para seguir vendiendo.</p>
                 </div>
             </template>
             <a href="{{ url('/') }}" class="block py-3 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700">Volver a intentar</a>

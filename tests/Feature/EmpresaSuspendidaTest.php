@@ -43,6 +43,15 @@ class EmpresaSuspendidaTest extends TestCase
             ->assertStatus(503)->assertHeader('X-Tushpa-Suspendida', '1');
     }
 
+    public function test_la_pantalla_de_suspendido_cierra_la_caja_guardada_en_la_pc(): void
+    {
+        $url = $this->empresa('SUSPENDIDO');
+
+        $this->get($url.'/caja-sin-internet')->assertStatus(503)->assertHeader('X-Tushpa-Suspendida', '1')
+            ->assertSee('js/caja-sin-internet.js', false)->assertSee('CajaOffline.marcarSuspendida()', false)
+            ->assertSee("caches.delete('tushpa-caja')", false);
+    }
+
     public function test_una_empresa_activa_no_lleva_la_marca(): void
     {
         $url = $this->empresa('ACTIVO');
