@@ -4,6 +4,7 @@ namespace Tests\Flujos;
 
 use App\Models\Central\Cliente;
 use App\Models\Central\Superadmin;
+use App\Support\Impresion\Impresion;
 use App\Support\Sunat\ConsultaTickets;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Facades\DB;
@@ -53,5 +54,30 @@ class ResumenesTicketsTest extends FlujoTestCase
         } finally {
             DB::connection('central')->rollBack();
         }
+    }
+
+    /** El agente pregunta cada 2 s: escribir el contacto en cada consulta tenía a la base trabajando sin parar */
+    public function test_el_agente_anota_su_contacto_cada_30_segundos_y_sigue_conectado(): void
+    {
+        $token = str_repeat('agente-de-prueba', 3);
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['token_impresion' => hash('sha256', $token), 'impresion_contacto' => null]);
+        $preguntar = fn () => $this->getJson('/api/impresion/trabajos?espera=0&pc=caja01', ['X-Token' => $token])->assertOk()->assertExactJson(['trabajos' => []]);
+        $contactos = fn () => [
+            DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('impresion_contacto'),
+            DB::table('impresion_agentes')->where('id_empresa_negocio', $this->sucursal)->where('pc', 'CAJA01')->value('contacto'),
+        ];
+        $inicio = now()->toDateTimeString();
+
+        $preguntar();
+        $this->assertSame([$inicio, $inicio], $contactos());
+
+        $this->travel(10)->seconds();
+        $preguntar();
+        $this->assertSame([$inicio, $inicio], $contactos());
+
+        $this->travel(25)->seconds();
+        $preguntar();
+        $this->assertSame([now()->toDateTimeString(), now()->toDateTimeString()], $contactos());
+        $this->assertTrue(Impresion::agenteConectado($this->sucursal));
     }
 }

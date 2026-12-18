@@ -503,16 +503,21 @@ class ImpresionController extends Controller
         $limite = microtime(true) + $espera;
         @set_time_limit($espera + 15);
 
-        // "Agente conectado": basta marcarlo una vez por consulta (llega cada <= 25 s; se considera caído a los 90 s)
-        DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->update(['impresion_contacto' => now()]);
+        // "Agente conectado" (se considera caído a los 90 s). El agente pregunta cada 2 s: se anota solo cada 30 s, porque
+        // cada escritura espera al disco y, con muchas sucursales, la base escribía sin parar día y noche
+        $vence = now()->subSeconds(30);
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)
+            ->where(fn ($q) => $q->whereNull('impresion_contacto')->orWhere('impresion_contacto', '<=', $vence))->update(['impresion_contacto' => now()]);
         $miPc = strtoupper(mb_substr(trim((string) $request->query('pc', '')), 0, 60));
-        if ($miPc !== '') {
-            DB::table('impresion_agentes')->updateOrInsert(['id_empresa_negocio' => $sucursal, 'pc' => $miPc], ['contacto' => now()]);
-        }
         // PCs con agente (conectado en los últimos 7 días): lo de sus impresoras compartidas solo lo imprime ese agente,
         // en su misma PC. Si está apagado el trabajo espera a que se prenda (otra PC no llega a esa impresora por la red).
-        $pcsConAgente = DB::table('impresion_agentes')->where('id_empresa_negocio', $sucursal)
-            ->where('contacto', '>=', now()->subDays(7))->pluck('pc')->all();
+        $agentes = DB::table('impresion_agentes')->where('id_empresa_negocio', $sucursal)
+            ->where('contacto', '>=', now()->subDays(7))->pluck('contacto', 'pc')->all();
+        if ($miPc !== '' && ($agentes[$miPc] ?? '') <= $vence->toDateTimeString()) {
+            DB::table('impresion_agentes')->updateOrInsert(['id_empresa_negocio' => $sucursal, 'pc' => $miPc], ['contacto' => now()]);
+            $agentes[$miPc] = now()->toDateTimeString();
+        }
+        $pcsConAgente = array_map('strval', array_keys($agentes));
         $esMio = function (object $t) use ($miPc, $pcsConAgente) {
             $pc = self::pcDeRuta((string) $t->ruta, (string) $t->tip_conex_imp);
 
