@@ -40,6 +40,8 @@ document.addEventListener('alpine:init', () => {
         }
     })();
     const redondear = n => Math.round((Number(n) || 0) * 100) / 100;
+    // Cantidades: 3 decimales (gramos), como las guarda el sistema
+    const r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
 
     // Internet lento: lo ya buscado se guarda 60 s (escribir más letras filtra aquí mismo, sin volver a pedir)
     // y una consulta colgada se corta a los 12 s
@@ -345,16 +347,16 @@ document.addEventListener('alpine:init', () => {
             const elegido = vigentes.find(l => l.lote === it.lote);
             const orden = [...(elegido ? [elegido] : []), ...vigentes.filter(l => l !== elegido),
                            { lote: null, stock: it.sin_lote || 0 }, ...it.lotes.filter(l => l.vencido)];
-            let falta = redondear((Number(it.cantidad) || 0) * (it.factor || 1));
+            let falta = r3((Number(it.cantidad) || 0) * (it.factor || 1));
             const plan = [];
             for (const l of orden) {
                 if (falta <= 0) break;
                 const toma = Math.min(falta, l.stock);
-                if (toma > 0) { plan.push({ ...l, cantidad: redondear(toma) }); falta = redondear(falta - toma); }
+                if (toma > 0) { plan.push({ ...l, cantidad: r3(toma) }); falta = r3(falta - toma); }
             }
             if (falta > 0) {
                 const sin = plan.find(p => !p.lote);
-                if (sin) sin.cantidad = redondear(sin.cantidad + falta); else plan.push({ lote: null, cantidad: falta });
+                if (sin) sin.cantidad = r3(sin.cantidad + falta); else plan.push({ lote: null, cantidad: falta });
             }
             return plan;
         },
@@ -521,7 +523,7 @@ document.addEventListener('alpine:init', () => {
         agregarEtiqueta(p) {
             const e = p.etiqueta;
             const cantidad = e.cantidad != null ? e.cantidad : (p.precio > 0 ? Math.round(e.importe / p.precio * 1000) / 1000 : 1);
-            const it = this.nuevoItem(p, null, { cantidad, ...(e.importe != null ? { importe: e.importe } : {}) });
+            const it = this.nuevoItem(p, null, { cantidad, ...(e.importe != null ? { importe: e.importe, porImporte: true } : {}) });
             this.carrito.push(it);
             const linea = this.carrito[this.carrito.length - 1];
             linea.flash = true;
@@ -544,7 +546,7 @@ document.addEventListener('alpine:init', () => {
         /**
          * @param pres undefined = si tiene presentaciones se pregunta con el modal; null = unidad base; objeto = esa presentación
          */
-        agregar(p, editar = true, pres, cantidad = 1, precioElegido = null) {
+        agregar(p, editar = true, pres, cantidad = 1, precioElegido = null, importe = null) {
             if (this.edicion?.soloCabecera) { this.aviso('En esta venta los productos no cambian (es de mesa o tiene descuento o cortesía).', 'error'); return; }
             if (CFG.soloConStock && !this.edicion && p.stock !== null && p.stock !== undefined && p.stock <= 0) {
                 this.sonido(false);
@@ -560,7 +562,8 @@ document.addEventListener('alpine:init', () => {
             const confirmado = precioElegido !== null;
             const precio = confirmado ? precioElegido : (pres ? pres.precio : p.precio);
             // Una línea que pasó sola al Precio x Mayor sigue siendo la misma línea del producto
-            let it = this.carrito.find(x => x.id === p.id && (x.presentacion || null) === (pres?.id ?? null)
+            // Con el total escrito (S/ 9.00 de avena) va en su propia línea: su total no se mezcla ni se vuelve a calcular
+            let it = importe !== null ? null : this.carrito.find(x => x.id === p.id && !x.porImporte && (x.presentacion || null) === (pres?.id ?? null)
                 && (redondear(x.precio) === redondear(precio) || (x.autoPrecio && redondear(x.precioBase) === redondear(precio))) && !x.lote);
             // Con número de serie: una sola línea por producto; la cantidad es la cantidad de series elegidas
             if (it && it.control_serie) {
@@ -568,10 +571,10 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
             if (it) {
-                it.cantidad = redondear(it.cantidad + cantidad);
+                it.cantidad = r3(it.cantidad + cantidad);
                 it.importe = null;
             } else {
-                it = this.nuevoItem(p, pres, confirmado ? { cantidad: redondear(cantidad), precio: redondear(precio) } : {});
+                it = this.nuevoItem(p, pres, confirmado ? { cantidad: r3(cantidad), precio: redondear(precio), ...(importe !== null ? { importe, porImporte: true } : {}) } : {});
                 this.carrito.push(it);
                 it = this.carrito[this.carrito.length - 1];
             }
@@ -659,7 +662,7 @@ document.addEventListener('alpine:init', () => {
             const precio = pres ? pres.precio : p.precio;
             const porPeso = this.balanza.conectada && this.porPeso(p, pres);
             const kg = this.balanza.kg > 0 ? this.balanza.kg : null;
-            this.pedir = { p, pres, porPeso, aMano: false, otras: null, cantidad: porPeso && kg ? (p.umecod === 'GRM' ? Math.round(kg * 1000) : kg) : 1, precio: redondear(precio),
+            this.pedir = { p, pres, porPeso, aMano: false, otras: null, importe: null, cantidad: porPeso && kg ? (p.umecod === 'GRM' ? Math.round(kg * 1000) : kg) : 1, precio: redondear(precio),
                            detalle: pres?.alterno ? (p.unidad || 'Unidad') + ' · ' + pres.nombre
                                : (pres ? this.nombrePresentacion({ presentacion: pres.id, presentaciones: p.presentaciones, unidad: p.unidad }) : (p.unidad || 'Unidad')) };
             this.busqueda = '';
@@ -685,14 +688,24 @@ document.addEventListener('alpine:init', () => {
         },
         confirmarPedir() {
             if (!this.pedir) return;
-            const cantidad = redondear(this.pedir.cantidad);
+            const cantidad = r3(this.pedir.cantidad), importe = this.pedir.importe;
             const precio = CFG.editarPrecio ? redondear(this.pedir.precio) : redondear(this.pedir.pres ? this.pedir.pres.precio : this.pedir.p.precio);
             if (!(cantidad > 0)) { this.aviso('Escribe una cantidad mayor a 0', 'error'); this.enfocar('pedir-cantidad'); return; }
             if (!(precio >= 0)) { this.aviso('Escribe un precio válido', 'error'); this.enfocar('pedir-precio'); return; }
             if (this.bajaSinPermiso(precio, this.pedir.pres ? this.pedir.pres.precio : this.pedir.p.precio)) { this.enfocar('pedir-precio'); return; }
             const { p, pres } = this.pedir;
             this.pedir = null;
-            this.agregar(p, false, pres, cantidad, precio);
+            this.agregar(p, false, pres, cantidad, precio, importe > 0 ? importe : null);
+        },
+        /** Total del modal: el escrito por la caja, o cantidad × precio */
+        get pedirTotal() { return this.pedir ? (this.pedir.importe ?? redondear(r3(this.pedir.cantidad) * redondear(this.pedir.precio))) : 0; },
+        /** "Deme 9 soles": con el total y el precio sale la cantidad (3 decimales) y se cobra justo ese total */
+        pedirPorTotal(valor) {
+            const total = redondear(valor), precio = redondear(this.pedir.precio);
+            this.pedir.aMano = true;
+            if (!(total > 0) || !(precio > 0)) { this.pedir.importe = null; return; }
+            this.pedir.importe = total;
+            this.pedir.cantidad = r3(total / precio);
         },
         cerrarPedir() {
             this.pedir = null;
@@ -794,7 +807,8 @@ document.addEventListener('alpine:init', () => {
             else if (!(Number(it.cantidad) > 0)) it.cantidad = 1;
             if (!(Number(it.precio) >= 0)) it.precio = it.precioBase;
             if (it.id && this.bajaSinPermiso(it.precio, it.precioBase)) it.precio = it.precioBase;
-            it.cantidad = redondear(it.cantidad);
+            it.porImporte = false;
+            it.cantidad = r3(it.cantidad);
             it.precio = redondear(it.precio);
         },
 
@@ -1172,7 +1186,7 @@ document.addEventListener('alpine:init', () => {
                 // Bonificación: va gratis (el precio queda como valor de referencia)
                 ...(it.bonif && it.id ? { bonificacion: true } : {}),
                 // Total redondeado (a mano o el automático de la sucursal): va como importe de la línea
-                ...(!it.bonif && Math.abs(this.totalLineaDe(it) - redondear(it.cantidad * it.precio)) >= 0.005 ? { importe: this.totalLineaDe(it) } : {}),
+                ...(!it.bonif && (it.porImporte || Math.abs(this.totalLineaDe(it) - redondear(it.cantidad * it.precio)) >= 0.005) ? { importe: this.totalLineaDe(it) } : {}),
                 // Descuento a este producto (en soles): el servidor revisa el máximo y lo descuenta de la línea
                 ...(this.descuentoDe(it) > 0 ? { descuento: this.descuentoDe(it) } : {}),
                 // Línea libre: la unidad que eligió la caja (los productos usan la suya)
@@ -1185,11 +1199,11 @@ document.addEventListener('alpine:init', () => {
                     // Línea libre, o producto que ya no se vende: queda como línea libre (no mueve stock)
                     return { key: this._sigKey++, id: null, codigo: '', descripcion: i.descripcion, cantidad: i.cantidad, precio: i.precio,
                              precioBase: i.precio, stock: null, flash: false, presentaciones: [], presentacion: null, factor: 1, control_serie: false, umecod: i.umecod || 'NIU',
-                             importe: i.importe ?? null };
+                             importe: i.importe ?? null, porImporte: i.importe != null };
                 }
                 const pres = i.presentacion ? (i.producto.presentaciones || []).find(x => x.id === i.presentacion) : null;
                 return { ...this.nuevoItem(i.producto, pres, { descripcion: i.descripcion, cantidad: i.cantidad, precio: i.precio, precioBase: i.precio, lote: i.lote || '' }),
-                    importe: i.importe ?? null };
+                    importe: i.importe ?? null, porImporte: i.importe != null };
             });
             if (pf.items.some(i => i.no_disponible)) this.aviso('Algún producto de la proforma ya no está activo: quedó como línea libre.', 'error');
             this.observaciones = pf.observaciones || '';
@@ -1244,10 +1258,11 @@ document.addEventListener('alpine:init', () => {
             this.carrito = v.items.map(i => {
                 if (!i.producto) {
                     return { key: this._sigKey++, id: null, codigo: '', descripcion: i.descripcion, cantidad: i.cantidad, precio: i.precio,
-                             precioBase: i.precio, stock: null, flash: false, presentaciones: [], presentacion: null, factor: 1, control_serie: false, umecod: i.umecod || 'NIU' };
+                             precioBase: i.precio, stock: null, flash: false, presentaciones: [], presentacion: null, factor: 1, control_serie: false, umecod: i.umecod || 'NIU',
+                             importe: i.importe ?? null, porImporte: i.importe != null };
                 }
                 const pres = i.presentacion ? (i.producto.presentaciones || []).find(x => x.id === i.presentacion) : null;
-                return this.nuevoItem(i.producto, pres, { descripcion: i.descripcion, cantidad: i.cantidad, precio: i.precio, precioBase: i.precio,
+                return this.nuevoItem(i.producto, pres, { descripcion: i.descripcion, cantidad: i.cantidad, precio: i.precio, precioBase: i.precio, importe: i.importe ?? null, porImporte: i.importe != null,
                                                           ...(i.producto.control_serie ? { series: [...(i.series || [])] } : {}) });
             });
             if (v.items.some(i => i.no_disponible)) this.aviso('Algún producto de la venta ya no está activo: quedó como línea libre.', 'error');

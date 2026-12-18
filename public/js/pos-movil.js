@@ -12,6 +12,8 @@ document.addEventListener('alpine:init', () => {
     const SCRIPT_ESCANER = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
     const csrf = () => document.querySelector('meta[name="csrf-token"]').content;
     const redondear = n => Math.round((Number(n) || 0) * 100) / 100;
+    // Cantidades: 3 decimales (gramos), como las guarda el sistema
+    const r3 = n => Math.round((Number(n) || 0) * 1000) / 1000;
 
     Alpine.data('posMovil', () => ({
         cfg: CFG,
@@ -110,7 +112,7 @@ document.addEventListener('alpine:init', () => {
 
         // ---------- Calculados ----------
         get total() { return redondear(this.carrito.reduce((s, it) => s + redondear(it.cantidad * it.precio), 0)); },
-        get unidades() { return redondear(this.carrito.reduce((s, it) => s + (Number(it.cantidad) || 0), 0)); },
+        get unidades() { return r3(this.carrito.reduce((s, it) => s + (Number(it.cantidad) || 0), 0)); },
         get esContado() {
             const e = CFG.estadopagos.find(x => x.cre_dia_id == this.estadopago);
             return !e || e.cre_dia_tip === 'CONTADO';
@@ -227,7 +229,7 @@ document.addEventListener('alpine:init', () => {
             }
             let i = this.carrito.findIndex(it => it.id === p.id && (it.presentacion || null) === (pres?.id ?? null));
             if (i >= 0) {
-                this.carrito[i].cantidad = redondear(this.carrito[i].cantidad + cant);
+                this.carrito[i].cantidad = r3(this.carrito[i].cantidad + cant);
                 // El último tocado sube arriba para verlo sin hacer scroll
                 const [it] = this.carrito.splice(i, 1);
                 this.carrito.unshift(it);
@@ -277,7 +279,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         cambiarCantidad(i, paso) {
-            const nueva = redondear(this.carrito[i].cantidad + paso);
+            const nueva = r3(this.carrito[i].cantidad + paso);
             if (nueva <= 0) { this.quitar(i); return; }
             this.carrito[i].cantidad = nueva;
         },
@@ -286,7 +288,7 @@ document.addEventListener('alpine:init', () => {
             const it = this.carrito[i];
             if (!(Number(it.cantidad) > 0)) it.cantidad = 1;
             if (!(Number(it.precio) > 0)) it.precio = it.precioBase;
-            it.cantidad = redondear(it.cantidad);
+            it.cantidad = r3(it.cantidad);
             it.precio = redondear(it.precio);
         },
 

@@ -5,6 +5,8 @@ namespace Tests\Flujos;
 use App\Models\Empresa;
 use App\Models\EmpresaNegocio;
 use App\Support\AnulacionVenta;
+use App\Support\EdicionVenta;
+use App\Support\Impresion\Impresion;
 use App\Support\Notas;
 use App\Support\Sunat\SunatService;
 use App\Support\VentaDirecta;
@@ -291,5 +293,30 @@ class VentaTest extends FlujoTestCase
         $direccion = (new \ReflectionMethod($sunat, 'construirComprobante'))->invoke($sunat, $this->cabecera($id))->getCompany()->getAddress();
 
         $this->assertSame(['LORETO', 'MAYNAS', 'SAN JUAN BAUTISTA'], [$direccion->getDepartamento(), $direccion->getProvincia(), $direccion->getDistrito()]);
+    }
+
+    /** "Deme 9 soles de avena" (caja de S/ 110): la caja escribe el total, sale la cantidad con 3 decimales y se cobra justo S/ 9.00 */
+    public function test_se_vende_por_un_total_con_tres_decimales_y_al_devolver_cuadra(): void
+    {
+        $avena = $this->producto('AVENA 24X100', 110, 48);
+        $venta = $this->venta([[$avena, 0.082]]);
+        $venta['items'][0]['importe'] = 9;
+        $venta = ['mon_med_pag' => [9], 'paga' => 9] + $venta;
+        $id = VentaDirecta::registrar($this->usuario, $venta, 'PV');
+
+        $this->assertEquals(9.00, $this->cabecera($id)->ccaitv);
+        $linea = DB::table('cpe_detalle')->where('IdCpe_cabecera', $id)->first();
+        $this->assertEquals(0.082, (float) $linea->cdecan);
+        $this->assertEquals(47.918, $this->stock($avena));
+        $this->assertSame('0.082', Impresion::cantidad((float) $linea->cdecan));
+        $this->assertSame('2.00', Impresion::cantidad(2));
+        $this->assertEquals(9.0, EdicionVenta::paraEditar($this->usuario, $id)['items'][0]['importe'] ?? null);
+
+        // Devolución por ítem de todo: S/ 9.00 y no 0.082 × 110 = 9.02, que pasaba el saldo
+        DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->update(['est_sunat' => 'ACEPTADO', 'enviado' => 1]);
+        $nota = Notas::emitir($this->usuario, $id, ['tdocod' => '07', 'tipnot' => '07', 'motivo' => 'DEVOLUCION POR ITEM',
+            'items' => [['IdCpe_detalle' => $linea->IdCpe_detalle, 'cantidad' => 0.082, 'precio' => 110]]]);
+        $this->assertEquals(9.00, $this->cabecera($nota)->ccaitv);
+        $this->assertEquals(48.0, $this->stock($avena));
     }
 }

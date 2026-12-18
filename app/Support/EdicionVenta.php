@@ -95,6 +95,8 @@ class EdicionVenta
                 return [
                     'producto' => $prod, 'id' => $prod ? (int) $d->IdProducto : null, 'presentacion' => $pres?->id_presentacion,
                     'descripcion' => $d->cdedes, 'cantidad' => (float) $d->cdecan, 'precio' => (float) $d->cdepuni,
+                    // Vendida por un total (S/ 9.00 de avena): se conserva al editar
+                    'importe' => abs((float) $d->cdevve - round((float) $d->cdecan * (float) $d->cdepuni, 2)) > 0.001 ? (float) $d->cdevve : null,
                     'series' => $series, 'no_disponible' => $d->IdProducto && ! $prod,
                 ];
             })->values();

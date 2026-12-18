@@ -171,6 +171,12 @@ class Impresion
         return $barra && self::impresora($barra, $sucursal) ? [$barra] : null;
     }
 
+    /** Cantidad del ticket: con 2 decimales, o con 3 si los tiene (1.255 kg) para que cantidad × precio cuadre en el papel */
+    public static function cantidad(float $n): string
+    {
+        return number_format($n, abs($n - round($n, 2)) > 0.0001 ? 3 : 2);
+    }
+
     public static function agenteConectado(int $sucursal): bool
     {
         $contacto = DB::table('empresa_negocios')->where('id_empresa_negocio', $sucursal)->value('impresion_contacto');
@@ -704,7 +710,7 @@ class Impresion
         foreach ($filas as $d) {
             $l = Descuentos::linea($d);
             $p->parrafo((string) $d->cdedes.($l->cortesia ? ' (CORTESIA)' : ''))
-                ->texto(str_repeat(' ', $resto).$columnas(number_format((float) $d->cdecan, 2), (string) ($d->umecod ?: 'NIU'), $soles($l->precio), $soles($l->total)));
+                ->texto(str_repeat(' ', $resto).$columnas(self::cantidad((float) $d->cdecan), (string) ($d->umecod ?: 'NIU'), $soles($l->precio), $soles($l->total)));
             if (! empty($d->series)) {
                 $p->parrafo('  S/N: '.$d->series);
             }
@@ -919,7 +925,7 @@ class Impresion
             foreach ($detalle as $d) {
                 $l = Descuentos::linea($d);
                 $p->parrafo((string) $d->cdedes.($l->cortesia ? ' (CORTESIA)' : ''));
-                $p->texto($fila(number_format((float) $d->cdecan, 2), (string) ($d->umecod ?: 'NIU'), $soles($l->precio), $soles($l->total)));
+                $p->texto($fila(self::cantidad((float) $d->cdecan), (string) ($d->umecod ?: 'NIU'), $soles($l->precio), $soles($l->total)));
                 if (! empty($d->series)) {
                     $p->parrafo('  S/N: '.$d->series);
                 }
@@ -946,7 +952,7 @@ class Impresion
             $p->linea('_')->texto(mb_str_pad('Cant U.M Descrip', $ancho - 16).str_pad('P.U.', 7, ' ', STR_PAD_LEFT).str_pad('Total', 9, ' ', STR_PAD_LEFT))->linea('_');
             foreach ($filas as $d) {
                 $l = Descuentos::linea($d);
-                $p->parrafo(number_format((float) $d->cdecan, 2).' '.($d->umecod ?: 'NIU').' '.trim((string) $d->cdedes).($l->cortesia ? ' (CORTESIA)' : ''))
+                $p->parrafo(self::cantidad((float) $d->cdecan).' '.($d->umecod ?: 'NIU').' '.trim((string) $d->cdedes).($l->cortesia ? ' (CORTESIA)' : ''))
                     ->texto(str_pad($soles($l->precio), $ancho - 9, ' ', STR_PAD_LEFT).str_pad($soles($l->total), 9, ' ', STR_PAD_LEFT));
                 if (! empty($d->series)) {
                     $p->parrafo('  S/N: '.$d->series);
@@ -961,7 +967,7 @@ class Impresion
         foreach ($filas as $d) {
             $l = Descuentos::linea($d);
             $partes = explode("\n", wordwrap(trim((string) $d->cdedes).($l->cortesia ? ' (CORTESIA)' : ''), $wd - 1, "\n", true));
-            $p->texto($fila(number_format((float) $d->cdecan, 2), (string) ($d->umecod ?: 'NIU'), array_shift($partes), $soles($l->precio), $soles($l->total)));
+            $p->texto($fila(self::cantidad((float) $d->cdecan), (string) ($d->umecod ?: 'NIU'), array_shift($partes), $soles($l->precio), $soles($l->total)));
             foreach ($partes as $resto) {
                 $p->texto(str_repeat(' ', $wc + $wu + 2).$resto);
             }

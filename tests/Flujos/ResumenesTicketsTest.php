@@ -79,5 +79,6 @@ class ResumenesTicketsTest extends FlujoTestCase
         $preguntar();
         $this->assertSame([now()->toDateTimeString(), now()->toDateTimeString()], $contactos());
         $this->assertTrue(Impresion::agenteConectado($this->sucursal));
+        set_time_limit(0); // la consulta del agente pone su propio límite (15 s), que cortaría el resto de la suite
     }
 }

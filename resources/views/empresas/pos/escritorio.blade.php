@@ -275,7 +275,7 @@
                                         </template>
                                     </td>
                                     <td class="px-1 sm:px-2 py-1.5">
-                                        <input type="number" step="any" min="0.01" x-model.number="it.cantidad" :id="'cant-' + it.key"
+                                        <input type="number" step="any" min="0.001" x-model.number="it.cantidad" :id="'cant-' + it.key"
                                                @keydown.enter.prevent="enfocar('pre-' + it.key)" @change="normalizar(it)" :readonly="!!it.control_serie"
                                                :title="it.control_serie ? 'La cantidad es la cantidad de series elegidas' : ''"
                                                :class="it.control_serie ? 'bg-slate-100 cursor-not-allowed' : ''"
@@ -804,18 +804,25 @@
                     <span class="text-xs font-bold uppercase text-slate-500">Cantidad</span>
                     <span x-show="pedir?.porPeso" x-cloak class="ml-1 normal-case text-xs font-bold" :class="balanza.estable ? 'text-emerald-600' : 'text-amber-600'"
                           x-text="balanza.estable ? '⚖ de la balanza' : '⚖ pesando…'"></span>
-                    <input id="pedir-cantidad" type="number" step="any" min="0.01" x-model.number="pedir.cantidad" @focus="$event.target.select()" @input="pedir.aMano = true"
+                    <input id="pedir-cantidad" type="number" step="any" min="0.001" x-model.number="pedir.cantidad" @focus="$event.target.select()" @input="pedir.aMano = true; pedir.importe = null"
                            @keydown.enter.prevent="cfg.editarPrecio ? enfocar('pedir-precio') : confirmarPedir()"
                            class="mt-1 w-full h-16 rounded-2xl border-2 border-indigo-300 text-center text-3xl font-extrabold text-slate-800 focus:ring-4 focus:ring-indigo-200 focus:border-indigo-500">
                 </label>
                 <label class="block">
                     <span class="text-xs font-bold uppercase text-slate-500">Precio <span x-show="cfg.editarPrecio && (!cfg.puedeBajar || !cfg.puedeSubir)" class="normal-case font-normal" x-text="cfg.puedeBajar ? '(solo se puede bajar)' : '(solo se puede subir)'"></span></span>
                     <input id="pedir-precio" type="number" step="any" min="0" x-model.number="pedir.precio" :readonly="!cfg.editarPrecio" @focus="$event.target.select()"
+                           @input="pedir.importe !== null && pedirPorTotal(pedir.importe)"
                            @keydown.enter.prevent="confirmarPedir()"
                            :class="cfg.editarPrecio ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed'"
                            class="mt-1 w-full h-16 rounded-2xl border-2 text-center text-3xl font-extrabold focus:ring-4 focus:ring-amber-200">
                 </label>
-                <p class="col-span-2 text-right text-lg text-slate-500">Total <span class="text-2xl font-extrabold text-slate-800" x-text="soles(redondear((Number(pedir?.cantidad) || 0) * (Number(pedir?.precio) || 0)))"></span></p>
+                {{-- "Deme 9 soles": se escribe el total y sale la cantidad --}}
+                <label class="col-span-2 flex items-center justify-end gap-3 text-lg text-slate-500">Total S/
+                    <input id="pedir-total" type="number" step="0.01" min="0" :value="pedirTotal.toFixed(2)" @focus="$event.target.select()" title="Escribe el total y se calcula la cantidad"
+                           @change="pedirPorTotal($event.target.value); $event.target.value = pedirTotal.toFixed(2)"
+                           @keydown.enter.prevent="pedirPorTotal($event.target.value); confirmarPedir()"
+                           class="w-40 h-12 rounded-2xl border-2 border-slate-200 text-right text-2xl font-extrabold text-slate-800 focus:ring-4 focus:ring-indigo-200 focus:border-indigo-500">
+                </label>
             </div>
             <div class="px-6 pb-6 grid grid-cols-2 gap-3">
                 <button type="submit" class="h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-extrabold">✓ Agregar a la lista</button>

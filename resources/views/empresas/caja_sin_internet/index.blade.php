@@ -161,7 +161,7 @@
                         this.avisar('Eso ya salió a cocina. Para anularlo usa "Anular" en la línea.', 'error');
                         return;
                     }
-                    i.cantidad = r2(i.cantidad + delta);
+                    i.cantidad = Math.round((i.cantidad + delta) * 1000) / 1000;
                     if (i.cantidad <= 0) lista.splice(lista.indexOf(i), 1);
                     this.guardarMesaActual();
                 },

@@ -129,7 +129,7 @@ class Escpos
     public function item(string $descripcion, float $cantidad, float $precio, float $total): self
     {
         $this->parrafo($descripcion);
-        $cant = rtrim(rtrim(number_format($cantidad, 2, '.', ''), '0'), '.');
+        $cant = rtrim(rtrim(number_format($cantidad, 3, '.', ''), '0'), '.');
 
         return $this->dosColumnas('  '.$cant.' x '.number_format($precio, 2), number_format($total, 2));
     }

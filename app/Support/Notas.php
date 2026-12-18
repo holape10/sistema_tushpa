@@ -121,7 +121,7 @@ class Notas
                 }
             } else {
                 foreach ($d['items'] ?? [] as $i) {
-                    $cant = round((float) ($i['cantidad'] ?? 0), 2);
+                    $cant = round((float) ($i['cantidad'] ?? 0), 3);
                     $precio = round((float) ($i['precio'] ?? 0), 2);
                     if ($cant <= 0 || $precio <= 0) {
                         continue;
@@ -136,11 +136,13 @@ class Notas
                         if (! $l) {
                             throw new \RuntimeException('En la devolución por ítem elige productos del comprobante.');
                         }
-                        $queda = round((float) $l->cdecan - ($usado['cantidades'][$l->IdCpe_detalle] ?? 0), 2);
-                        if ($cant > $queda + 0.001) {
+                        $queda = round((float) $l->cdecan - ($usado['cantidades'][$l->IdCpe_detalle] ?? 0), 3);
+                        if ($cant > $queda + 0.0001) {
                             throw new \RuntimeException("De {$l->cdedes} solo quedan {$queda} por devolver.");
                         }
-                        $lineas[] = self::linea($l->cdedes, $cant, (float) $l->cdepuni, $l->tigcod ?: $tigPred, $l, true, $factor);
+                        // Devuelve la línea entera: su importe exacto (vendida por un total, cantidad x precio difiere en céntimos)
+                        $lineas[] = self::linea($l->cdedes, $cant, (float) $l->cdepuni, $l->tigcod ?: $tigPred, $l, true, $factor,
+                            abs($cant - (float) $l->cdecan) < 0.0005 ? (float) $l->cdevve : null);
                     } else {
                         $desc = mb_strtoupper(trim((string) ($i['descripcion'] ?? ''))) ?: ($l->cdedes ?? '');
                         if ($desc === '') {

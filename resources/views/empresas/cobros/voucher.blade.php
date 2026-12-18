@@ -101,7 +101,7 @@
                     <td>{!! nl2br(e(($d->descripcion_impresa ?? null) ?: $d->cdedes)) !!}@if ($linea->cortesia)<br><b>🎁 {{ \App\Support\Descuentos::esBonificacion($d) ? 'BONIFICACIÓN' : 'CORTESÍA' }}</b>@endif @if (!empty($d->lotes))<br><small>Lote: {{ $d->lotes }}</small>@endif @if (!empty($d->series))<br><small>S/N: {{ $d->series }}</small>@endif
                         @if (!empty($negocio->ticket_codigo) && trim((string) ($d->procod ?? '')) !== '')<br><small>Cód: {{ $d->procod }}</small>@endif</td>
                     <td class="um">{{ mb_strtoupper($unidades[$d->umecod] ?? $d->umecod) }}</td>
-                    <td class="r">{{ number_format($d->cdecan, 2) }}</td>
+                    <td class="r">{{ \App\Support\Impresion\Impresion::cantidad((float) $d->cdecan) }}</td>
                     <td class="r">{{ number_format($linea->precio, 2) }}</td>
                     <td class="r">{{ \App\Support\Descuentos::esBonificacion($d) ? 'BONIF.' : number_format($linea->total, 2) }}</td>
                 </tr>

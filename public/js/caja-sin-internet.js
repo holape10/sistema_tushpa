@@ -430,7 +430,7 @@
         }
     }
     const dinero = (n) => Number(n).toFixed(2);
-    const numero = (n) => String(Number(Number(n).toFixed(2)));
+    const numero = (n) => String(Number(Number(n).toFixed(3)));
     const TIPOS = { '03': 'BOLETA DE VENTA ELECTRÓNICA', '01': 'FACTURA ELECTRÓNICA', '13': 'NOTA DE VENTA' };
 
     /** Ticket del comprobante (diseño del sistema: encabezado, datos, productos, totales, QR de SUNAT y pie) */

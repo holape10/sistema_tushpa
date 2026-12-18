@@ -177,7 +177,7 @@
                         {{-- Cantidad --}}
                         <div class="flex items-center bg-slate-100 rounded-xl">
                             <button type="button" @click="cambiarCantidad(i, -1)" class="w-10 h-10 text-xl font-bold text-slate-600 active:bg-slate-200 rounded-l-xl" aria-label="Menos">−</button>
-                            <input type="number" inputmode="decimal" min="0.01" step="any" x-model.number="it.cantidad" @change="normalizar(i)"
+                            <input type="number" inputmode="decimal" min="0.001" step="any" x-model.number="it.cantidad" @change="normalizar(i)"
                                    class="w-14 h-10 text-center font-bold bg-transparent border-0 p-0 focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" aria-label="Cantidad">
                             <button type="button" @click="cambiarCantidad(i, 1)" class="w-10 h-10 text-xl font-bold text-indigo-600 active:bg-slate-200 rounded-r-xl" aria-label="Más">+</button>
                         </div>
