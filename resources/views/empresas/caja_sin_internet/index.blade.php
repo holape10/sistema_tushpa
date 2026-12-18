@@ -483,7 +483,7 @@
                         ${tot.gravada ? `<tr><td>OP. GRAVADA</td><td class="d">${f(tot.gravada)}</td></tr><tr><td>IGV</td><td class="d">${f(tot.igv)}</td></tr>` : `<tr><td>OP. EXONERADA</td><td class="d">${f(tot.exonerada)}</td></tr>`}
                         <tr><td><b>TOTAL S/</b></td><td class="d"><b>${f(tot.total)}</b></td></tr>
                         ${v.paga > tot.total ? `<tr><td>PAGA CON</td><td class="d">${f(v.paga)}</td></tr><tr><td>VUELTO</td><td class="d">${f(v.paga - tot.total)}</td></tr>` : ''}</table>
-                        <p>${C.numeroLetras(tot.total)}</p><div class="c">${e.gravado ? '' : this.esc(e.leyenda) + '<br>'}Consulta tu comprobante en:<br>${this.esc(e.consulta)}<br>¡Gracias por su preferencia!</div>`;
+                        <p>${C.numeroLetras(tot.total)}</p><div class="c">${e.gravado ? '' : this.esc(e.leyenda) + '<br>'}Consulta tu comprobante en:<br>${this.esc(e.consulta)}<br>¡Gracias por su preferencia!</div>${e.pie ? `<div class="c"><b>${this.esc(e.pie).replace(/\n/g, '<br>')}</b></div>` : ''}`;
                 },
 
                 htmlPrecuenta() {

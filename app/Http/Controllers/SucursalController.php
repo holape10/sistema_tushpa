@@ -123,7 +123,8 @@ class SucursalController extends Controller
         'control_stock' => 'Control de stock', 'permite_descuentos' => 'Permite descuentos', 'permite_cortesias' => 'Permite cortesías', 'permite_bonificaciones' => 'Permite bonificaciones',
         'descuento_max_cajero' => 'Descuento máximo del cajero', 'exigir_operacion' => 'Exigir N° de operación', 'formato_impresion' => 'Formato de impresión',
         'trabaja_pedidos' => 'Trabaja con pedidos', 'balanza_etiqueta' => 'Lee etiquetas de balanza', 'balanza_prefijo' => 'Prefijo de las etiquetas de balanza',
-        'balanza_modo' => 'Las etiquetas de balanza traen', 'pausa_inactividad' => 'Pausar la caja sola tras (minutos)'];
+        'balanza_modo' => 'Las etiquetas de balanza traen', 'pausa_inactividad' => 'Pausar la caja sola tras (minutos)',
+        'pie_comprobante' => 'Texto al pie del comprobante', 'proforma_dias' => 'Días de validez de las proformas'];
 
     public function update(Request $request, $id)
     {
@@ -172,8 +173,10 @@ class SucursalController extends Controller
             'tipo_cambio_usd' => 'nullable|numeric|min:0|max:20',
             'logo_suc' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
             'mensaje_whatsapp' => 'nullable|string|max:1000',
+            'pie_comprobante' => 'nullable|string|max:500',
+            'proforma_dias' => 'nullable|integer|min:1|max:365',
         ];
-        $nombres = ['nombre_comercial' => 'Nombre comercial', 'codigofiscal' => 'Código de establecimiento',
+        $nombres = ['nombre_comercial' => 'Nombre comercial', 'pie_comprobante' => 'Texto al pie del comprobante', 'proforma_dias' => 'Días de validez de la proforma', 'codigofiscal' => 'Código de establecimiento',
             'tip_igv_pred' => 'Afectación IGV', 'tdocod_pred' => 'Comprobante predeterminado', 'formato_impresion' => 'Formato de impresión', 'control_stock' => 'Venta con o sin stock', 'logo_suc' => 'Logo de la sucursal',
             'foto_marco_estilo' => 'Estilo del marco', 'foto_marco_color' => 'Color del marco', 'foto_texto' => 'Texto de la foto'];
 
@@ -277,6 +280,13 @@ class SucursalController extends Controller
         // Igual al del sistema o vacío: se guarda vacío (así le llegan las mejoras del mensaje del sistema)
         $mensaje = str_replace("\r\n", "\n", trim((string) ($datos['mensaje_whatsapp'] ?? '')));
         $datos['mensaje_whatsapp'] = $mensaje === '' || $mensaje === VentaController::MENSAJE_WHATSAPP ? null : $mensaje;
+        // Texto al pie del comprobante y días de validez de las proformas (vacío = no sale nada)
+        if (Schema::hasColumn('empresa_negocios', 'pie_comprobante')) {
+            $datos['pie_comprobante'] = str_replace("\r\n", "\n", trim((string) ($datos['pie_comprobante'] ?? ''))) ?: null;
+            $datos['proforma_dias'] = (int) ($datos['proforma_dias'] ?? 0) ?: null;
+        } else {
+            unset($datos['pie_comprobante'], $datos['proforma_dias']);
+        }
         $datos['trabaja_pedidos'] = $request->boolean('trabaja_pedidos');
         // Etiquetas de la balanza etiquetadora: prefijo (2 o 20…29) y si traen el peso o el precio
         $datos['balanza_etiqueta'] = $request->boolean('balanza_etiqueta');

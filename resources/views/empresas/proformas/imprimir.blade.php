@@ -80,7 +80,7 @@
             <tr>
                 <td>{{ $d->descripcion }}</td>
                 @if ($a4)<td>{{ $d->umecod }}</td>@endif
-                <td class="r">{{ rtrim(rtrim(number_format($d->cantidad, 2), '0'), '.') }}</td>
+                <td class="r">{{ rtrim(rtrim(number_format($d->cantidad, 3), '0'), '.') }}</td>
                 <td class="r">{{ number_format($d->precio, 2) }}</td>
                 <td class="r">{{ number_format($d->total, 2) }}</td>
             </tr>
@@ -92,6 +92,9 @@
         <tr><td class="r total">TOTAL S/ {{ number_format($p->total, 2) }}</td></tr>
     </table>
 
+    @if ($validez = \App\Support\Proformas::validez($p))
+        <p class="{{ $a4 ? '' : 'c' }}" style="font-weight:bold;margin:10px 0 0">{{ $validez }}</p>
+    @endif
     <p class="nota {{ $a4 ? '' : 'c' }}">Documento sin valor tributario.</p>
 </div>
 

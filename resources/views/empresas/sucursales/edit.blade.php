@@ -244,6 +244,20 @@
                                           placeholder="Ej.: VENTA DE ARENA BLANCA, AMARILLA Y TIERRA DE COMPACTO DE 18 M3.&#10;VENTA DE MATERIALES DE CONSTRUCCIÓN Y DERIVADOS.">{{ $campo('giro_a4') }}</textarea>
                             </label>
                         </div>
+                        {{-- Textos de cada cliente: salen en A4 y ticket --}}
+                        <div class="sm:col-span-2 rounded-xl border-2 border-gray-200 px-4 py-3">
+                            <label for="pie_comprobante" class="font-semibold text-gray-800">🧾 Texto al pie del comprobante</label>
+                            <textarea id="pie_comprobante" name="pie_comprobante" rows="3" maxlength="500" class="mt-2 w-full rounded-xl border-gray-300 text-sm"
+                                      placeholder="NO SE ACEPTAN CAMBIOS NI DEVOLUCIONES&#10;UNA VEZ SALIDA LA MERCADERÍA">{{ $campo('pie_comprobante') }}</textarea>
+                            <span class="block text-xs text-gray-500">Sale en el A4 y en el ticket de facturas, boletas y notas de venta. Vacío = no sale.</span>
+                        </div>
+                        <div class="sm:col-span-2 rounded-xl border-2 border-gray-200 px-4 py-3">
+                            <label for="proforma_dias" class="font-semibold text-gray-800">📅 Proforma válida por</label>
+                            <div class="mt-2 flex items-center gap-2 text-sm text-gray-700">
+                                <input id="proforma_dias" name="proforma_dias" type="number" min="1" max="365" value="{{ $campo('proforma_dias') }}" placeholder="7" class="w-24 rounded-xl border-gray-300 text-sm"> días
+                            </div>
+                            <span class="block mt-1 text-xs text-gray-500">Sale en las proformas nuevas con su fecha de vencimiento. Vacío = no sale.</span>
+                        </div>
                         <p class="sm:col-span-2 text-xs text-gray-400"><i class="fas fa-circle-info mr-1"></i>Desde el Panel de ventas siempre puedes ver un comprobante en el otro formato. La impresión directa a la impresora térmica (agente) sigue en ticket.</p>
                     </div>
                 </section>

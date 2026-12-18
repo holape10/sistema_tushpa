@@ -180,6 +180,9 @@
             <div style="font-size:11px;">Escanea y califícanos</div>
         </div>
     @endif
+    @if ($pie = \App\Support\Impresion\Impresion::pieComprobante($cab))
+        <div class="c b" style="margin-top:8px; border-top:1px dashed #000; padding-top:6px; white-space:pre-line;">{{ $pie }}</div>
+    @endif
     <div class="c" style="margin-top:8px; font-size:8px; color:#555;">{{ config('soporte.firma_comprobante') }}</div>
 </div>
 

@@ -156,6 +156,8 @@ class CajaSinInternet
                 'origen' => $restaurante ? 'PVCOMANDA' : 'PV', 'factor' => Comprobante::factorPara($restaurante ? 'PVCOMANDA' : 'PV', (bool) $negocio->igv_restaurante),
                 'factor_mesa' => Comprobante::factorPara('SALON', (bool) $negocio->igv_restaurante),
                 'consulta' => ConsultaCpe::direccion(), 'firma' => (string) config('soporte.firma_comprobante'),
+                // Texto al pie del comprobante (cambios, devoluciones…)
+                'pie' => trim((string) ($negocio->pie_comprobante ?? '')),
                 'leyenda' => 'BIENES TRANSFERIDOS EN LA AMAZONIA PARA SER CONSUMIDOS EN LA MISMA. SERVICIOS PRESTADOS EN LA AMAZONIA',
             ],
             'series' => self::series($suc, $pc),

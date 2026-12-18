@@ -68,4 +68,28 @@ class ProformaImpresionTest extends FlujoTestCase
         $this->guardar(true);
         $this->assertStringStartsWith('%PDF', base64_decode(DB::table('cola_impresion')->where('id_impresora', $win)->value('contenido')));
     }
+
+    /** "Válida por 7 días": sale en pantalla, PDF y ticketera con su fecha; si cambia la configuración, las ya entregadas no cambian */
+    public function test_la_proforma_dice_hasta_cuando_vale(): void
+    {
+        $imp = $this->impresora();
+        $sin = $this->guardar(false);
+        $this->get($sin['imprimir'])->assertOk()->assertDontSee('VÁLIDA POR');
+
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['proforma_dias' => 7]);
+        $r = $this->guardar(true);
+        DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->update(['proforma_dias' => 3]);
+
+        foreach (['TICKET', 'A4'] as $formato) {
+            $this->get($r['imprimir'].'?formato='.$formato)->assertOk()->assertSee('VÁLIDA POR 7 DÍAS (HASTA EL 06/11/2026)');
+        }
+        $cola = DB::table('cola_impresion')->where('id_impresora', $imp)->where('tipo', 'PROFORMA')->value('contenido');
+        $this->assertStringContainsString('(HASTA EL 06/11/2026)', base64_decode($cola));
+
+        // El último día todavía vale; al siguiente ya venció
+        $this->travelTo('2026-11-06 20:00');
+        $this->get(route('proformas.index'))->assertOk()->assertSee('Vence 06/11/2026');
+        $this->travelTo('2026-11-07 08:00');
+        $this->get(route('proformas.index'))->assertOk()->assertSee('Venció 06/11/2026');
+    }
 }

@@ -237,6 +237,7 @@
     @endif
 
     @include('empresas.cobros.partials.a4_cuentas', ['simple' => false])
+    @include('empresas.cobros.partials.a4_pie')
     @include('empresas.cobros.partials.a4_firmas')
 
     <div class="pie">

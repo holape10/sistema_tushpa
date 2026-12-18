@@ -465,6 +465,7 @@
         t.alinear('centro');
         if (!e.gravado) t.parrafo(e.leyenda);
         t.texto('¡Gracias por su preferencia!');
+        if (e.pie) { t.negrita(); e.pie.split('\n').forEach((l) => t.parrafo(l)); t.negrita(false); }
         if (e.firma) t.fuente('b').parrafo(e.firma, t.columnasB()).fuente();
         return t.avanzar(3).cortar();
     }

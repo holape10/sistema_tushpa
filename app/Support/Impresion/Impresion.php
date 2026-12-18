@@ -473,6 +473,7 @@ class Impresion
             $p->parrafo('BIENES TRANSFERIDOS EN LA AMAZONIA PARA SER CONSUMIDOS EN LA MISMA. SERVICIOS PRESTADOS EN LA AMAZONIA');
         }
         $p->texto('¡Gracias por su preferencia!');
+        self::pie($p, $cab);
         self::firma($p);
 
         return $p->avanzar(3)->cortar();
@@ -627,6 +628,7 @@ class Impresion
             }
             $p->tamano()->negrita(false)->alinear('izq');
         }
+        self::pie($p, $cab);
         self::firma($p);
 
         return $p->avanzar(3)->cortar();
@@ -752,6 +754,7 @@ class Impresion
             $p->parrafo('BIENES TRANSFERIDOS EN LA AMAZONIA PARA SER CONSUMIDOS EN LA MISMA. SERVICIOS PRESTADOS EN LA AMAZONIA', $chico);
         }
         $p->fuente();
+        self::pie($p, $cab);
         self::firma($p);
 
         return $p->avanzar(3)->cortar();
@@ -858,10 +861,31 @@ class Impresion
             $p->parrafo('BIENES TRANSFERIDOS EN LA AMAZONIA PARA SER CONSUMIDOS EN LA MISMA. SERVICIOS PRESTADOS EN LA AMAZONIA', $chico);
         }
         $p->fuente();
+        self::pie($p, $cab);
         self::firma($p);
         $p->avanzar(3)->cortar();
 
         return $p;
+    }
+
+    /**
+     * Texto que la sucursal puso al pie de sus comprobantes ("NO SE ACEPTAN CAMBIOS NI DEVOLUCIONES"). No va en las notas
+     * de crédito y débito: ahí justo se está devolviendo.
+     */
+    public static function pieComprobante(object $cab): string
+    {
+        if (in_array($cab->tdocod ?? '', ['07', '08'], true)) {
+            return '';
+        }
+
+        return trim((string) (EmpresaNegocio::find($cab->id_empresa_negocio ?? 0)?->pie_comprobante ?? ''));
+    }
+
+    private static function pie(Escpos $p, object $cab): void
+    {
+        if (($texto = self::pieComprobante($cab)) !== '') {
+            $p->linea()->alinear('centro')->negrita()->parrafo($texto)->negrita(false)->linea();
+        }
     }
 
     /** Línea discreta al pie del comprobante (letra pequeña): quién desarrolló el sistema */
@@ -1389,11 +1413,14 @@ class Impresion
         $p2->linea();
         foreach ($detalle as $d) {
             $p2->parrafo((string) $d->descripcion)
-                ->dosColumnas('  '.rtrim(rtrim(number_format((float) $d->cantidad, 2), '0'), '.').' x '.number_format((float) $d->precio, 2), number_format((float) $d->total, 2));
+                ->dosColumnas('  '.rtrim(rtrim(number_format((float) $d->cantidad, 3), '0'), '.').' x '.number_format((float) $d->precio, 2), number_format((float) $d->total, 2));
         }
         $p2->linea()->negrita()->tamano(1, 2)->dosColumnas('TOTAL S/', number_format((float) $p->total, 2))->tamano()->negrita(false);
         if ($p->observaciones) {
             $p2->linea()->parrafo((string) $p->observaciones);
+        }
+        if ($validez = Proformas::validez($p)) {
+            $p2->linea()->alinear('centro')->negrita()->parrafo($validez)->negrita(false)->alinear('izq');
         }
         $p2->linea()->alinear('centro')->texto('Atendido por: '.$usuario)->texto('*** NO VÁLIDO COMO COMPROBANTE ***');
         self::firma($p2);

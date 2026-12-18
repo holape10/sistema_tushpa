@@ -69,7 +69,11 @@
                             <p class="font-mono font-bold text-gray-800">{{ $numero }}</p>
                             <p class="text-xs text-gray-400">{{ $p->usuario }}</p>
                         </td>
-                        <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{{ \Carbon\Carbon::parse($p->created_at)->format('d/m/Y H:i') }}</td>
+                        <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{{ \Carbon\Carbon::parse($p->created_at)->format('d/m/Y H:i') }}
+                            @if ($p->estado === 'PENDIENTE' && $vence = \App\Support\Proformas::vence($p))
+                                <p class="text-xs {{ $vence->lt(today()) ? 'font-semibold text-rose-600' : 'text-gray-400' }}">{{ $vence->lt(today()) ? 'Venció' : 'Vence' }} {{ $vence->format('d/m/Y') }}</p>
+                            @endif
+                        </td>
                         <td class="px-4 py-3">
                             <p class="font-medium text-gray-700">{{ $p->clinom }}</p>
                             @if ($p->clinum !== '00000000')<p class="text-xs text-gray-400">{{ $p->tdicod === '6' ? 'RUC' : 'DOC' }} {{ $p->clinum }}</p>@endif

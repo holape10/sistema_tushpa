@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\EmpresaNegocio;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,6 +48,22 @@ class Proformas
         return $p->serie.'-'.str_pad($p->numero, 8, '0', STR_PAD_LEFT);
     }
 
+    /** Último día en que vale la proforma (null = sin vencimiento: pedidos, o la sucursal no puso días) */
+    public static function vence(object $p): ?Carbon
+    {
+        $dias = (int) ($p->validez_dias ?? 0);
+
+        return $dias > 0 ? Carbon::parse($p->fecha)->addDays($dias)->startOfDay() : null;
+    }
+
+    /** "VÁLIDA POR 7 DÍAS (HASTA EL 06/11/2026)", o vacío si no vence */
+    public static function validez(object $p): string
+    {
+        $vence = self::vence($p);
+
+        return $vence ? 'VÁLIDA POR '.$p->validez_dias.((int) $p->validez_dias === 1 ? ' DÍA' : ' DÍAS').' (HASTA EL '.$vence->format('d/m/Y').')' : '';
+    }
+
     /** Crea (o actualiza si trae id) una proforma; devuelve su id */
     public static function guardar(User $user, array $datos): int
     {
@@ -85,6 +102,10 @@ class Proformas
                     $sucursal->NumProforma = (int) $sucursal->NumProforma + 1;
                     $sucursal->save();
                     [$serie, $numero] = [$sucursal->SerProforma ?: 'PR01', $sucursal->NumProforma];
+                    // Los días se guardan en la proforma: cambiar la configuración no cambia las ya entregadas
+                    if ((int) ($sucursal->proforma_dias ?? 0) > 0) {
+                        $cabecera['validez_dias'] = (int) $sucursal->proforma_dias;
+                    }
                 }
 
                 $id = DB::table('proformas')->insertGetId($cabecera + [

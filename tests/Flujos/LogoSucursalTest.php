@@ -4,6 +4,7 @@ namespace Tests\Flujos;
 
 use App\Http\Controllers\ComandasController;
 use App\Http\Controllers\SucursalController;
+use App\Support\Impresion\Impresion;
 use App\Support\LogoNegocio;
 use App\Support\VentaDirecta;
 use Illuminate\Http\UploadedFile;
@@ -210,5 +211,29 @@ class LogoSucursalTest extends FlujoTestCase
 
         $this->assertSame(1, (int) DB::table('empresa_negocios')->where('id_empresa_negocio', $this->sucursal)->value('solo_presentaciones'));
         $this->get(route('pv.index'))->assertOk()->assertSee('soloPresentaciones: true', false);
+    }
+
+    /** "NO SE ACEPTAN CAMBIOS…": sale en los dos A4, en el ticket de pantalla y en todos los diseños de la ticketera; en las notas de crédito no */
+    public function test_el_texto_al_pie_sale_en_el_a4_y_en_todos_los_tickets_menos_en_las_notas(): void
+    {
+        $id = VentaDirecta::registrar($this->usuario, $this->venta([[$this->producto('ACEITUNA VERDE', 20, 10), 1]], '01'), 'PV');
+        $ver = fn (string $formato) => $this->get(route('cobros.voucher', [$id, 'formato' => $formato]))->assertOk();
+        $pie = "NO SE ACEPTAN CAMBIOS\r\nUNA VEZ SALIDA <LA> MERCADERIA";
+
+        foreach (['MODERNO', 'SIMPLE'] as $diseno) {
+            $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['diseno_a4' => $diseno]))->assertSessionHasNoErrors();
+            $ver('a4')->assertDontSee('NO SE ACEPTAN CAMBIOS');
+            $this->patch(route('sucursales.update', $this->sucursal), $this->formulario(['diseno_a4' => $diseno, 'pie_comprobante' => $pie]))->assertSessionHasNoErrors();
+            $ver('a4')->assertSee('NO SE ACEPTAN CAMBIOS')->assertSee('UNA VEZ SALIDA &lt;LA&gt; MERCADERIA', false);
+        }
+        $ver('ticket')->assertSee('NO SE ACEPTAN CAMBIOS');
+
+        $cab = $this->cabecera($id);
+        foreach (['CLASICO', 'EN_LINEA', 'COMPACTO', 'MODERNO', 'PERSONALIZADO'] as $diseno) {
+            $imp = (object) ['Id' => 1, 'columnas' => 42, 'diseno' => $diseno, 'plantilla' => null, 'tip_conex_imp' => 'COMPARTIDO', 'abrir_cajon' => 0];
+            $this->assertStringContainsString('NO SE ACEPTAN CAMBIOS', Impresion::ticketComprobante($cab, $imp), $diseno);
+        }
+        $cab->tdocod = '07';
+        $this->assertSame('', Impresion::pieComprobante($cab));
     }
 }
