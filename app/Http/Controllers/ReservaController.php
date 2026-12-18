@@ -212,7 +212,7 @@ class ReservaController extends Controller
             ];
         }
 
-        session()->forget(['comanda_cart', 'comanda_order_type', 'comanda_mesa_id', 'comanda_mesa_nombre', 'comanda_pedido_id', 'comanda_eliminados']);
+        session()->forget(['comanda_cart', 'comanda_order_type', 'comanda_mesa_id', 'comanda_mesa_nombre', 'comanda_pedido_id', 'comanda_eliminados', 'comanda_mot_id', 'comanda_prom_id', 'comanda_mozo_id']);
         session()->put([
             'comanda_order_type' => 'salon', 'comanda_mesa_id' => $mesa->mes_id, 'comanda_mesa_nombre' => Mesa::etiqueta($mesa->piso?->pis_nom, $mesa->mes_nom),
             'comanda_cart' => $cart, 'comanda_reserva_id' => (int) $id,

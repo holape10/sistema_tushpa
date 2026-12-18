@@ -7,6 +7,7 @@ use App\Support\Excel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Exportación de ventas y compras a la plantilla de importación de asientos de CONCAR */
 class ConcarController extends Controller
@@ -59,11 +60,30 @@ class ConcarController extends Controller
         return back()->with('success', 'Configuración de CONCAR guardada.');
     }
 
+    /** Clientes del mes en Excel, para crearlos como anexos en CONCAR */
+    public function anexos(Request $request)
+    {
+        $ruc = $this->autorizar();
+        $periodo = $request->validate(['periodo' => 'required|digits:6'])['periodo'];
+        $filas = Concar::anexos($ruc, $periodo);
+        if (! $filas) {
+            return back()->with('error', 'No hay ventas en ese periodo.');
+        }
+        $ruta = (new Excel)->hoja('Anexos', ['Código de Anexo', 'Nombre o Razón Social', 'Tipo de Documento', 'Dirección'], $filas)->guardar();
+
+        return response()->download($ruta, "CONCAR_ANEXOS_{$ruc}_{$periodo}.xlsx", ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+            ->deleteFileAfterSend();
+    }
+
     public function descargar(Request $request, string $libro)
     {
         $ruc = $this->autorizar();
         $d = $request->validate(['periodo' => 'required|digits:6', 'desde' => 'nullable|integer|min:1|max:9999',
-            'desde_cancelacion' => 'nullable|integer|min:1|max:9999']);
+            'desde_cancelacion' => 'nullable|integer|min:1|max:9999', 'clientes_sin_ruc' => 'nullable|in:DNI,VARIOS']);
+        // Lo elegido queda guardado: el próximo mes sale igual
+        if (! empty($d['clientes_sin_ruc']) && $d['clientes_sin_ruc'] !== Concar::config($ruc)['clientes_sin_ruc'] && Schema::hasColumn('concar_config', 'clientes_sin_ruc')) {
+            DB::table('concar_config')->updateOrInsert(['IdEmpresa' => $ruc], ['clientes_sin_ruc' => $d['clientes_sin_ruc'], 'updated_at' => now()]);
+        }
         $desde = (int) ($d['desde'] ?? 1);
         $desdeCancelacion = (int) ($d['desde_cancelacion'] ?? 1);
 

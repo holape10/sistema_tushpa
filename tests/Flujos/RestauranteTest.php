@@ -209,4 +209,48 @@ class RestauranteTest extends FlujoTestCase
             QrPago::borrar((string) $this->usuario->IdEmpresa, QrPago::PRECUENTA);
         }
     }
+
+    /** Abre la mesa en una pantalla y devuelve la clave de esa comanda */
+    private function abrirPantalla(int $mesa): string
+    {
+        return $this->get(route('comandas.menu', ['tipo' => 'salon', 'mesa' => $mesa, 'nombre' => 'MESA']))->assertOk()->viewData('comanda');
+    }
+
+    public function test_abrir_las_mesas_u_otra_mesa_en_otra_pestana_no_borra_la_comanda(): void
+    {
+        $pollo = $this->producto('POLLO', 29);
+        $caldo = $this->producto('CALDO', 15);
+        $otra = DB::table('mesas')->insertGetId(['mes_nom' => 'MESA 02', 'pis_id' => DB::table('mesas')->where('mes_id', $this->mesa)->value('pis_id'), 'mes_est' => 'Libre',
+            'IdEmpresa' => $this->usuario->IdEmpresa, 'id_empresa_negocio' => $this->sucursal]);
+
+        $primera = $this->abrirPantalla($this->mesa);
+        $this->postJson(route('comandas.add_to_cart'), ['id' => $pollo->IdProducto], ['X-Comanda' => $primera])->assertJson(['success' => true]);
+        $this->get(route('comandas.seleccion'))->assertOk();
+        $segunda = $this->abrirPantalla($otra);
+        $this->postJson(route('comandas.add_to_cart'), ['id' => $caldo->IdProducto], ['X-Comanda' => $segunda])->assertJson(['total' => 15]);
+        $this->get(route('comandas.seleccion'))->assertOk();
+
+        // Al recargar, la primera sigue con lo suyo
+        $this->get(route('comandas.menu', ['c' => $primera]))->assertOk()->assertViewHas('total', 29.0);
+        $this->postJson(route('comandas.enviar'), [], ['X-Comanda' => $primera])->assertJson(['success' => true]);
+        $this->postJson(route('comandas.enviar'), [], ['X-Comanda' => $segunda])->assertJson(['success' => true]);
+
+        $this->assertEquals(29, DB::table('pedidos')->where('mes_id', $this->mesa)->where('ped_est', 'Aperturado')->value('ped_tot'));
+        $this->assertEquals(15, DB::table('pedidos')->where('mes_id', $otra)->where('ped_est', 'Aperturado')->value('ped_tot'));
+    }
+
+    public function test_enviar_dos_veces_la_misma_comanda_no_duplica_el_pedido(): void
+    {
+        $pollo = $this->producto('POLLO', 29);
+        $comanda = ['X-Comanda' => $this->abrirPantalla($this->mesa)];
+        $this->postJson(route('comandas.add_to_cart'), ['id' => $pollo->IdProducto], $comanda)->assertJson(['success' => true]);
+
+        $primero = $this->postJson(route('comandas.enviar'), [], $comanda)->assertJson(['success' => true])->json('pedido_id');
+        $this->postJson(route('comandas.enviar'), [], $comanda)->assertJson(['success' => true, 'pedido_id' => $primero]);
+        $this->assertSame(1, DB::table('pedidos_detalle')->where('ped_id', $primero)->count());
+
+        // Con "atrás" en el navegador: no se agrega a una comanda ya enviada
+        $this->postJson(route('comandas.add_to_cart'), ['id' => $pollo->IdProducto], $comanda)->assertJson(['success' => false, 'salir' => true]);
+        $this->get(route('comandas.menu', ['c' => $comanda['X-Comanda']]))->assertRedirect(route('comandas.seleccion'));
+    }
 }

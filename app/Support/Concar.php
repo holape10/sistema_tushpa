@@ -68,6 +68,9 @@ class Concar
         // PLANTILLA = plantilla oficial (3 filas de títulos); ANTERIOR = como el Excel del sistema antiguo (1 fila de títulos)
         'formato' => 'PLANTILLA', 'doc_factura' => 'FT', 'doc_boleta' => 'BV', 'doc_nc' => 'NA', 'doc_nd' => 'ND',
         // Cancelación (el cobro): Caja (Debe) contra la cuenta por cobrar (Haber), en su propio subdiario
+        // Boletas al contado: DNI = cada cliente con su anexo; VARIOS = todas al anexo de clientes varios (no hay que crear los DNI).
+        // Las facturas van siempre con su RUC y las boletas al crédito con su DNI (para saber quién debe)
+        'clientes_sin_ruc' => 'DNI',
         'cancelacion' => 'S', 'subdiario_cancelacion' => '01', 'cta_caja' => '101101',
     ];
 
@@ -76,6 +79,51 @@ class Concar
         $c = DB::table('concar_config')->where('IdEmpresa', $ruc)->first();
 
         return array_merge(self::DEFECTO, $c ? array_filter(array_intersect_key((array) $c, self::DEFECTO), fn ($v) => $v !== null && $v !== '') : []);
+    }
+
+    /** Anexo del cliente: su documento, o el de clientes varios si no tiene */
+    private static function anexoCliente(?string $documento, array $cfg): string
+    {
+        $documento = trim((string) $documento);
+
+        return in_array($documento, ['', '0', '00000000'], true) ? $cfg['anexo_varios'] : $documento;
+    }
+
+    /** ¿Es una boleta al contado, o una nota de una boleta al contado? La nota va al mismo anexo que su boleta */
+    private static function esBoletaAlContado(object $doc): bool
+    {
+        if ($doc->tdocod === '03') {
+            return $doc->estadopago === 'CONTADO';
+        }
+        if (! in_array($doc->tdocod, ['07', '08'], true) || $doc->tdocod_ref !== '03') {
+            return false;
+        }
+        // Las notas se guardan como CONTADO: manda la forma de pago de la boleta
+        $boleta = DB::table('cpe_cabecera')->where('IdEmpresa', $doc->IdEmpresa)->where('tdocod', '03')
+            ->where('serdoc', $doc->serie_ref)->where('numdoc', (int) $doc->num_ref)->value('estadopago');
+
+        return $boleta === null || $boleta === 'CONTADO';
+    }
+
+    /**
+     * Clientes que aparecen en los asientos de ventas del mes: los que deben existir como anexos en CONCAR
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string}> [código, nombre, tipo de documento, dirección]
+     */
+    public static function anexos(string $ruc, string $periodo): array
+    {
+        $codigos = collect(self::ventas($ruc, $periodo)['filas'])->pluck(11)->filter()->map(fn ($c) => (string) $c)->unique()->sort()->values();
+        $clientes = collect();
+        foreach ($codigos->chunk(1000) as $parte) {
+            $clientes = $clientes->union(DB::table('cpe_cabecera')->where('IdEmpresa', $ruc)->whereIn('ccandi', $parte)
+                ->orderBy('IdCpe_cabecera')->get(['ccandi', 'ccanom', 'direccion'])->keyBy(fn ($c) => trim($c->ccandi)));
+        }
+        $varios = self::config($ruc)['anexo_varios'];
+
+        return $codigos->map(fn ($c) => [$c, $c === $varios ? 'VENTA AL PORTADOR' : mb_strtoupper(trim((string) ($clientes[$c]->ccanom ?? ''))),
+            match (true) {
+                $c === $varios => 'VARIOS', (bool) preg_match('/^\d{11}$/', $c) => 'RUC', (bool) preg_match('/^\d{8}$/', $c) => 'DNI', default => 'OTRO'
+            }, $c === $varios ? '' : trim((string) ($clientes[$c]->direccion ?? ''))])->all();
     }
 
     /** Códigos de tipo de documento de la empresa */
@@ -166,7 +214,7 @@ class Concar
 
             $esNota = $d->tdocod === '07';                 // nota de crédito: el asiento va al revés
             $numero = $d->serdoc.'-'.($anterior ? (int) $d->numdoc : str_pad($d->numdoc, 8, '0', STR_PAD_LEFT));
-            $anexo = in_array(trim((string) $d->ccandi), ['', '0', '00000000'], true) ? $cfg['anexo_varios'] : trim($d->ccandi);
+            $anexo = $cfg['clientes_sin_ruc'] === 'VARIOS' && self::esBoletaAlContado($d) ? $cfg['anexo_varios'] : self::anexoCliente($d->ccandi, $cfg);
             $glosa = $anterior ? 'VENTAS '.$tipos[$d->tdocod].' '.$numero : ($esNota ? 'N.CRED. ' : 'VENTA ').$numero.' '.$d->ccanom;
             $cab = self::cabecera($cfg, $cfg['subdiario_ventas'], $periodo, $n++, $d->ccafem, $d->moncod ?: 'PEN', null, $glosa);
             $doc = [
@@ -277,7 +325,7 @@ class Concar
             $lista[] = [
                 'fecha' => $c->fec_dep, 'moneda' => $c->moncod ?: 'PEN', 'importe' => round((float) $c->abono, 2),
                 'cuentas' => [(($c->cuenta12 ?? null) ?: $cfg['cta_por_cobrar']) => round((float) $c->abono, 2)],
-                'anexo' => in_array(trim((string) $c->ccandi), ['', '0', '00000000'], true) ? $cfg['anexo_varios'] : trim($c->ccandi),
+                'anexo' => self::anexoCliente($c->ccandi, $cfg),
                 'doc' => ['tipo' => $tipos[$c->tdocod], 'numero' => $numero, 'fecha' => $c->ccafem, 'vence' => $c->ccafve ?: $c->ccafem, 'ref' => null,
                     'glosa' => $anterior ? $tipos[$c->tdocod].' '.$numero : null],
                 'glosa' => 'COBRO '.$numero.' '.$c->ccanom.($c->numero_recibo ? ' '.$c->numero_recibo : ''),

@@ -14,6 +14,7 @@ use App\Models\ProductoPresentacion;
 use App\Models\User;
 use App\Support\Buscar;
 use App\Support\Cocina;
+use App\Support\ComandaAbierta;
 use App\Support\ControlStock;
 use App\Support\Delivery;
 use App\Support\ImagenProducto;
@@ -33,6 +34,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Comandas del mozo: elegir mesa o tipo de pedido, la carta para pedir, precuenta, mozo/promotor y enviar a cocina.
@@ -40,8 +42,6 @@ use Illuminate\Support\Facades\DB;
  */
 class ComandasController extends Controller
 {
-    private const SESION = ['comanda_cart', 'comanda_order_type', 'comanda_mesa_id', 'comanda_mesa_nombre', 'comanda_pedido_id', 'comanda_eliminados', 'comanda_reserva_id', 'comanda_mot_id', 'comanda_prom_id', 'comanda_mozo_id'];
-
     public function seleccionServicio()
     {
         $id_empresa_negocio = Auth::user()->id_empresa_negocio;
@@ -53,7 +53,7 @@ class ComandasController extends Controller
             $mesas = $this->mesasDelPiso($primerPisoId, $id_empresa_negocio);
         }
 
-        session()->forget(self::SESION);
+        session()->forget(ComandaAbierta::CLAVES);
 
         // El mozo solo toma pedidos: no ve los botones de cobro
         $puedeCobrar = Auth::user()->esAdminOCaja();
@@ -254,7 +254,7 @@ class ComandasController extends Controller
             return [false, 'El pedido ya fue cobrado o no existe.', 409];
         }
 
-        session()->forget(self::SESION);
+        session()->forget(ComandaAbierta::CLAVES);
         session()->put('comanda_order_type', $orderType);
         session()->put('comanda_mesa_id', $orderType === 'salon' ? (int) $mesaId : null);
         session()->put('comanda_mesa_nombre', $mesaNombre);
@@ -397,7 +397,11 @@ class ComandasController extends Controller
         $productosIniciales = $cat_default_id ? $this->productosHtml($cat_default_id, null) : '';
         $fotoRedes = $order_type === 'salon' ? self::fotoRedes((int) $id_empresa_negocio) : null;
 
-        return view('empresas.comandas.menu_pedido', compact('categorias', 'cat_default_id', 'cart', 'order_type', 'mesa_info', 'esAdmin', 'motorizados', 'motActual',
+        // Esta pantalla se queda con su propia comanda: abrir las mesas u otra mesa en otra pestaña ya no la borra
+        $comanda = $request->filled('tipo') ? Str::random(20) : (ComandaAbierta::clave($request) ?? Str::random(20));
+        ComandaAbierta::guardar($comanda);
+
+        return view('empresas.comandas.menu_pedido', compact('comanda', 'categorias', 'cat_default_id', 'cart', 'order_type', 'mesa_info', 'esAdmin', 'motorizados', 'motActual',
             'promotores', 'promActual', 'esPromotor', 'mozos', 'mozoActual', 'total', 'productosIniciales', 'fotoRedes'));
     }
 
@@ -712,7 +716,7 @@ class ComandasController extends Controller
             DB::table('reservas')->where('res_id', $reservaId)->whereNull('ped_id')->update(['ped_id' => $resultado['pedido_id']]);
         }
 
-        session()->forget(self::SESION);
+        session()->forget(ComandaAbierta::CLAVES);
 
         // Tickets de cocina/bar (directo a la impresora de cada categoría). Un fallo aquí no deshace la comanda.
         // Si la sucursal imprime las comandas al cobrar, aquí solo se guardan

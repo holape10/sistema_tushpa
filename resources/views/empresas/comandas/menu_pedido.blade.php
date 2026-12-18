@@ -175,6 +175,7 @@
 <script>
 (function () {
     const CSRF = @json(csrf_token());
+    const COMANDA = @json($comanda);
     const ES_ADMIN = @json((bool) $esAdmin);
     const URL = {
         productos: @json(route('comandas.search_products')),
@@ -202,11 +203,13 @@
     function post(url, data) {
         return fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF, 'X-Comanda': COMANDA },
             body: JSON.stringify(data || {}),
         }).then(async (r) => {
             if (r.status === 419) { aviso('Tu sesión expiró. Vuelve a iniciar sesión.'); setTimeout(() => location.reload(), 1500); throw new Error('419'); }
             const res = await r.json().catch(() => ({ success: false, message: 'Error del servidor (' + r.status + ').' }));
+            // La comanda ya se envió o venció: se avisa y se vuelve a las mesas
+            if (res.salir) { aviso(res.message, false); setTimeout(() => { window.location.href = URL.mesas; }, 2000); return new Promise(() => {}); }
             if (r.status === 422 && res.errors) res.message = Object.values(res.errors)[0][0];
             return res;
         });
@@ -254,7 +257,7 @@
     function aplicar(res) {
         if (!res.success && res.message) aviso(res.message, false);
         if (res.vista !== undefined) { pintarCarrito(res); return res; }
-        return fetch(URL.carrito, { headers: { Accept: 'application/json' } }).then((r) => r.json()).then((d) => { pintarCarrito(d); return res; });
+        return fetch(URL.carrito, { headers: { Accept: 'application/json', 'X-Comanda': COMANDA } }).then((r) => r.json()).then((d) => { pintarCarrito(d); return res; });
     }
     const item = (id) => document.querySelector('#cart_items .cart-item[data-id="' + CSS.escape(String(id)) + '"]');
 
@@ -303,8 +306,10 @@
     // La primera categoría ya vino con la página: no se pide otra vez
     memoria.set('c:' + categoriaActiva, { html: $('productos_grid').innerHTML, t: Date.now() });
     pintarCantidades();
-    // Se abrió con /comandas/menu?tipo=…: la dirección queda limpia (al recargar no se vuelve a abrir el pedido)
-    if (location.search) history.replaceState(null, '', location.pathname);
+    // La dirección queda con la clave de esta comanda: al recargar vuelve la misma, con sus productos
+    history.replaceState(null, '', location.pathname + '?c=' + COMANDA);
+    // Con el botón "atrás" la página puede venir de la memoria, con una comanda que ya se envió: se vuelve a pedir
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
     // PC: flechas, rueda del mouse y arrastre para mover las categorías a los lados
     (() => {

@@ -170,6 +170,7 @@ use App\Http\Controllers\TurnoExportarController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VentaController;
 use App\Http\Controllers\VentaMasivaController;
+use App\Http\Middleware\ComandaDeLaPantalla;
 use App\Http\Middleware\RegistrarVisita;
 use App\Http\Middleware\SoloRaizDeMarca;
 use App\Support\Sunat\Comunicados;
@@ -197,16 +198,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/comandas', [ComandasController::class, 'seleccionServicio'])->name('comandas.seleccion');
     Route::get('/comandas/mesas/{piso_id}', [ComandasController::class, 'getMesasPorPiso'])->name('comandas.mesas_por_piso');
     Route::post('/comandas/set-servicio', [ComandasController::class, 'setServiceData'])->name('comandas.set_servicio');
-    Route::get('/comandas/menu', [ComandasController::class, 'menuPedido'])->name('comandas.menu');
+    Route::get('/comandas/menu', [ComandasController::class, 'menuPedido'])->middleware(ComandaDeLaPantalla::class)->name('comandas.menu');
     Route::get('/comandas/productos', [ComandasController::class, 'searchProducts'])->name('comandas.search_products');
-    Route::post('/comandas/carrito/agregar', [ComandaCarritoController::class, 'addToCart'])->name('comandas.add_to_cart');
+    Route::post('/comandas/carrito/agregar', [ComandaCarritoController::class, 'addToCart'])->middleware(ComandaDeLaPantalla::class)->name('comandas.add_to_cart');
     Route::get('/comandas/opciones/{id}', [ComandaCarritoController::class, 'opcionesProducto'])->whereNumber('id')->name('comandas.opciones');
-    Route::post('/comandas/carrito/actualizar', [ComandaCarritoController::class, 'updateCartItem'])->name('comandas.update_cart_item');
-    Route::post('/comandas/carrito/quitar', [ComandaCarritoController::class, 'removeCartItem'])->name('comandas.remove_cart_item');
-    Route::get('/comandas/carrito', [ComandaCarritoController::class, 'getCartDetails'])->name('comandas.get_cart_details');
-    Route::post('/comandas/enviar', [ComandasController::class, 'enviarComanda'])->name('comandas.enviar');
-    Route::post('/comandas/promotor', [ComandasController::class, 'asignarPromotor'])->name('comandas.promotor');
-    Route::post('/comandas/mozo', [ComandasController::class, 'asignarMozo'])->name('comandas.mozo');
+    Route::post('/comandas/carrito/actualizar', [ComandaCarritoController::class, 'updateCartItem'])->middleware(ComandaDeLaPantalla::class)->name('comandas.update_cart_item');
+    Route::post('/comandas/carrito/quitar', [ComandaCarritoController::class, 'removeCartItem'])->middleware(ComandaDeLaPantalla::class)->name('comandas.remove_cart_item');
+    Route::get('/comandas/carrito', [ComandaCarritoController::class, 'getCartDetails'])->middleware(ComandaDeLaPantalla::class)->name('comandas.get_cart_details');
+    Route::post('/comandas/enviar', [ComandasController::class, 'enviarComanda'])->middleware(ComandaDeLaPantalla::class)->name('comandas.enviar');
+    Route::post('/comandas/promotor', [ComandasController::class, 'asignarPromotor'])->middleware(ComandaDeLaPantalla::class)->name('comandas.promotor');
+    Route::post('/comandas/mozo', [ComandasController::class, 'asignarMozo'])->middleware(ComandaDeLaPantalla::class)->name('comandas.mozo');
     Route::get('/promotores', [PromotorController::class, 'index'])->name('promotores.index');
     Route::post('/promotores/{usuario}/comision', [PromotorController::class, 'comision'])->whereNumber('usuario')->name('promotores.comision');
     // Modo discoteca: bolsa de tragos, pantalla de los televisores y vigilancia de la noche
@@ -243,7 +244,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reportes/consumo-cajas/excel', [ConsumoCajasController::class, 'excel'])->name('consumo_cajas.excel');
     Route::get('/reportes/mercaderia-parada', [MercaderiaParadaController::class, 'index'])->name('mercaderia_parada.index');
     Route::get('/reportes/mercaderia-parada/excel', [MercaderiaParadaController::class, 'excel'])->name('mercaderia_parada.excel');
-    Route::post('/comandas/carrito/vaciar', [ComandaCarritoController::class, 'clearCart'])->name('comandas.clear_cart');
+    Route::post('/comandas/carrito/vaciar', [ComandaCarritoController::class, 'clearCart'])->middleware(ComandaDeLaPantalla::class)->name('comandas.clear_cart');
     Route::get('/comandas/solicitudes', [SolicitudCartaController::class, 'index'])->name('comandas.solicitudes');
     Route::post('/avisos-celular', [AvisoCelularController::class, 'suscribir'])->name('avisos_celular.suscribir');
     Route::post('/avisos-celular/quitar', [AvisoCelularController::class, 'quitar'])->name('avisos_celular.quitar');
@@ -251,9 +252,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/comandas/solicitudes/{id}/rechazar', [SolicitudCartaController::class, 'rechazar'])->whereNumber('id')->name('comandas.solicitudes.rechazar');
     Route::get('/comandas/pedido/{ped_id}', [ComandasController::class, 'getPedidoDetails'])->name('comandas.pedido_details');
     Route::get('/comandas/activos-llevar-delivery', [ComandasController::class, 'activosLlevarDelivery'])->name('comandas.activos_llevar_delivery');
-    Route::post('/comandas/carrito/reducir-autorizado', [ComandaCarritoController::class, 'reducirItemAutorizado'])->name('comandas.reducir_autorizado');
-    Route::post('/comandas/carrito/eliminar-autorizado', [ComandaCarritoController::class, 'eliminarItemAutorizado'])->name('comandas.eliminar_autorizado');
-    Route::post('/comandas/carrito/eliminar-todo', [ComandaCarritoController::class, 'eliminarTodoAutorizado'])->name('comandas.eliminar_todo');
+    Route::post('/comandas/carrito/reducir-autorizado', [ComandaCarritoController::class, 'reducirItemAutorizado'])->middleware(ComandaDeLaPantalla::class)->name('comandas.reducir_autorizado');
+    Route::post('/comandas/carrito/eliminar-autorizado', [ComandaCarritoController::class, 'eliminarItemAutorizado'])->middleware(ComandaDeLaPantalla::class)->name('comandas.eliminar_autorizado');
+    Route::post('/comandas/carrito/eliminar-todo', [ComandaCarritoController::class, 'eliminarTodoAutorizado'])->middleware(ComandaDeLaPantalla::class)->name('comandas.eliminar_todo');
     Route::get('/comandas/precuenta/{ped_id}', [ComandasController::class, 'precuenta'])->whereNumber('ped_id')->name('comandas.precuenta');
     Route::get('/comandas/mesas-disponibles', [ComandaMesaController::class, 'mesasDisponibles'])->name('comandas.mesas_disponibles');
     Route::post('/comandas/cambiar-mesa', [ComandaMesaController::class, 'cambiarMesa'])->name('comandas.cambiar_mesa');
@@ -421,7 +422,7 @@ Route::middleware('auth')->group(function () {
     // Motorizados del delivery
     Route::get('/motorizados', [MotorizadoController::class, 'index'])->name('motorizados.index');
     Route::post('/motorizados', [MotorizadoController::class, 'guardar'])->name('motorizados.guardar');
-    Route::post('/motorizados/asignar', [MotorizadoController::class, 'asignar'])->name('motorizados.asignar');
+    Route::post('/motorizados/asignar', [MotorizadoController::class, 'asignar'])->middleware(ComandaDeLaPantalla::class)->name('motorizados.asignar');
     Route::post('/motorizados/{id}/eliminar', [MotorizadoController::class, 'eliminar'])->whereNumber('id')->name('motorizados.eliminar');
     Route::post('/motorizados/{id}/enlace', [DeliveryController::class, 'enlaceMotorizado'])->whereNumber('id')->name('motorizados.enlace');
 
@@ -789,6 +790,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/concar', [ConcarController::class, 'index'])->name('concar.index');
     Route::post('/concar/config', [ConcarController::class, 'guardarConfig'])->name('concar.config');
     Route::get('/concar/{libro}/excel', [ConcarController::class, 'descargar'])->whereIn('libro', ['ventas', 'compras'])->name('concar.excel');
+    Route::get('/concar/anexos', [ConcarController::class, 'anexos'])->name('concar.anexos');
 
     // Soporte: contacto del proveedor del sistema (todos los usuarios)
     Route::get('/soporte', [SoporteController::class, 'index'])->name('soporte');

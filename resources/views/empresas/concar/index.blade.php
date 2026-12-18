@@ -104,8 +104,16 @@
                     </div>
                 @endif
 
-                <form method="GET" action="{{ route('concar.excel', $clave) }}" class="mt-auto pt-4 flex items-end gap-2">
+                <form method="GET" action="{{ route('concar.excel', $clave) }}" class="mt-auto pt-4 flex flex-wrap items-end gap-2">
                     <input type="hidden" name="periodo" value="{{ $periodo }}">
+                    @if ($clave === 'ventas')
+                        <label class="w-full text-xs font-semibold text-slate-500">Boletas al contado
+                            <select name="clientes_sin_ruc" class="block w-full mt-1 h-10 rounded-xl border-slate-300 text-sm">
+                                <option value="DNI" @selected($cfg['clientes_sin_ruc'] === 'DNI')>Detallado por DNI</option>
+                                <option value="VARIOS" @selected($cfg['clientes_sin_ruc'] === 'VARIOS') title="Las facturas van con su RUC y las boletas al crédito con su DNI">Todas a {{ $cfg['anexo_varios'] }} VENTA AL PORTADOR</option>
+                            </select>
+                        </label>
+                    @endif
                     <label class="text-xs font-semibold text-slate-500 w-28" title="Si en CONCAR ya tienes asientos en este subdiario y mes, empieza después del último">
                         {{ $clave === 'ventas' ? 'Correl. provisión' : 'Correlativo inicial' }}
                         <input type="number" name="desde" value="1" min="1" max="9999" class="block w-full mt-1 h-10 rounded-xl border-slate-300 text-sm">
@@ -121,6 +129,9 @@
                         Descargar Excel CONCAR
                     </button>
                 </form>
+                @if ($clave === 'ventas' && $l['datos']['asientos'])
+                    <a href="{{ route('concar.anexos', ['periodo' => $periodo]) }}" class="mt-3 text-center text-sm font-semibold text-indigo-600 hover:underline">Lista de clientes (anexos) en Excel</a>
+                @endif
             </section>
         @endforeach
     </div>

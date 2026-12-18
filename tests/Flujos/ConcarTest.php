@@ -3,6 +3,7 @@
 namespace Tests\Flujos;
 
 use App\Support\Concar;
+use App\Support\Notas;
 use App\Support\VentaDirecta;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +13,13 @@ class ConcarTest extends FlujoTestCase
     private function vender(object $producto, float $cantidad = 1): int
     {
         return VentaDirecta::registrar($this->usuario, $this->venta([[$producto, $cantidad]]), 'PV');
+    }
+
+    private function numeroDe(int $id): string
+    {
+        $c = DB::table('cpe_cabecera')->where('IdCpe_cabecera', $id)->first(['serdoc', 'numdoc']);
+
+        return $c->serdoc.'-'.str_pad((string) $c->numdoc, 8, '0', STR_PAD_LEFT);
     }
 
     /** @return array<string, array{D: float, H: float}> sumas por cuenta */
@@ -111,5 +119,39 @@ class ConcarTest extends FlujoTestCase
         foreach (['PLANTILLA', 'ANTERIOR'] as $formato) {
             $this->assertSame("Tipo Cambio para 'F'", Concar::titulos(['formato' => $formato])[0][38], $formato);
         }
+    }
+
+    public function test_las_boletas_al_contado_van_por_dni_o_todas_a_venta_al_portador(): void
+    {
+        $sauna = $this->producto('SAUNA', 20);
+        foreach ([['1', '47664500', 'ANA PEREZ', '03'], ['6', '20100070970', 'EMPRESA SAC', '01']] as [$tipo, $numero, $nombre, $doc]) {
+            VentaDirecta::registrar($this->usuario, $this->venta([[$sauna, 1]], $doc, ['tdicod' => $tipo, 'clinum' => $numero, 'clinom' => $nombre]), 'PV');
+        }
+        $ruc = $this->usuario->IdEmpresa;
+        $boleta = (int) DB::table('cpe_cabecera')->where('IdEmpresa', $ruc)->where('ccandi', '47664500')->max('IdCpe_cabecera');
+        $periodo = now()->format('Ym');
+        $anexos = fn () => collect(Concar::ventas($ruc, $periodo)['filas'])->pluck(11)->map(fn ($a) => (string) $a)->unique()->sort()->values()->all();
+
+        $this->assertEqualsCanonicalizing(['20100070970', '47664500'], $anexos());
+        $lista = collect(Concar::anexos($ruc, $periodo))->keyBy(0);
+        $this->assertSame(['47664500', 'ANA PEREZ', 'DNI'], array_slice($lista['47664500'], 0, 3));
+        $this->get(route('concar.anexos', ['periodo' => $periodo]))->assertOk()->assertDownload("CONCAR_ANEXOS_{$ruc}_{$periodo}.xlsx");
+
+        // Lo elegido al descargar vale también para la cancelación y queda guardado
+        $this->get(route('concar.excel', ['libro' => 'ventas', 'periodo' => $periodo, 'clientes_sin_ruc' => 'VARIOS']))->assertOk();
+        $this->assertEqualsCanonicalizing(['00000000', '20100070970'], $anexos());
+
+        // La boleta al crédito sigue con su DNI, y también su nota de crédito
+        $credito = VentaDirecta::registrar($this->usuario, $this->venta([[$sauna, 1]], '03', ['estadopago' => $this->credito,
+            'fecVen' => now()->addDays(15)->toDateString(), 'id_med_pag' => [], 'mon_med_pag' => [], 'paga' => 0,
+            'tdicod' => '1', 'clinum' => '40111222', 'clinom' => 'LUIS DEBE']), 'PV');
+        $this->assertEqualsCanonicalizing(['00000000', '20100070970', '40111222'], $anexos());
+        foreach ([$credito => '40111222', $boleta => '00000000'] as $ref => $anexo) {
+            DB::table('cpe_cabecera')->where('IdCpe_cabecera', $ref)->update(['est_sunat' => 'ACEPTADO', 'enviado' => 1]);
+            Notas::emitir($this->usuario, $ref, ['tdocod' => '07', 'tipnot' => '01', 'motivo' => 'ANULACION DE LA OPERACION']);
+            $nota = collect(Concar::ventas($ruc, $periodo)['filas'])->where(17, 'NA')->filter(fn ($f) => $f[26] === $this->numeroDe($ref));
+            $this->assertSame([$anexo], $nota->pluck(11)->map(fn ($a) => (string) $a)->unique()->values()->all());
+        }
+        $this->get(route('concar.index', ['periodo' => $periodo]))->assertOk()->assertSee('Todas a 00000000 VENTA AL PORTADOR');
     }
 }
